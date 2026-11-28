@@ -397,6 +397,28 @@ async function handleRequest(req, res) {
   proxyRequest(req, res);
 }
 
+function startRenderKeepAlive() {
+  const base = String(process.env.RENDER_EXTERNAL_URL || '').trim().replace(/\/+$/, '');
+  if (!base) return;
+  const target = `${base}/healthz`;
+  let inFlight = false;
+  const ping = async () => {
+    if (inFlight) return;
+    inFlight = true;
+    try {
+      const response = await fetch(target, { cache: 'no-store', signal: AbortSignal.timeout(20000) });
+      await response.arrayBuffer().catch(() => {});
+    } catch {
+      /* le workflow GitHub sert de secours si ce ping échoue */
+    } finally {
+      inFlight = false;
+    }
+  };
+  setTimeout(ping, 60_000).unref();
+  setInterval(ping, 7 * 60_000).unref();
+  log(`keep-alive Render activé : ${target}`);
+}
+
 const server = http.createServer((req, res) => {
   handleRequest(req, res).catch((error) => {
     log(`erreur inattendue : ${error.stack || error.message}`);
@@ -407,6 +429,7 @@ const server = http.createServer((req, res) => {
 
 server.listen(GATEWAY_PORT, '0.0.0.0', async () => {
   log(`en écoute sur http://localhost:${GATEWAY_PORT} (application sur ${APP_PORT}).`);
+  startRenderKeepAlive();
   try {
     const up = await ensureApp();
     log(up ? 'application disponible.' : 'application indisponible : la page de redémarrage sera affichée.');

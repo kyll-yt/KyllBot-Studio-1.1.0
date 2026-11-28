@@ -1,0 +1,38 @@
+name: Garder Render actif
+
+on:
+  schedule:
+    # Render met les services gratuits en veille après 15 min sans trafic.
+    # Un ping toutes les 5 min laisse de la marge si GitHub retarde l'exécution.
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: keep-render-awake
+  cancel-in-progress: true
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      HEALTH_URL: "${{ vars.RENDER_HEALTH_URL || 'https://kyllbot-studio-1-1-0.onrender.com/healthz' }}"
+    steps:
+      - name: Réveiller le service
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            code="$(curl -sS -o /tmp/healthz.json -w '%{http_code}' --max-time 90 "$HEALTH_URL" || true)"
+            echo "Tentative ${attempt}/3 — HTTP ${code}"
+            if [ "$code" = "200" ] && grep -q '"ok":true' /tmp/healthz.json; then
+              cat /tmp/healthz.json
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "Le service n'a pas répondu correctement." >&2
+          exit 1
