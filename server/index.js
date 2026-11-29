@@ -649,6 +649,109 @@ function sanitizeAutomationConfig(input, previous = {}) {
   return next;
 }
 
+function builderCommandName(value) {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32);
+}
+
+function applyBuilderContent(ws, bot, targetServer, plan, options = {}) {
+  const content = {
+    commands: { created: 0, skipped: 0 },
+    flows: { created: 0, skipped: 0 },
+    automations: { created: 0, skipped: 0 },
+  };
+  if (!targetServer) return content;
+
+  const commandNames = new Set(
+    (bot.commands || []).filter((command) => scopedServerId(bot, command) === targetServer.id).map((command) => command.name),
+  );
+  const slashNames = new Set(
+    (bot.flows || [])
+      .filter((flow) => scopedServerId(bot, flow) === targetServer.id && flow.trigger?.type === 'slash')
+      .map((flow) => String(flow.trigger?.command || '').trim())
+      .filter(Boolean),
+  );
+  const flowNames = new Set(
+    (bot.flows || []).filter((flow) => scopedServerId(bot, flow) === targetServer.id).map((flow) => flow.name),
+  );
+  const automationTypes = new Set(
+    (bot.automations || []).filter((automation) => scopedServerId(bot, automation) === targetServer.id).map((automation) => automation.type),
+  );
+
+  if (options.commands !== false) {
+    const maxCommands = effectiveLimits(ws).commandsPerBot;
+    for (const command of plan.commands || []) {
+      const name = builderCommandName(command.name);
+      if (!name || commandNames.has(name) || slashNames.has(name) || (bot.commands || []).length >= maxCommands) {
+        content.commands.skipped += 1;
+        continue;
+      }
+      const embed = command.embed || {};
+      bot.commands.push({
+        id: newId(),
+        name,
+        serverId: targetServer.id,
+        description: str(command.description, 160),
+        response: str(command.response, 50000),
+        embed: {
+          title: str(embed.title, 120),
+          description: str(embed.description, 500),
+          color: pickColors(embed.color),
+          footer: str(embed.footer, 80),
+        },
+        enabled: true,
+        cooldown: 3,
+        variants: [],
+        variantMode: false,
+        uses: 0,
+      });
+      commandNames.add(name);
+      content.commands.created += 1;
+    }
+  }
+
+  if (options.flows !== false) {
+    for (const flow of plan.flows || []) {
+      const clean = sanitizeFlow({ ...flow, id: flow.id || newId(), serverId: targetServer.id }, null);
+      const slash = clean.trigger?.type === 'slash' ? String(clean.trigger.command || '') : '';
+      if (flowNames.has(clean.name) || (slash && (slashNames.has(slash) || commandNames.has(slash)))) {
+        content.flows.skipped += 1;
+        continue;
+      }
+      bot.flows.push(clean);
+      flowNames.add(clean.name);
+      if (slash) slashNames.add(slash);
+      content.flows.created += 1;
+    }
+  }
+
+  if (options.automations !== false) {
+    for (const automation of plan.automations || []) {
+      if (!Object.hasOwn(AUTOMATION_TYPE_LABELS, automation.type) || automationTypes.has(automation.type)) {
+        content.automations.skipped += 1;
+        continue;
+      }
+      bot.automations.push({
+        id: newId(),
+        type: automation.type,
+        serverId: targetServer.id,
+        label: str(automation.label, 80) || AUTOMATION_TYPE_LABELS[automation.type],
+        enabled: automation.enabled !== false,
+        config: sanitizeAutomationConfig(automation.config, {}),
+      });
+      automationTypes.add(automation.type);
+      content.automations.created += 1;
+    }
+  }
+
+  return content;
+}
+
 function nextInvoiceId(ws) {
   return `INV-${new Date().getFullYear()}-${String((ws.invoices || []).length + 1).padStart(4, '0')}`;
 }
@@ -1357,6 +1460,9 @@ app.post(
       roles: req.body?.options?.roles !== false,
       channels: req.body?.options?.channels !== false,
       permissions: req.body?.options?.permissions !== false,
+      commands: req.body?.options?.commands !== false,
+      flows: req.body?.options?.flows !== false,
+      automations: req.body?.options?.automations !== false,
     };
     const plan = buildServerPlan(prompt, { botName: bot.name });
     const result = await applyServerPlan(bot.id, guildId, plan, options);
@@ -1369,11 +1475,25 @@ app.post(
       syncError = error.message;
     }
 
-    const counts = `${result.roles.created} rôle(s), ${result.categories.created} catégorie(s) et ${result.channels.created} salon(s)`;
+    const targetServer = (bot.discord?.servers || []).find(
+      (server) => server.guildId === guildId || server.id === guildId,
+    ) || null;
+    const content = applyBuilderContent(ws, bot, targetServer, plan, options);
+    let commandSync = null;
+    let commandSyncError = null;
+    if (bot.tokenEnc && (content.commands.created || content.flows.created)) {
+      try {
+        commandSync = await syncBotCommands(bot.id);
+      } catch (error) {
+        commandSyncError = error.message;
+      }
+    }
+
+    const counts = `${result.roles.created} rôle(s), ${result.categories.created} catégorie(s), ${result.channels.created} salon(s), ${content.commands.created} commande(s), ${content.flows.created} flux et ${content.automations.created} automatisation(s)`;
     pushActivity(ws, 'bot', `KyllBot a construit ${counts} sur « ${result.guildName || 'un serveur'} »`);
-    recordEvent(ws, 'bot.server-builder', { botId: bot.id, guildId, counts: result });
+    recordEvent(ws, 'bot.server-builder', { botId: bot.id, guildId, counts: result, content });
     persist();
-    res.json({ plan, result, sync, syncError });
+    res.json({ plan, result, sync, syncError, content, commandSync, commandSyncError, contentError: targetServer ? null : 'Serveur Discord non synchronisé : les commandes, flux et automatisations n’ont pas été ajoutés.' });
   }),
 );
 

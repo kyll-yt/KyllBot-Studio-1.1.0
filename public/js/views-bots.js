@@ -12,7 +12,7 @@ const BUILDER_EXAMPLES = [
 function builderDraft(botId) {
   let draft = BUILDER_DRAFTS.get(botId);
   if (!draft) {
-    draft = { prompt: '', guildId: '', options: { roles: true, channels: true, permissions: true }, plan: null, result: null, syncError: null };
+    draft = { prompt: '', guildId: '', options: { roles: true, channels: true, permissions: true, commands: true, flows: true, automations: true }, plan: null, result: null, syncError: null, content: null, contentError: null, commandSyncError: null };
     BUILDER_DRAFTS.set(botId, draft);
   }
   return draft;
@@ -775,13 +775,35 @@ function automationIcon(type) {
 }
 
 
-function builderResultHtml(result, syncError) {
-  if (!result && !syncError) return '';
+function flowTriggerLabel(trigger = {}) {
+  if (trigger.type === 'slash') return `/${trigger.command || 'commande'}`;
+  if (trigger.type === 'keyword') return `mot-clé « ${trigger.keyword || '…'} »`;
+  const labels = {
+    join: 'arrivée d’un membre',
+    leave: 'départ d’un membre',
+    booster: 'boost du serveur',
+    schedule: 'planification',
+    reaction: 'réaction',
+    button: 'bouton',
+    dm: 'message privé',
+    botJoin: 'arrivée d’un bot',
+    automation: 'automatisation',
+  };
+  return labels[trigger.type] || 'déclencheur';
+}
+
+function builderResultHtml(result, syncError, content, contentError, commandSyncError) {
+  if (!result && !syncError && !content && !contentError && !commandSyncError) return '';
   const problems = [...(result?.errors || [])];
   if (syncError) problems.push({ type: 'sync', name: 'Synchronisation', message: syncError });
+  if (contentError) problems.push({ type: 'content', name: 'Contenu du bot', message: contentError });
+  if (commandSyncError) problems.push({ type: 'commands', name: 'Commandes Discord', message: commandSyncError });
   const warning = Boolean(result?.stopped || problems.length);
+  const contentSummary = content
+    ? `${content.commands.created} commande(s), ${content.flows.created} flux et ${content.automations.created} automatisation(s) ajoutés au bot.`
+    : '';
   const summary = result
-    ? `${result.roles.created} rôle(s) créé(s), ${result.categories.created} catégorie(s) et ${result.channels.created} salon(s). ${result.roles.reused + result.categories.reused + result.channels.reused} élément(s) existaient déjà.`
+    ? `${result.roles.created} rôle(s) créé(s), ${result.categories.created} catégorie(s) et ${result.channels.created} salon(s). ${result.roles.reused + result.categories.reused + result.channels.reused} élément(s) existaient déjà. ${contentSummary}`
     : 'La construction est terminée, mais la synchronisation des données Discord a échoué.';
   return `<div class="builder-result ${warning ? 'warn' : 'ok'}">
     <span class="builder-result-ic">${icon(warning ? 'alert' : 'check')}</span>
@@ -789,12 +811,12 @@ function builderResultHtml(result, syncError) {
       <b>${warning ? 'Construit avec quelques avertissements' : 'Serveur construit avec succès'}</b>
       <p>${esc(summary)}</p>
       ${result?.stopped ? `<p class="builder-result-error">${esc(result.stopped)}</p>` : ''}
-      ${problems.slice(0, 4).map((problem) => `<p class="builder-result-error">${esc(problem.name)} : ${esc(problem.message)}</p>`).join('')}
+      ${problems.slice(0, 6).map((problem) => `<p class="builder-result-error">${esc(problem.name)} : ${esc(problem.message)}</p>`).join('')}
     </div>
   </div>`;
 }
 
-function builderPlanHtml(bot, plan, result, canBuild, syncError) {
+function builderPlanHtml(bot, plan, result, canBuild, syncError, content, contentError, commandSyncError) {
   const accessLabel = { readonly: 'lecture seule', staff: 'staff' };
   return `<div class="builder-plan" style="--builder-accent:${esc(plan.theme.accent)}">
     <div class="builder-plan-head">
@@ -808,7 +830,9 @@ function builderPlanHtml(bot, plan, result, canBuild, syncError) {
       <span class="builder-stat"><b>${plan.stats.roles}</b><small>rôles</small></span>
       <span class="builder-stat"><b>${plan.stats.categories}</b><small>catégories</small></span>
       <span class="builder-stat"><b>${plan.stats.channels}</b><small>salons</small></span>
-      <span class="builder-stat"><b>${plan.stats.voiceChannels}</b><small>vocaux</small></span>
+      <span class="builder-stat"><b>${plan.stats.commands}</b><small>commandes</small></span>
+      <span class="builder-stat"><b>${plan.stats.flows}</b><small>flux</small></span>
+      <span class="builder-stat"><b>${plan.stats.automations}</b><small>automatisations</small></span>
     </div>
     <div class="builder-section-head"><b>Rôles</b><small>${plan.roles.length} rôle(s)</small></div>
     <div class="builder-roles">
@@ -843,14 +867,36 @@ function builderPlanHtml(bot, plan, result, canBuild, syncError) {
         )
         .join('')}
     </div>
+    <div class="builder-section-head"><b>Commandes prêtes</b><small>${(plan.commands || []).length} commande(s)</small></div>
+    <div class="builder-command-list">
+      ${(plan.commands || [])
+        .map(
+          (command) => `<div class="builder-command"><code>/${esc(command.name)}</code><span>${esc(command.description)}</span></div>`,
+        )
+        .join('')}
+    </div>
+    <div class="builder-section-head"><b>Flux automatiques</b><small>${(plan.flows || []).length} flux</small></div>
+    <div class="builder-flow-list">
+      ${(plan.flows || [])
+        .map(
+          (flow) => `<div class="builder-flow"><b>${esc(flow.name)}</b><small>${esc(flowTriggerLabel(flow.trigger))}</small></div>`,
+        )
+        .join('')}
+    </div>
+    <div class="builder-section-head"><b>Automatisations</b><small>${(plan.automations || []).length} réglage(s)</small></div>
+    <div class="builder-roles builder-automations">
+      ${(plan.automations || [])
+        .map((automation) => `<span class="builder-role builder-auto"><i></i>${esc(automation.label)}</span>`)
+        .join('')}
+    </div>
     <div class="builder-apply">
       <div>
         <b>Prêt à construire ?</b>
-        <small>KyllBot crée tout sur le serveur choisi. Les éléments existants sont réutilisés. Le bot doit avoir « Gérer les rôles » et « Gérer les salons ».</small>
+        <small>KyllBot crée les salons, les commandes, les flux et les automatisations. Les éléments existants sont réutilisés. Le bot doit avoir « Gérer les rôles » et « Gérer les salons ».</small>
       </div>
       <button class="btn btn-primary" data-action="builder-apply" data-id="${esc(bot.id)}" ${canBuild ? '' : 'disabled'}>${icon('zap')} Construire sur Discord</button>
     </div>
-    ${builderResultHtml(result, syncError)}
+    ${builderResultHtml(result, syncError, content, contentError, commandSyncError)}
   </div>`;
 }
 
@@ -860,7 +906,7 @@ function viewBotBuilder(bot) {
   if (!draft.guildId && servers[0]) draft.guildId = servers[0].id;
   const selected = servers.find((server) => server.id === draft.guildId) || servers[0] || null;
   const plan = draft.plan;
-  const options = draft.options || { roles: true, channels: true, permissions: true };
+  const options = draft.options || { roles: true, channels: true, permissions: true, commands: true, flows: true, automations: true };
   const canBuild = Boolean(bot.hasToken && servers.length);
   const prompt = draft.prompt || '';
   const selectedId = selected?.id || '';
@@ -870,12 +916,14 @@ function viewBotBuilder(bot) {
       <div class="builder-hero-copy">
         <span class="builder-kicker">${icon('spark')} Constructeur intelligent</span>
         <h2>Décris ton serveur.<br><span>KyllBot construit le reste.</span></h2>
-        <p>Un prompt, un serveur, et KyllBot prépare les rôles, les catégories, les salons et les permissions. Pas de structure vide : tout est pensé pour être utilisable tout de suite.</p>
+        <p>Un prompt, un serveur, et KyllBot prépare les rôles, les catégories, les salons, les commandes, les flux et les automatisations. Pas de structure vide : tout est pensé pour être utilisable tout de suite.</p>
         <div class="builder-hero-pills">
           <span>Rôles colorés</span>
-          <span>Catégories propres</span>
+          <span>Catégories stylées</span>
           <span>Salons texte &amp; vocaux</span>
-          <span>Permissions de base</span>
+          <span>Commandes prêtes</span>
+          <span>Flux automatiques</span>
+          <span>Automatisations</span>
         </div>
       </div>
       <div class="builder-hero-visual" aria-hidden="true">
@@ -925,7 +973,7 @@ function viewBotBuilder(bot) {
                       (server) => `<option value="${esc(server.id)}" ${server.id === selectedId ? 'selected' : ''}>${esc(server.name)}${server.configured ? ' · ajouté au site' : ' · pas encore ajouté'}</option>`,
                     )
                     .join('')
-                : '<option>Aucun serveur disponible</option>'
+                : '<option value="">Aucun serveur disponible</option>'
             }
           </select>
 
@@ -933,6 +981,9 @@ function viewBotBuilder(bot) {
             <label class="builder-check"><input type="checkbox" data-builder-option="roles" ${options.roles !== false ? 'checked' : ''}> Créer les rôles</label>
             <label class="builder-check"><input type="checkbox" data-builder-option="channels" ${options.channels !== false ? 'checked' : ''}> Créer les catégories et salons</label>
             <label class="builder-check"><input type="checkbox" data-builder-option="permissions" ${options.permissions !== false ? 'checked' : ''}> Appliquer les permissions</label>
+            <label class="builder-check"><input type="checkbox" data-builder-option="commands" ${options.commands !== false ? 'checked' : ''}> Créer les commandes</label>
+            <label class="builder-check"><input type="checkbox" data-builder-option="flows" ${options.flows !== false ? 'checked' : ''}> Créer les flux</label>
+            <label class="builder-check"><input type="checkbox" data-builder-option="automations" ${options.automations !== false ? 'checked' : ''}> Créer les automatisations</label>
           </div>
 
           <div class="builder-actions">
@@ -951,7 +1002,7 @@ function viewBotBuilder(bot) {
         <div class="panel-body">
           ${
             plan
-              ? builderPlanHtml(bot, plan, draft.result, canBuild, draft.syncError)
+              ? builderPlanHtml(bot, plan, draft.result, canBuild, draft.syncError, draft.content, draft.contentError, draft.commandSyncError)
               : `<div class="builder-empty">
                   <span class="builder-empty-ic">${icon('layers')}</span>
                   <b>Ton aperçu apparaîtra ici</b>
@@ -2612,9 +2663,10 @@ onAction('bot-token-clear', (el) => {
 
 function builderFormValues() {
   const prompt = String(document.querySelector('[data-builder-prompt]')?.value || '').trim();
-  const guildId = String(document.querySelector('[data-builder-server]')?.value || '').trim();
+  const serverSelect = document.querySelector('[data-builder-server]');
+  const guildId = serverSelect && !serverSelect.disabled ? String(serverSelect.value || '').trim() : '';
   const options = {};
-  for (const key of ['roles', 'channels', 'permissions']) {
+  for (const key of ['roles', 'channels', 'permissions', 'commands', 'flows', 'automations']) {
     options[key] = document.querySelector(`[data-builder-option="${key}"]`)?.checked !== false;
   }
   return { prompt, guildId, options };
@@ -2645,6 +2697,9 @@ onAction('builder-preview', async (el) => {
   draft.options = values.options;
   draft.result = null;
   draft.syncError = null;
+  draft.content = null;
+  draft.contentError = null;
+  draft.commandSyncError = null;
   const label = el.innerHTML;
   el.disabled = true;
   el.innerHTML = `${icon('spark')} Analyse du prompt…`;
@@ -2691,7 +2746,7 @@ onAction('builder-apply', (el) => {
   draft.options = values.options;
   confirmDialog({
     title: `Construire « ${draft.plan.theme.label} » sur ${server.name} ?`,
-    message: `KyllBot va créer ${draft.plan.stats.roles} rôle(s), ${draft.plan.stats.categories} catégorie(s) et ${draft.plan.stats.channels} salon(s) sur « ${server.name} ». Les rôles et salons qui existent déjà seront réutilisés. Tu pourras tout modifier ensuite sur Discord.`,
+    message: `KyllBot va créer ${draft.plan.stats.roles} rôle(s), ${draft.plan.stats.categories} catégorie(s), ${draft.plan.stats.channels} salon(s), ${draft.plan.stats.commands} commande(s), ${draft.plan.stats.flows} flux et ${draft.plan.stats.automations} automatisation(s) sur « ${server.name} ». Les éléments qui existent déjà seront réutilisés. Tu pourras tout modifier ensuite sur Discord.`,
     confirmLabel: 'Construire',
     onConfirm: async () => {
       const data = await api(`/api/bots/${bot.id}/server-builder/apply`, {
@@ -2701,11 +2756,17 @@ onAction('builder-apply', (el) => {
       draft.plan = data.plan;
       draft.result = data.result;
       draft.syncError = data.syncError;
+      draft.content = data.content;
+      draft.contentError = data.contentError;
+      draft.commandSyncError = data.commandSyncError;
       await refresh();
+      const contentCount = data.content
+        ? ` ${data.content.commands.created} commande(s), ${data.content.flows.created} flux et ${data.content.automations.created} automatisation(s) ajoutés.`
+        : '';
       toast(
         data.result?.stopped
           ? `Construction partielle : ${data.result.stopped}`
-          : 'Serveur construit sur Discord. Ouvre Discord pour voir le résultat.',
+          : `Serveur construit sur Discord.${contentCount}`,
         data.result?.stopped ? 'info' : 'success',
       );
     },

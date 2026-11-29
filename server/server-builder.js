@@ -1,6 +1,11 @@
-const MAX_ROLES = 10;
-const MAX_CATEGORIES = 8;
-const MAX_CHANNELS = 30;
+import { flowTemplate, sanitizeFlow } from './flows.js';
+
+const MAX_ROLES = 14;
+const MAX_CATEGORIES = 12;
+const MAX_CHANNELS = 48;
+const MAX_COMMANDS = 12;
+const MAX_FLOWS = 6;
+const MAX_AUTOMATIONS = 10;
 
 const ROLE_STYLES = {
   owner: { emoji: '👑', color: '#f5b942', permissions: ['administrator'], hoist: true },
@@ -253,6 +258,126 @@ const THEMES = [
   },
 ];
 
+const STYLISH_THEME_CATEGORIES = {
+  gaming: {
+    name: '🎮 Arène & Sessions',
+    channels: [
+      { name: 'briefing-du-joueur', type: 'text', topic: 'Le point de départ des joueurs : annonces, teams et sessions.' },
+      { name: 'recherche-coéquipiers', type: 'text', topic: 'Trouve ta team pour la prochaine partie.' },
+      { name: 'clips-héroïques', type: 'text', topic: 'Tes meilleurs moments, clips et highlights.' },
+      { name: 'tournois-express', type: 'text', topic: 'Les tournois et défis de la communauté.' },
+      { name: 'entraide-gaming', type: 'text', topic: 'Astuces, builds et coups de main entre joueurs.' },
+      { name: 'setup-et-astuces', type: 'text', topic: 'Montre ton setup et partage tes réglages.' },
+      { name: '🔊 Escouade 1', type: 'voice' },
+      { name: '🔊 Escouade 2', type: 'voice' },
+    ],
+  },
+  study: {
+    name: '📚 Bibliothèque & Révisions',
+    channels: [
+      { name: 'fiches-express', type: 'text', topic: 'Des fiches claires pour réviser vite et bien.' },
+      { name: 'devoirs-entraide', type: 'text', topic: 'Demande de l’aide sur un devoir ou un exercice.' },
+      { name: 'révisions-focus', type: 'text', topic: 'Organise tes sessions de révision.' },
+      { name: 'ressources-premium', type: 'text', topic: 'Les meilleurs sites, livres et outils.' },
+      { name: 'objectifs-semaine', type: 'text', topic: 'Partage tes objectifs et tes progrès.' },
+      { name: 'methodes-apprentissage', type: 'text', topic: 'Des méthodes pour apprendre plus efficacement.' },
+      { name: '🔊 Salle de travail', type: 'voice' },
+      { name: '🔊 Groupe d’étude', type: 'voice' },
+    ],
+  },
+  business: {
+    name: '💼 Vitrine & Commandes',
+    channels: [
+      { name: 'vitrine-produits', type: 'text', topic: 'Présente tes produits et services.' },
+      { name: 'commandes-express', type: 'text', topic: 'Passe et suis tes commandes.' },
+      { name: 'devis-sur-mesure', type: 'text', topic: 'Demande un devis personnalisé.' },
+      { name: 'avis-clients', type: 'text', topic: 'Les retours et preuves de satisfaction.' },
+      { name: 'partenariats', type: 'text', topic: 'Propose une collaboration ou un partenariat.' },
+      { name: 'veille-business', type: 'text', topic: 'Idées, tendances et conseils pour entreprendre.' },
+      { name: '🔊 Réunion clients', type: 'voice' },
+    ],
+  },
+  creative: {
+    name: '🎨 Atelier & Galerie',
+    channels: [
+      { name: 'galerie-étoilée', type: 'text', topic: 'Tes plus belles créations à l’honneur.' },
+      { name: 'travaux-en-cours', type: 'text', topic: 'Montre tes projets en cours.' },
+      { name: 'défis-créatifs', type: 'text', topic: 'Les défis et thèmes de la semaine.' },
+      { name: 'retours-bienveillants', type: 'text', topic: 'Des critiques constructives et bienveillantes.' },
+      { name: 'inspirations', type: 'text', topic: 'Les références et idées qui te inspirent.' },
+      { name: 'outils-creatifs', type: 'text', topic: 'Logiciels, pinceaux et ressources utiles.' },
+      { name: '🔊 Atelier live', type: 'voice' },
+    ],
+  },
+  music: {
+    name: '🎵 Scène & Playlists',
+    channels: [
+      { name: 'découvertes-sonores', type: 'text', topic: 'Les sons et artistes à découvrir.' },
+      { name: 'playlists-partagées', type: 'text', topic: 'Tes playlists du moment.' },
+      { name: 'prods-maison', type: 'text', topic: 'Tes productions, covers et compositions.' },
+      { name: 'concerts-à-venir', type: 'text', topic: 'Les concerts et sorties à ne pas rater.' },
+      { name: 'instruments-et-setup', type: 'text', topic: 'Instruments, matériel et home studio.' },
+      { name: '🔊 Scène ouverte', type: 'voice' },
+    ],
+  },
+  anime: {
+    name: '🌸 Univers Anime',
+    channels: [
+      { name: 'animés-du-moment', type: 'text', topic: 'Les animés que tu regardes en ce moment.' },
+      { name: 'mangas-recommandés', type: 'text', topic: 'Les mangas et scans à découvrir.' },
+      { name: 'cosplay-coulisses', type: 'text', topic: 'Tes cosplays, conventions et coulisses.' },
+      { name: 'théories-et-spoilers', type: 'text', topic: 'Théories et spoilers, toujours balisés.' },
+      { name: 'ost-et-openings', type: 'text', topic: 'Les meilleures musiques et openings.' },
+      { name: '🔊 Watch party', type: 'voice' },
+    ],
+  },
+  dev: {
+    name: '💻 Lab & Projets',
+    channels: [
+      { name: 'code-review', type: 'text', topic: 'Montre ton code et demande une relecture.' },
+      { name: 'debug-express', type: 'text', topic: 'Un bug ? Explique-le et trouve de l’aide.' },
+      { name: 'projets-en-cours', type: 'text', topic: 'Présente tes projets et leurs avancées.' },
+      { name: 'veille-techno', type: 'text', topic: 'Les nouveautés et outils à suivre.' },
+      { name: 'ressources-dev', type: 'text', topic: 'Docs, tutoriels et bonnes pratiques.' },
+      { name: 'showcase-dev', type: 'text', topic: 'Montre ce que tu as construit.' },
+      { name: '🔊 Pair programming', type: 'voice' },
+    ],
+  },
+  chill: {
+    name: '🌙 Salon Cosy',
+    channels: [
+      { name: 'lounge-cosy', type: 'text', topic: 'Pose-toi et discute de tout et de rien.' },
+      { name: 'musique-douce', type: 'text', topic: 'Partage ce que tu écoutes pour te détendre.' },
+      { name: 'films-et-séries', type: 'text', topic: 'Tes découvertes et recommandations.' },
+      { name: 'petits-bonheurs', type: 'text', topic: 'Des messages positifs et des petits wins.' },
+      { name: 'nuit-blanche', type: 'text', topic: 'Pour les discussions tardives.' },
+      { name: '🔊 Feu de camp', type: 'voice' },
+    ],
+  },
+  community: {
+    name: '✨ Place du Village',
+    channels: [
+      { name: 'place-du-village', type: 'text', topic: 'Le cœur de la communauté.' },
+      { name: 'idées-brillantes', type: 'text', topic: 'Propose tes idées pour faire grandir le serveur.' },
+      { name: 'entraide', type: 'text', topic: 'Aide les autres membres.' },
+      { name: 'coups-de-cœur', type: 'text', topic: 'Tes découvertes et recommandations.' },
+      { name: 'présentations', type: 'text', topic: 'Présente-toi en quelques mots.' },
+      { name: '🔊 Place publique', type: 'voice' },
+    ],
+  },
+  roleplay: {
+    name: '🎭 Théâtre & Légendes',
+    channels: [
+      { name: 'grand-livre-du-lore', type: 'text', topic: 'L’histoire et l’univers du serveur.' },
+      { name: 'fiches-personnages', type: 'text', topic: 'Présente ton personnage et sa fiche.' },
+      { name: 'scènes-immersives', type: 'text', topic: 'Les scènes et aventures du roleplay.' },
+      { name: 'hors-scène', type: 'text', topic: 'Discussions entre deux scènes.' },
+      { name: 'quêtes-et-rumeurs', type: 'text', topic: 'Les quêtes, rumeurs et intrigues.' },
+      { name: '🔊 Table des légendes', type: 'voice' },
+    ],
+  },
+};
+
 const GAME_PRESETS = [
   { match: /minecraft|redstone|skyblock|survie|build/, name: 'Minecraft', emoji: '⛏️', channels: ['minecraft', 'redstone', 'build', 'serveurs'], roles: [{ name: '⛏️ Builder', style: 'artist' }, { name: '⚔️ PvP', style: 'player' }] },
   { match: /roblox/, name: 'Roblox', emoji: '🟥', channels: ['roblox', 'avatar', 'jeux-roblox', 'entraide'], roles: [{ name: '🟥 Robloxien', style: 'player' }] },
@@ -385,25 +510,69 @@ function detectGame(prompt) {
 }
 
 function buildCategories(theme, game, explicitChannels, explicitCategories) {
+  const themedCategory = STYLISH_THEME_CATEGORIES[theme.key] || theme.category;
   const categories = [
     {
-      name: '📢 Accueil',
+      name: '🚀 Accueil',
       channels: [
         { name: 'annonces', type: 'text', topic: 'Les annonces importantes du serveur.', access: 'readonly' },
         { name: 'règles', type: 'text', topic: 'Les règles à lire avant de participer.', access: 'readonly' },
         { name: 'bienvenue', type: 'text', topic: 'Souhaite la bienvenue aux nouveaux membres.', access: 'readonly' },
+        { name: 'vérification', type: 'text', topic: 'Valide ton arrivée et débloque le serveur.', access: 'readonly' },
       ],
     },
     {
-      name: '💬 Communauté',
+      name: '💬 Quartier général',
       channels: [
         { name: 'général', type: 'text', topic: 'Le salon principal pour discuter.' },
         { name: 'présentations', type: 'text', topic: 'Présente-toi en quelques mots.' },
         { name: 'suggestions', type: 'text', topic: 'Propose tes idées pour le serveur.' },
         { name: 'mèmes', type: 'text', topic: 'Le meilleur du web, version communauté.' },
+        { name: 'entraide', type: 'text', topic: 'Un coup de main entre membres.' },
+        { name: 'coups-de-cœur', type: 'text', topic: 'Tes découvertes et recommandations.' },
       ],
     },
-    theme.category,
+    themedCategory,
+    {
+      name: '📈 Progression',
+      channels: [
+        { name: 'niveaux', type: 'text', topic: 'Les montées de niveau et les récompenses.' },
+        { name: 'classement', type: 'text', topic: 'Le top des membres les plus actifs.' },
+        { name: 'défis-du-jour', type: 'text', topic: 'Un défi rapide pour gagner de l’XP.' },
+      ],
+    },
+    {
+      name: '🎁 Événements',
+      channels: [
+        { name: 'giveaways', type: 'text', topic: 'Les cadeaux et tirages du serveur.' },
+        { name: 'sondages', type: 'text', topic: 'Les sondages de la communauté.' },
+        { name: 'calendrier', type: 'text', topic: 'Les prochains événements à ne pas rater.' },
+      ],
+    },
+    {
+      name: '🛠️ Staff',
+      channels: [
+        { name: 'logs', type: 'text', topic: 'Les journaux et alertes du bot.', access: 'staff' },
+        { name: 'signalements', type: 'text', topic: 'Les signalements traités par l’équipe.', access: 'staff' },
+        { name: 'tickets', type: 'text', topic: 'Le suivi interne des tickets.', access: 'staff' },
+      ],
+    },
+    {
+      name: '🎫 Support',
+      channels: [
+        { name: 'support', type: 'text', topic: 'Clique sur le panneau pour ouvrir un ticket privé.', access: 'readonly' },
+        { name: 'signaler', type: 'text', topic: 'Signale un problème à l’équipe.', access: 'staff' },
+      ],
+    },
+    {
+      name: '🔊 Vocaux',
+      channels: [
+        { name: '🔊 Général', type: 'voice' },
+        { name: '🔊 Chill', type: 'voice' },
+        { name: '🔊 Session 2', type: 'voice' },
+        { name: '🔊 Stream', type: 'voice' },
+      ],
+    },
   ];
 
   if (game && theme.key === 'gaming') {
@@ -436,21 +605,6 @@ function buildCategories(theme, game, explicitChannels, explicitCategories) {
     categories.push({ name: withEmoji(name, '📁'), channels: [] });
   }
 
-  categories.push({
-    name: '🎫 Support',
-    channels: [
-      { name: 'support', type: 'text', topic: 'Besoin d’aide ? Ouvre un ticket.', access: 'staff' },
-      { name: 'signaler', type: 'text', topic: 'Signale un problème à l’équipe.', access: 'staff' },
-    ],
-  });
-  categories.push({
-    name: '🔊 Vocaux',
-    channels: [
-      { name: '🔊 Général', type: 'voice' },
-      { name: '🔊 Chill', type: 'voice' },
-    ],
-  });
-
   const uniqueCategories = dedupeBy(categories, (category) => plainName(category.name));
   let channelBudget = MAX_CHANNELS;
   return uniqueCategories.slice(0, MAX_CATEGORIES).map((category) => {
@@ -462,6 +616,327 @@ function buildCategories(theme, game, explicitChannels, explicitCategories) {
 
 export function normalizePlanName(value) {
   return plainName(value);
+}
+
+
+function commandSlug(value) {
+  return normalize(value)
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32) || 'commande';
+}
+
+function oneLine(value, max = 500) {
+  return String(value || '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, max);
+}
+
+function planCommand(theme, botName, name, description, response) {
+  return {
+    name: commandSlug(name),
+    description: oneLine(description, 150),
+    response: oneLine(response, 1200),
+    embed: {
+      title: `${theme.emoji} ${oneLine(description, 90)}`,
+      description: '',
+      color: theme.accent,
+      footer: `KyllBot Studio • ${botName}`,
+    },
+    cooldown: 3,
+    enabled: true,
+  };
+}
+
+const THEME_COMMANDS = {
+  gaming: [
+    ['trouver-equipe', 'Trouve une escouade pour ta prochaine partie', 'Recherche lancée ! {user} cherche une équipe pour jouer. Réponds ici avec ton pseudo et ton rôle préféré.'],
+    ['defi-du-jour', 'Découvre le défi gaming du jour', 'Le défi du jour est prêt, {user} ! Montre ton meilleur build, clip ou stratégie dans le salon du thème.'],
+    ['clips-heroiques', 'Partage ton meilleur clip', 'Balance ton clip le plus héroïque, {user} ! Les meilleurs moments seront mis en avant sur le serveur.'],
+  ],
+  study: [
+    ['fiche-express', 'Reçois une fiche de révision express', 'Ta fiche express est prête, {user} ! Choisis une matière et révise en 10 minutes chrono.'],
+    ['objectif-semaine', 'Fixe ton objectif de la semaine', 'Nouvel objectif, nouvelle énergie ! {user}, écris ton objectif de la semaine et reviens cocher tes progrès.'],
+    ['quiz-eclair', 'Lance un quiz éclair de révision', 'Quiz éclair lancé ! {user}, réponds aux questions et gagne de l’XP de révision.'],
+  ],
+  business: [
+    ['vitrine', 'Découvre la vitrine du serveur', 'Bienvenue dans la vitrine de **{server}** ! Découvre les produits, les services et les offres du moment.'],
+    ['demande-devis', 'Demande un devis personnalisé', 'Demande de devis envoyée, {user} ! Décris ton besoin et l’équipe te répond avec une proposition sur mesure.'],
+    ['suivi-commande', 'Suis l’avancement de ta commande', 'Suivi de commande pour {user} : ton dossier est bien enregistré. L’équipe te tient informé ici.'],
+  ],
+  creative: [
+    ['galerie', 'Ouvre la galerie des créations', 'La galerie de **{server}** est ouverte ! {user}, viens admirer les créations et partager les tiennes.'],
+    ['defi-creatif', 'Découvre le défi créatif du moment', 'Nouveau défi créatif pour {user} ! Sors de ta zone de confort et montre ton imagination.'],
+    ['feedback', 'Demande un retour bienveillant', '{user} demande un retour constructif. Donne ton avis avec bienveillance et précision.'],
+  ],
+  music: [
+    ['playlist-du-jour', 'Découvre la playlist du jour', 'La playlist du jour est prête, {user} ! Ajoute ton titre préféré et fais découvrir de nouveaux sons.'],
+    ['decouverte-sonore', 'Partage une découverte musicale', 'Découverte sonore de {user} ! Un artiste, un titre, une pépite à écouter ensemble.'],
+    ['concert-du-soir', 'Annonce le concert ou la session du soir', 'Concert du soir pour {user} ! Donne l’heure, le style et le lien d’écoute pour rassembler la communauté.'],
+    ['collab-sonore', 'Trouve un partenaire musical', 'Collab sonore pour {user} ! Cherche un beatmaker, un chanteur ou un instrumentiste pour créer un morceau.'],
+  ],
+  anime: [
+    ['anime-du-jour', 'Découvre l’animé du jour', 'L’animé du jour pour {user} est prêt ! Regarde, commente et partage ton avis sans spoiler.'],
+    ['manga-reco', 'Reçois une recommandation manga', 'Recommandation manga pour {user} : une lecture à découvrir et à débattre dans le salon dédié.'],
+    ['opening-du-jour', 'Partage l’opening du jour', 'Opening du jour pour {user} ! Balance ton générique préféré et fais découvrir de nouvelles pépites.'],
+    ['cosplay', 'Montre ton cosplay ou ton fan-art', 'Cosplay et fan-art de {user} ! Partage ta création, ton personnage et les détails de ta réalisation.'],
+  ],
+  dev: [
+    ['debug-express', 'Demande de l’aide sur un bug', '{user} a un bug ? Décris le problème, le code et ce que tu as déjà essayé. La communauté arrive.'],
+    ['projet-du-jour', 'Présente ton projet du jour', 'Projet du jour de {user} ! Montre ton avancement, tes choix techniques et ce qu’il te reste à faire.'],
+    ['veille-dev', 'Reçois la veille tech du jour', 'La veille tech de {user} est prête : un outil, une actu et une bonne pratique à tester aujourd’hui.'],
+  ],
+  chill: [
+    ['humeur-du-jour', 'Partage ton humeur du jour', 'Comment va {user} aujourd’hui ? Partage ton humeur et prends un moment pour souffler.'],
+    ['playlist-chill', 'Découvre la playlist chill', 'La playlist chill de **{server}** est prête. Pose-toi, écoute et partage ton son doux du moment.'],
+    ['moment-calme', 'Lance un moment calme et bienveillant', 'Moment calme lancé par {user}. Pose ton téléphone, respire et partage une pensée positive.'],
+    ['serie-du-soir', 'Choisis la série ou le film du soir', 'Série du soir pour {user} ! Propose un titre, un genre et une ambiance pour la soirée détente.'],
+  ],
+  roleplay: [
+    ['fiche-personnage', 'Crée ou affiche ta fiche de personnage', 'Fiche de personnage de {user} : nom, histoire, caractère et objectif. Le lore n’attend que toi.'],
+    ['lore-du-jour', 'Découvre le lore du jour', 'Le lore du jour pour {user} : une légende, un secret et une piste à explorer dans l’univers du serveur.'],
+    ['scene-rapide', 'Lance une scène rapide', 'Scène rapide lancée ! {user}, choisis un lieu, une intention et un premier geste pour démarrer l’histoire.'],
+  ],
+  community: [
+    ['idee-serveur', 'Propose une idée pour le serveur', '{user} a une idée pour **{server}** ! Partage-la, la communauté vote et l’équipe étudie les meilleures propositions.'],
+    ['evenement', 'Découvre le prochain événement', 'Le prochain événement de **{server}** arrive ! {user}, consulte le calendrier et prépare-toi.'],
+    ['coup-de-coeur', 'Partage ton coup de cœur', 'Coup de cœur de {user} ! Une découverte, une œuvre ou une personne à mettre en avant aujourd’hui.'],
+  ],
+};
+
+function buildCommands(theme, botName, memberRole) {
+  const universal = [
+    planCommand(theme, botName, 'accueil', 'Affiche le message d’accueil et les infos clés', `Bienvenue {user} sur **{server}** ! Tu as maintenant le rôle ${memberRole}. Lis les règles, présente-toi et rejoins la conversation.`),
+    planCommand(theme, botName, 'carte-du-serveur', 'Découvre les salons, les rôles et l’ambiance du serveur', `Voici la carte de **{server}** : accueil, quartier général, salons du thème, progression, événements et support. Tout est pensé pour que tu trouves ta place.`),
+    planCommand(theme, botName, 'profil', 'Affiche ta carte de membre', `{user}, tu es niveau **{level}** avec **{xp} XP**. Continue à discuter pour débloquer de nouvelles récompenses.`),
+    planCommand(theme, botName, 'aide', 'Ouvre le guide des commandes et des salons', `Besoin d’un coup de main, {user} ? Utilise les salons d’entraide, ouvre un ticket dans #support, et découvre les commandes du serveur avec /aide.`),
+    planCommand(theme, botName, 'sondage', 'Lance un sondage élégant pour la communauté', `Sondage lancé par {user} ! Donne ton avis, vote et découvre le résultat avec la communauté.`),
+    planCommand(theme, botName, 'classement', 'Affiche le top des membres les plus actifs', `Le classement de **{server}** arrive ! Les membres les plus actifs grimpent en XP et débloquent des rôles exclusifs.`),
+    planCommand(theme, botName, 'rituel-du-jour', 'Récupère ton bonus quotidien', `Ton rituel du jour est prêt, {user} ! Passe dire bonjour, gagne de l’XP et reviens demain pour continuer ta série.`),
+    planCommand(theme, botName, 'regles', 'Affiche les règles du serveur en version claire', `Les règles de **{server}** : respect, bienveillance, pas de spam, pas de liens douteux et amusement maximal. Lis #règles pour la version complète.`),
+    planCommand(theme, botName, 'support', 'Ouvre un ticket ou contacte l’équipe', `Besoin d’aide, {user} ? Ouvre un ticket dans #support ou contacte un membre du staff. L’équipe de **{server}** arrive.`),
+  ];
+  const themed = (THEME_COMMANDS[theme.key] || THEME_COMMANDS.community).map(([name, description, response]) =>
+    planCommand(theme, botName, name, description, response),
+  );
+  return [...universal, ...themed].slice(0, MAX_COMMANDS);
+}
+
+function replaceFlowStrings(value, replacements) {
+  if (typeof value === 'string') {
+    let next = value;
+    for (const [from, to] of Object.entries(replacements)) {
+      if (!from || to === undefined || to === null) continue;
+      next = next.split(from).join(String(to));
+    }
+    return next;
+  }
+  if (Array.isArray(value)) return value.map((entry) => replaceFlowStrings(entry, replacements));
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, replaceFlowStrings(entry, replacements)]));
+  }
+  return value;
+}
+
+function buildFlows(theme, memberRole, staffRoles, supportCategory, botName) {
+  const welcome = sanitizeFlow({
+    name: `Sas d’arrivée • ${theme.label}`,
+    description: `Accueil automatique, rôle ${memberRole} et message privé de bienvenue.`,
+    trigger: { type: 'join' },
+    blocks: [
+      { type: 'typing', seconds: 2 },
+      {
+        type: 'message',
+        channel: '#bienvenue',
+        text: `Bienvenue {{user.mention}} sur **{{server.name}}** ! Tu es maintenant ${memberRole}. Lis #règles, présente-toi dans #présentations et viens dire bonjour dans #général.`,
+      },
+      { type: 'role', action: 'add', role: memberRole },
+      { type: 'dm', text: `Salut {{user.name}}, bienvenue sur {{server.name}} ! Ton rôle ${memberRole} est activé. À très vite dans les salons.` },
+      { type: 'react', emoji: '👋' },
+    ],
+  });
+
+  const verification = flowTemplate('verification', botName);
+  verification.name = `Sas de vérification • ${theme.label}`;
+  verification.description = 'Un bouton de vérification, une fiche rapide et le rôle de membre à la clé.';
+  verification.blocks = replaceFlowStrings(verification.blocks, {
+    '#bienvenue': '#bienvenue',
+    '#logs': '#logs',
+    'Vérifié': memberRole,
+  });
+
+  const ticket = flowTemplate('ticket', botName);
+  ticket.name = `Guichet privé • ${theme.label}`;
+  ticket.description = 'Ouvre un ticket privé avec le staff, avec journalisation et limite par membre.';
+  ticket.blocks = ticket.blocks.map((block) =>
+    block.type === 'ticket'
+      ? {
+          ...block,
+          category: supportCategory,
+          staffRoles: staffRoles.length ? staffRoles : ['Support'],
+          logChannel: '#logs',
+          reason: 'Demande d’aide',
+          welcomeMessage: `Ton ticket est ouvert. Décris ta demande, l’équipe ${staffRoles.join(' / ') || 'support'} arrive.`,
+          namePrefix: 'ticket',
+          maxOpen: 1,
+        }
+      : block,
+  );
+
+  const giveaway = flowTemplate('giveaway', botName);
+  giveaway.name = `Roue des cadeaux • ${theme.label}`;
+  giveaway.description = 'Un tirage avec réaction, sondage et annonce automatique.';
+
+  let themeFlow;
+  if (['study', 'anime', 'roleplay'].includes(theme.key)) {
+    themeFlow = flowTemplate('quiz', botName);
+    themeFlow.name = `Quiz éclair • ${theme.label}`;
+    themeFlow.description = 'Un quiz rapide pour tester les connaissances et gagner de l’XP.';
+  } else if (['gaming', 'dev'].includes(theme.key)) {
+    themeFlow = flowTemplate('moderation', botName);
+    themeFlow.name = `Bouclier des liens • ${theme.label}`;
+    themeFlow.description = 'Filtre les liens et les invitations avec une réponse automatique.';
+    themeFlow.blocks = replaceFlowStrings(themeFlow.blocks, { Membre: memberRole });
+  } else if (theme.key === 'business') {
+    themeFlow = flowTemplate('servicechrono', botName);
+    themeFlow.name = `Chrono de service • ${theme.label}`;
+    themeFlow.description = 'Un chrono de service pour suivre les sessions de l’équipe.';
+  } else {
+    themeFlow = flowTemplate('booster', botName);
+    themeFlow.name = `Élan des boosts • ${theme.label}`;
+    themeFlow.description = 'Remercie automatiquement les membres qui boostent le serveur.';
+  }
+
+  const botguard = flowTemplate('botguard', botName);
+  botguard.name = `Bouclier anti-bots • ${theme.label}`;
+  botguard.description = 'Analyse les comptes suspects et isole les arrivées à risque.';
+
+  return [welcome, verification, ticket, giveaway, themeFlow, botguard]
+    .slice(0, MAX_FLOWS)
+    .map((flow) => sanitizeFlow(flow, null));
+}
+
+function buildAutomations(theme, memberRole, staffRoles, botName) {
+  const automations = [
+    {
+      type: 'welcome',
+      label: `Accueil • ${theme.label}`,
+      enabled: true,
+      config: {
+        channel: '#bienvenue',
+        category: '🚀 Accueil',
+        message: `Bienvenue {user} sur **{server}** ! Lis #règles, présente-toi dans #présentations et rejoins la conversation. 🎉`,
+      },
+    },
+    {
+      type: 'autorole',
+      label: `Rôle • ${memberRole}`,
+      enabled: true,
+      config: { roles: [memberRole], category: '🚀 Accueil' },
+    },
+    {
+      type: 'levels',
+      label: `Progression • ${theme.label}`,
+      enabled: true,
+      config: { channel: '#niveaux', xpPerMessage: 15 },
+    },
+    { type: 'logs', label: 'Journal • Staff', enabled: true, config: { channel: '#logs' } },
+    { type: 'antiSpam', label: 'Anti-spam • Rapide', enabled: true, config: { channel: '#général', threshold: 5 } },
+    {
+      type: 'autoMod',
+      label: 'AutoMod • Bouclier',
+      enabled: true,
+      config: {
+        blockLinks: true,
+        blockInvites: true,
+        blockNitro: true,
+        blockBadWords: true,
+        badWords: 'scam, arnaque, free nitro, hack, cheat',
+        blockCaps: true,
+        capsThreshold: 80,
+        blockMentions: true,
+        maxMentions: 5,
+        blockRepeat: true,
+        repeatWindow: 15,
+        blockZalgo: true,
+        blockEmojiSpam: true,
+        action: 'timeout',
+        timeoutMinutes: 10,
+        warnMessage: 'Ce message ne respecte pas les règles du serveur.',
+        exemptRoles: staffRoles,
+        logChannel: '#logs',
+      },
+    },
+    {
+      type: 'antiRaid',
+      label: 'Anti-raid • Vigie',
+      enabled: true,
+      config: { joinThreshold: 8, joinWindow: 10, minAccountAgeDays: 7, action: 'kick', lockdown: true, logChannel: '#logs' },
+    },
+    {
+      type: 'ticketPanel',
+      label: `Tickets • ${theme.label}`,
+      enabled: true,
+      config: {
+        channel: '#support',
+        category: '🎫 Support',
+        staffRoles,
+        deniedRoles: [],
+        logChannel: '#logs',
+        panelTitle: `🎫 Support • ${theme.label}`,
+        panelMessage: `Besoin d’aide sur **${botName}** ? Clique sur le bouton pour ouvrir un ticket privé avec l’équipe.`,
+        buttonLabel: 'Ouvrir mon ticket',
+        reason: 'Demande d’aide',
+        welcomeMessage: 'Ton ticket est ouvert. Décris ta demande, un membre de l’équipe arrive.',
+        namePrefix: 'ticket',
+        maxOpen: 1,
+      },
+    },
+    {
+      type: 'botGuard',
+      label: 'Bouclier • Anti-bots',
+      enabled: true,
+      config: {
+        minAccountAgeDays: 3,
+        requireAvatar: true,
+        suspiciousNames: true,
+        blockBotAccounts: true,
+        scoreThreshold: 5,
+        action: 'timeout',
+        timeoutMinutes: 60,
+        logChannel: '#logs',
+        scanMessages: true,
+      },
+    },
+  ];
+
+  if (['study', 'business', 'community'].includes(theme.key)) {
+    automations.push({
+      type: 'reminders',
+      label: `Rappels • ${theme.label}`,
+      enabled: true,
+      config: { channel: '#annonces', cron: 'lundi 09:00' },
+    });
+  } else {
+    automations.push({
+      type: 'repair',
+      label: 'Réparation • Salons & rôles',
+      enabled: true,
+      config: {
+        channelDeleteThreshold: 3,
+        roleDeleteThreshold: 2,
+        windowSeconds: 60,
+        restoreMessages: true,
+        repairChannels: true,
+        repairRoles: true,
+        logChannel: '#logs',
+      },
+    });
+  }
+
+  return automations.slice(0, MAX_AUTOMATIONS);
 }
 
 export function buildServerPlan(prompt, { botName = 'KyllBot' } = {}) {
@@ -491,6 +966,20 @@ export function buildServerPlan(prompt, { botName = 'KyllBot' } = {}) {
 
   const categories = buildCategories(theme, game, explicitChannelNames, explicitCategories);
   const channelCount = categories.reduce((total, category) => total + category.channels.length, 0);
+  const memberRole = roles.find((role) => plainName(role.name) === plainName(theme.member))?.name || roles[2]?.name || 'Membre';
+  const staffRoles = roles
+    .filter((role) => plainName(role.name) !== 'bot')
+    .filter((role) =>
+      ['administrator', 'manageChannels', 'manageRoles', 'manageMessages', 'manageThreads', 'kickMembers', 'banMembers', 'moderateMembers'].some(
+        (permission) => role.permissions.includes(permission),
+      ),
+    )
+    .map((role) => role.name)
+    .slice(0, 3);
+  const supportCategory = categories.find((category) => plainName(category.name) === 'support')?.name || 'Support';
+  const commands = buildCommands(theme, botName, memberRole);
+  const flows = buildFlows(theme, memberRole, staffRoles, supportCategory, botName);
+  const automations = buildAutomations(theme, memberRole, staffRoles, botName);
   const summary = text
     ? `${cleanLabel(text, 150)}${text.length > 150 ? '…' : ''}`
     : `Une base ${theme.label.toLowerCase()} prête pour ${botName}.`;
@@ -506,12 +995,18 @@ export function buildServerPlan(prompt, { botName = 'KyllBot' } = {}) {
     summary,
     roles,
     categories,
+    commands,
+    flows,
+    automations,
     stats: {
       roles: roles.length,
       categories: categories.length,
       channels: channelCount,
       textChannels: categories.reduce((total, category) => total + category.channels.filter((channel) => channel.type !== 'voice').length, 0),
       voiceChannels: categories.reduce((total, category) => total + category.channels.filter((channel) => channel.type === 'voice').length, 0),
+      commands: commands.length,
+      flows: flows.length,
+      automations: automations.length,
     },
   };
 }
