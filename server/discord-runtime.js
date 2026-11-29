@@ -32,6 +32,7 @@ import { safeFetch } from './url-safety.js';
 import { activeDiscordServer, itemMatchesGuild, resolveDiscordServer, scopedServerId, upsertDiscordServer } from './discord.js';
 import { savedMessageHasEmbed } from './messages.js';
 import { scheduledMessageDue } from './scheduled.js';
+import { normalizePlanName } from './server-builder.js';
 import { addServicePenalty, applyServiceTokens, applyServiceTokensDeep, ensureServiceState, safeTimezone, serviceDisplayName, serviceEntry, servicePeriodLabel, serviceResetLabel, serviceTokens, serviceTotals } from './service.js';
 
 if (ffmpegPath) process.env.FFMPEG_PATH = ffmpegPath;
@@ -397,6 +398,247 @@ export async function syncDiscordMetadata(botId, requestedGuildId = '') {
     servers: bot.discord.servers?.length || 1,
     syncedAt: bot.discord.syncedAt,
   };
+}
+
+
+const BUILDER_PERMISSIONS = new Set([
+  'administrator',
+  'manageChannels',
+  'manageRoles',
+  'manageMessages',
+  'manageThreads',
+  'kickMembers',
+  'banMembers',
+  'moderateMembers',
+  'manageNicknames',
+  'viewAuditLog',
+  'mentionEveryone',
+  'manageWebhooks',
+  'sendMessages',
+  'embedLinks',
+  'attachFiles',
+  'readMessageHistory',
+  'addReactions',
+  'useExternalEmojis',
+  'connect',
+  'speak',
+  'stream',
+  'muteMembers',
+  'deafenMembers',
+  'moveMembers',
+  'createInstantInvite',
+  'prioritySpeaker',
+]);
+
+const BUILDER_CHANNEL_TYPES = { text: 0, voice: 2, announcement: 5, forum: 15 };
+
+function builderPermissionBits(permissions = []) {
+  let bits = 0n;
+  for (const name of permissions) {
+    if (!BUILDER_PERMISSIONS.has(name)) continue;
+    const flag = PermissionsBitField.Flags[name];
+    if (typeof flag === 'bigint') bits |= flag;
+  }
+  return bits.toString();
+}
+
+function builderColor(value) {
+  const hex = String(value || '').replace('#', '');
+  return /^[0-9a-f]{6}$/i.test(hex) ? Number.parseInt(hex, 16) : 0;
+}
+
+function builderOverwrites(access, everyoneId, staffRoleIds = []) {
+  if (access === 'readonly') {
+    const overwrites = [
+      { id: everyoneId, type: 0, allow: '0', deny: String(PermissionsBitField.Flags.SendMessages) },
+    ];
+    for (const roleId of staffRoleIds) {
+      overwrites.push({ id: roleId, type: 0, allow: String(PermissionsBitField.Flags.SendMessages), deny: '0' });
+    }
+    return overwrites;
+  }
+  if (access === 'staff' && staffRoleIds.length) {
+    return [
+      { id: everyoneId, type: 0, allow: '0', deny: String(PermissionsBitField.Flags.ViewChannel) },
+      ...staffRoleIds.map((roleId) => ({
+        id: roleId,
+        type: 0,
+        allow: String(PermissionsBitField.Flags.ViewChannel),
+        deny: '0',
+      })),
+    ];
+  }
+  return undefined;
+}
+
+function builderFatal(error) {
+  return [401, 403, 404].includes(error?.status) || error?.code === 'DISCORD_NETWORK';
+}
+
+async function builderCreate(token, pathName, body) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      return await discordRequest(token, pathName, { method: 'POST', body });
+    } catch (error) {
+      if (error.status !== 429) throw error;
+      const retryAfter = Number(error.discord?.retry_after || 0);
+      if (retryAfter > 20) {
+        throw Object.assign(
+          new Error(`Discord limite la création pour le moment. Réessaie dans ${Math.max(1, Math.ceil(retryAfter / 60))} minute(s).`),
+          { status: 429, retryAfter },
+        );
+      }
+      await sleep(Math.max(1000, retryAfter * 1000) + 250);
+    }
+  }
+  throw Object.assign(new Error('Discord a limité la création. Réessaie dans quelques minutes.'), { status: 429 });
+}
+
+export async function applyServerPlan(botId, guildId, plan, options = {}) {
+  const context = getBotContext(botId);
+  if (!context) throw new Error('Bot introuvable.');
+  const { bot } = context;
+  if (!bot.tokenEnc) throw new Error('Aucun token Discord enregistré.');
+  const targetGuildId = String(guildId || '').trim();
+  if (!/^\d{17,20}$/.test(targetGuildId)) throw new Error('Choisis un serveur Discord valide.');
+
+  const token = decryptSecret(bot.tokenEnc);
+  const [guild, rawChannels, rawRoles] = await Promise.all([
+    discordRequest(token, `/guilds/${targetGuildId}`),
+    discordRequest(token, `/guilds/${targetGuildId}/channels`),
+    discordRequest(token, `/guilds/${targetGuildId}/roles`),
+  ]);
+
+  const createRoles = options.roles !== false;
+  const createChannels = options.channels !== false;
+  const applyPermissions = options.permissions !== false;
+  const roles = Array.isArray(rawRoles) ? rawRoles : [];
+  const channels = Array.isArray(rawChannels) ? rawChannels : [];
+  const roleByKey = new Map(roles.map((role) => [normalizePlanName(role.name), role]));
+  const categoryByKey = new Map(
+    channels.filter((channel) => channel.type === 4).map((channel) => [normalizePlanName(channel.name), channel]),
+  );
+  const channelKeys = new Set(
+    channels.map((channel) => `${channel.type}:${channel.parent_id || 'root'}:${normalizePlanName(channel.name)}`),
+  );
+  const result = {
+    guildId: targetGuildId,
+    guildName: guild.name,
+    roles: { created: 0, reused: 0 },
+    categories: { created: 0, reused: 0 },
+    channels: { created: 0, reused: 0, skipped: 0 },
+    errors: [],
+    stopped: null,
+  };
+  const errors = result.errors;
+  const createdRoles = [];
+
+  if (createRoles) {
+    for (const role of plan.roles || []) {
+      const key = normalizePlanName(role.name);
+      const existing = roleByKey.get(key);
+      if (existing) {
+        result.roles.reused += 1;
+        createdRoles.push({ id: existing.id, name: existing.name, permissions: [] });
+        continue;
+      }
+      try {
+        const created = await builderCreate(token, `/guilds/${targetGuildId}/roles`, {
+          name: String(role.name || 'Rôle').slice(0, 100),
+          color: builderColor(role.color),
+          permissions: builderPermissionBits(role.permissions),
+          hoist: Boolean(role.hoist),
+          mentionable: Boolean(role.mentionable),
+        });
+        roleByKey.set(key, created);
+        createdRoles.push({ id: created.id, name: created.name, permissions: role.permissions || [] });
+        result.roles.created += 1;
+        await sleep(250);
+      } catch (error) {
+        errors.push({ type: 'role', name: role.name, message: error.message });
+        if (error.status === 429 || builderFatal(error)) {
+          result.stopped = error.message;
+          break;
+        }
+      }
+    }
+  }
+
+  if (!result.stopped && createChannels) {
+    const staffRoleIds = [
+      ...createdRoles,
+      ...roles.map((role) => ({ id: role.id, name: role.name, permissions: [] })),
+    ]
+      .filter((role) => role.id !== targetGuildId)
+      .filter(
+        (role) =>
+          /fondateur|admin|moderateur|staff|professeur|maitre|equipe|responsable|animateur|mentor/.test(normalizePlanName(role.name)) ||
+          (role.permissions || []).includes('manageMessages'),
+      )
+      .map((role) => role.id)
+      .filter((id, index, list) => id && list.indexOf(id) === index);
+
+    for (const category of plan.categories || []) {
+      if (result.stopped) break;
+      const categoryKey = normalizePlanName(category.name);
+      let categoryId = categoryByKey.get(categoryKey)?.id || '';
+      if (!categoryId) {
+        try {
+          const created = await builderCreate(token, `/guilds/${targetGuildId}/channels`, {
+            name: String(category.name || 'Catégorie').slice(0, 100),
+            type: 4,
+          });
+          categoryByKey.set(categoryKey, created);
+          categoryId = created.id;
+          result.categories.created += 1;
+          await sleep(300);
+        } catch (error) {
+          errors.push({ type: 'category', name: category.name, message: error.message });
+          if (error.status === 429 || builderFatal(error)) result.stopped = error.message;
+          continue;
+        }
+      } else {
+        result.categories.reused += 1;
+      }
+
+      for (const channel of category.channels || []) {
+        if (result.stopped) break;
+        const type = BUILDER_CHANNEL_TYPES[channel.type] ?? 0;
+        const channelName = String(channel.name || '').replace(/^#+/, '').trim().slice(0, 100);
+        if (!channelName) {
+          result.channels.skipped += 1;
+          continue;
+        }
+        const channelKey = `${type}:${categoryId}:${normalizePlanName(channelName)}`;
+        if (channelKeys.has(channelKey)) {
+          result.channels.reused += 1;
+          continue;
+        }
+        const payload = {
+          name: channelName,
+          type,
+          parent_id: categoryId,
+        };
+        if (type !== 2) payload.topic = String(channel.topic || '').slice(0, 1024);
+        if (applyPermissions) {
+          const overwrites = builderOverwrites(channel.access, targetGuildId, staffRoleIds);
+          if (overwrites) payload.permission_overwrites = overwrites;
+        }
+        try {
+          const created = await builderCreate(token, `/guilds/${targetGuildId}/channels`, payload);
+          channelKeys.add(channelKey);
+          if (created?.id) result.channels.created += 1;
+          else result.channels.skipped += 1;
+          await sleep(350);
+        } catch (error) {
+          errors.push({ type: 'channel', name: channel.name, message: error.message });
+          if (error.status === 429 || builderFatal(error)) result.stopped = error.message;
+        }
+      }
+    }
+  }
+
+  return result;
 }
 
 function safeIntents() {

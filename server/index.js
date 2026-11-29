@@ -47,6 +47,7 @@ import {
 import { decryptSecret, encryptSecret, tokenKeySource } from './secrets.js';
 import { completeDiscordOAuth, createDiscordOAuthUrl, discordOAuthRedirectUri, takeDiscordOAuthResult } from './discord-oauth.js';
 import {
+  applyServerPlan,
   autostartBots,
   getBotRuntime,
   listBotGuilds,
@@ -87,6 +88,7 @@ import {
   publicShop,
 } from './plans.js';
 import { sanitizeScheduledMessage, scheduledMessageLabel } from './scheduled.js';
+import { buildServerPlan } from './server-builder.js';
 import {
   sanitizeSavedMessage,
   savedMessageHasEmbed,
@@ -1321,6 +1323,57 @@ app.delete(
       counts,
       runtime: getBotRuntime(bot.id),
     });
+  }),
+);
+
+app.post(
+  '/api/bots/:id/server-builder/preview',
+  requireAuth,
+  wrap(async (req, res) => {
+    const ws = getWorkspace(req.user.id);
+    const bot = findOr404(ws.bots, req.params.id, 'Bot');
+    const prompt = str(req.body?.prompt, 2000);
+    if (prompt.length < 10) throw bad('Décris ton serveur en quelques mots pour lancer la construction.');
+    const guildId = str(req.body?.guildId, 30);
+    if (guildId && !/^\d{17,20}$/.test(guildId)) throw bad('Choisis un serveur Discord valide.');
+    const plan = buildServerPlan(prompt, { botName: bot.name });
+    res.json({ plan, guildId });
+  }),
+);
+
+app.post(
+  '/api/bots/:id/server-builder/apply',
+  requireAuth,
+  wrap(async (req, res) => {
+    const ws = getWorkspace(req.user.id);
+    const bot = findOr404(ws.bots, req.params.id, 'Bot');
+    const prompt = str(req.body?.prompt, 2000);
+    if (prompt.length < 10) throw bad('Décris ton serveur en quelques mots pour lancer la construction.');
+    const guildId = str(req.body?.guildId, 30);
+    if (!/^\d{17,20}$/.test(guildId)) throw bad('Choisis un serveur Discord valide.');
+    if (!bot.tokenEnc) throw bad('Ajoute le token Discord du bot dans Paramètres avant de construire le serveur.');
+
+    const options = {
+      roles: req.body?.options?.roles !== false,
+      channels: req.body?.options?.channels !== false,
+      permissions: req.body?.options?.permissions !== false,
+    };
+    const plan = buildServerPlan(prompt, { botName: bot.name });
+    const result = await applyServerPlan(bot.id, guildId, plan, options);
+
+    let sync = null;
+    let syncError = null;
+    try {
+      sync = await syncDiscordMetadata(bot.id, guildId);
+    } catch (error) {
+      syncError = error.message;
+    }
+
+    const counts = `${result.roles.created} rôle(s), ${result.categories.created} catégorie(s) et ${result.channels.created} salon(s)`;
+    pushActivity(ws, 'bot', `KyllBot a construit ${counts} sur « ${result.guildName || 'un serveur'} »`);
+    recordEvent(ws, 'bot.server-builder', { botId: bot.id, guildId, counts: result });
+    persist();
+    res.json({ plan, result, sync, syncError });
   }),
 );
 
