@@ -174,6 +174,20 @@ export function upsertDiscordServer(discord, serverInput, bot = {}) {
   return { ...server, servers, activeGuildId: server.id };
 }
 
+export function removeDiscordServer(discord, key, bot = {}) {
+  const current = normalizeDiscordServer(discord, bot);
+  const needle = String(key || '').trim();
+  const removed = current.servers.find((entry) => entry.id === needle || entry.guildId === needle) || null;
+  if (!removed) return { discord: current, removed: null };
+  const servers = current.servers.filter(
+    (entry) => entry.id !== removed.id && (!removed.guildId || entry.guildId !== removed.guildId),
+  );
+  if (!servers.length) return { discord: defaultDiscordServer(bot), removed };
+  const active =
+    servers.find((entry) => entry.id === current.activeGuildId || entry.guildId === current.guildId) || servers[0];
+  return { discord: { ...active, servers, activeGuildId: active.id }, removed };
+}
+
 export function selectDiscordServer(discord, key, bot = {}) {
   const current = normalizeDiscordServer(discord, bot);
   const target = current.servers.find((entry) => entry.id === String(key) || entry.guildId === String(key));

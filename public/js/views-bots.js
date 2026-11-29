@@ -893,7 +893,7 @@ function viewBotDetail(id) {
           ${
             inviteUrl
               ? `<a class="btn btn-primary btn-sm" href="${esc(inviteUrl)}" target="_blank" rel="noopener noreferrer">${icon('plus')} Ajouter le bot</a>
-                 <button class="btn btn-ghost btn-sm" data-action="bot-list-guilds" data-id="${esc(bot.id)}">${icon('users')} Mes serveurs</button>`
+                 <button class="btn btn-ghost btn-sm" data-action="bot-list-guilds" data-id="${esc(bot.id)}">${icon('users')} Serveurs où le bot est</button>`
               : `<button class="btn btn-ghost btn-sm" data-action="bot-tab" data-tab="settings">${icon('key')} Ajouter le token</button>`
           }
           <button class="btn btn-ghost btn-sm" data-action="sync-bot-commands" data-id="${esc(bot.id)}">${icon('shuffle')} Synchroniser</button>
@@ -907,14 +907,17 @@ function viewBotDetail(id) {
                 ${servers
                   .map((server) => {
                     const active = activeServer && (server.id === activeServer.id || (server.guildId && server.guildId === activeServer.guildId));
-                    return `<button type="button" class="server-card ${active ? 'active' : ''}" data-action="bot-command-server" data-id="${esc(bot.id)}" data-guild="${esc(server.guildId || server.id)}">
-                      <span class="server-avatar">${esc((server.name || server.guildName || 'S').slice(0, 1).toUpperCase())}</span>
-                      <span class="server-main">
-                        <b>${esc(server.guildName || server.name || 'Serveur Discord')}</b>
-                        <small>${server.guildId ? `ID ${esc(server.guildId)}` : 'Non connecté à Discord'} · ${commandsForServer(server).length} commande(s)</small>
-                      </span>
-                      ${active ? '<span class="pill green">Commandes ici</span>' : '<span class="pill gray">Choisir</span>'}
-                    </button>`;
+                    return `<div class="server-item">
+                      <button type="button" class="server-card ${active ? 'active' : ''}" data-action="bot-command-server" data-id="${esc(bot.id)}" data-guild="${esc(server.guildId || server.id)}">
+                        <span class="server-avatar">${esc((server.name || server.guildName || 'S').slice(0, 1).toUpperCase())}</span>
+                        <span class="server-main">
+                          <b>${esc(server.guildName || server.name || 'Serveur Discord')}</b>
+                          <small>${server.guildId ? `ID ${esc(server.guildId)}` : 'Non connecté à Discord'} · ${commandsForServer(server).length} commande(s)</small>
+                        </span>
+                        ${active ? '<span class="pill green">Commandes ici</span>' : '<span class="pill gray">Choisir</span>'}
+                      </button>
+                      <button type="button" class="mini-btn danger server-remove" data-action="remove-server" data-id="${esc(bot.id)}" data-guild="${esc(server.guildId || server.id)}" title="Retirer ce serveur du site (le bot reste sur Discord)" aria-label="Retirer ${esc(server.guildName || server.name || 'ce serveur')} du site">${icon('trash')}</button>
+                    </div>`;
                   })
                   .join('')}
               </div>`
@@ -928,10 +931,10 @@ function viewBotDetail(id) {
         ${
           unconfiguredGuilds.length
             ? `<div class="server-connect">
-                <span class="hint">Serveurs où le bot est déjà présent, mais pas encore configurés :</span>
+                <span class="hint">Serveurs où le bot est déjà présent, mais pas encore ajoutés au site :</span>
                 ${unconfiguredGuilds
                   .map(
-                    (guild) => `<button class="btn btn-ghost btn-sm" data-action="bot-connect-server" data-id="${esc(bot.id)}" data-guild="${esc(guild.id)}">${icon('plus')} Configurer ${esc(guild.name)}</button>`,
+                    (guild) => `<button class="btn btn-ghost btn-sm" data-action="bot-connect-server" data-id="${esc(bot.id)}" data-guild="${esc(guild.id)}">${icon('plus')} Ajouter ${esc(guild.name)} au site</button>`,
                   )
                   .join('')}
               </div>`
@@ -1075,7 +1078,7 @@ function viewBotDetail(id) {
         <h3>Serveur Discord</h3>
         <div class="ph-actions">
           ${inviteUrl ? `<a class="btn btn-primary btn-sm" href="${esc(inviteUrl)}" target="_blank" rel="noopener noreferrer">${icon('plus')} Ajouter le bot</a>
-          <button class="btn btn-ghost btn-sm" data-action="bot-list-guilds" data-id="${esc(bot.id)}">${icon('users')} Mes serveurs</button>` : ''}
+          <button class="btn btn-ghost btn-sm" data-action="bot-list-guilds" data-id="${esc(bot.id)}">${icon('users')} Serveurs où le bot est</button>` : ''}
           <button class="btn btn-ghost btn-sm" data-action="bot-sync-discord" data-id="${esc(bot.id)}">${icon('shuffle')} Synchroniser depuis Discord</button>
           <span class="pill violet">${discord.channels.length} salon(s) · ${discord.categories.length} catégorie(s)</span>
         </div>
@@ -1083,38 +1086,42 @@ function viewBotDetail(id) {
       <div class="panel-body">
         <div class="server-list-head">
           <div>
-            <b>Serveurs connectés</b>
-            <p class="hint" style="margin:3px 0 0">Choisis un serveur : les salons, catégories et rôles affichés ensuite sont uniquement ceux de ce serveur.</p>
+            <b>Serveurs ajoutés au site</b>
+            <p class="hint" style="margin:3px 0 0">Choisis un serveur : les salons, catégories et rôles affichés ensuite sont uniquement ceux de ce serveur. Utilise « Serveurs où le bot est » pour ajouter les autres serveurs Discord.</p>
           </div>
           <span class="pill violet">${servers.length} serveur(s)</span>
         </div>
         <div class="server-list">
           ${servers
             .map(
-              (server) => `<button type="button" class="server-card ${server.id === activeServerId ? 'active' : ''}" data-action="bot-select-server" data-id="${esc(bot.id)}" data-guild="${esc(server.guildId || server.id)}">
-                <span class="server-avatar">${esc((server.name || 'S').slice(0, 1).toUpperCase())}</span>
-                <span class="server-main">
-                  <b>${esc(server.name || 'Serveur Discord')}</b>
-                  <small>${server.guildId ? `ID ${esc(server.guildId)}` : 'Non connecté à Discord'} · ${server.channels?.length || 0} salon(s) · ${server.roles?.length || 0} rôle(s)</small>
-                </span>
-                ${server.id === activeServerId ? '<span class="pill green">Actif</span>' : '<span class="pill gray">Choisir</span>'}
-              </button>`,
+              (server) => `<div class="server-item">
+                <button type="button" class="server-card ${server.id === activeServerId ? 'active' : ''}" data-action="bot-select-server" data-id="${esc(bot.id)}" data-guild="${esc(server.guildId || server.id)}">
+                  <span class="server-avatar">${esc((server.name || 'S').slice(0, 1).toUpperCase())}</span>
+                  <span class="server-main">
+                    <b>${esc(server.name || 'Serveur Discord')}</b>
+                    <small>${server.guildId ? `ID ${esc(server.guildId)}` : 'Non connecté à Discord'} · ${server.channels?.length || 0} salon(s) · ${server.roles?.length || 0} rôle(s)</small>
+                  </span>
+                  ${server.id === activeServerId ? '<span class="pill green">Actif</span>' : '<span class="pill gray">Choisir</span>'}
+                </button>
+                <button type="button" class="mini-btn danger server-remove" data-action="remove-server" data-id="${esc(bot.id)}" data-guild="${esc(server.guildId || server.id)}" title="Retirer ce serveur du site (le bot reste sur Discord)" aria-label="Retirer ${esc(server.name || 'ce serveur')} du site">${icon('trash')}</button>
+              </div>`,
             )
             .join('')}
         </div>
         ${
           knownGuilds.filter((guild) => !servers.some((server) => server.guildId === guild.id)).length
             ? `<div class="server-connect">
-                <span class="hint">Autres serveurs détectés avec ce token :</span>
+                <span class="hint">Serveurs où le bot est déjà présent, mais pas encore ajoutés au site :</span>
                 ${knownGuilds
                   .filter((guild) => !servers.some((server) => server.guildId === guild.id))
                   .map(
-                    (guild) => `<button class="btn btn-ghost btn-sm" data-action="bot-connect-server" data-id="${esc(bot.id)}" data-guild="${esc(guild.id)}">${icon('plus')} Connecter ${esc(guild.name)}</button>`,
+                    (guild) => `<button class="btn btn-ghost btn-sm" data-action="bot-connect-server" data-id="${esc(bot.id)}" data-guild="${esc(guild.id)}">${icon('plus')} Ajouter ${esc(guild.name)} au site</button>`,
                   )
                   .join('')}
               </div>`
             : ''
         }
+        <p class="hint">La corbeille retire le serveur de KyllBot Studio uniquement : le bot reste sur Discord. Les commandes, flux, automatisations et messages programmés liés à ce serveur sont aussi supprimés du site.</p>
         <p class="hint">${
           discord.syncedAt
             ? `Dernière synchronisation Discord : ${esc(timeAgo(discord.syncedAt))}. Les listes ci-dessous viennent du serveur actif.`
@@ -1797,25 +1804,32 @@ async function openBotGuildsModal(bot) {
     const data = await api(`/api/bots/${bot.id}/discord/guilds`);
     const guilds = data.guilds || [];
     const body = guilds.length
-      ? `<p class="hint">Serveurs où le bot est déjà présent. Clique sur « Configurer » pour synchroniser les salons, les rôles et les commandes.</p>
+      ? `<p class="hint">Serveurs où le bot est déjà présent. Clique sur « Ajouter au site » pour synchroniser les salons, les rôles et les commandes.</p>
         <div class="server-list">${guilds
           .map(
-            (guild) => `<div class="server-card">
-              <span class="server-avatar">${esc((guild.name || 'S').slice(0, 1).toUpperCase())}</span>
-              <span class="server-main"><b>${esc(guild.name)}</b><small>${guild.owner ? 'Tu es propriétaire' : 'Serveur du bot'}${guild.configured ? ' · configuré' : ' · pas encore configuré'}</small></span>
+            (guild) => `<div class="server-item">
+              <div class="server-card">
+                <span class="server-avatar">${esc((guild.name || 'S').slice(0, 1).toUpperCase())}</span>
+                <span class="server-main"><b>${esc(guild.name)}</b><small>${guild.owner ? 'Tu es propriétaire' : 'Serveur du bot'}${guild.configured ? ' · ajouté au site' : ' · pas encore ajouté'}</small></span>
+                ${
+                  guild.configured
+                    ? '<span class="pill green">Sur le site</span>'
+                    : `<button type="button" class="btn btn-primary btn-sm" data-action="bot-connect-server" data-id="${esc(bot.id)}" data-guild="${esc(guild.id)}" data-close-modal="1">Ajouter au site</button>`
+                }
+              </div>
               ${
                 guild.configured
-                  ? '<span class="pill green">Configuré</span>'
-                  : `<button type="button" class="btn btn-primary btn-sm" data-action="bot-connect-server" data-id="${esc(bot.id)}" data-guild="${esc(guild.id)}" data-close-modal="1">Configurer</button>`
+                  ? `<button type="button" class="mini-btn danger server-remove" data-action="remove-server" data-id="${esc(bot.id)}" data-guild="${esc(guild.id)}" title="Retirer ce serveur du site (le bot reste sur Discord)" aria-label="Retirer ${esc(guild.name)} du site">${icon('trash')}</button>`
+                  : ''
               }
             </div>`,
           )
           .join('')}</div>
-        <p class="hint">Si le serveur de ton ami n’apparaît pas, clique d’abord sur « Ajouter le bot », choisis son serveur, puis rouvre cette fenêtre.</p>`
-      : `<div class="empty" style="padding:24px 18px"><div class="ic">${icon('users')}</div><h3>Aucun serveur trouvé</h3><p>Ajoute d’abord le bot avec le bouton « Ajouter le bot », puis rouvre « Mes serveurs ».</p></div>`;
+        <p class="hint">La corbeille retire le serveur de KyllBot Studio uniquement : le bot reste membre du serveur sur Discord. Si le serveur de ton ami n’apparaît pas, clique d’abord sur « Ajouter le bot », choisis son serveur, puis rouvre cette fenêtre.</p>`
+      : `<div class="empty" style="padding:24px 18px"><div class="ic">${icon('users')}</div><h3>Aucun serveur trouvé</h3><p>Ajoute d’abord le bot avec le bouton « Ajouter le bot », puis rouvre « Serveurs où le bot est ».</p></div>`;
     openModal({
-      title: 'Serveurs du bot',
-      subtitle: 'Choisis un serveur à configurer.',
+      title: 'Serveurs où le bot est',
+      subtitle: 'Ajoute un serveur au site ou retire-le sans toucher à Discord.',
       body,
       hideFooter: true,
       wide: true,
@@ -2251,12 +2265,34 @@ onAction('bot-connect-server', async (el) => {
       commandInfo = ` Commandes non synchronisées : ${error.message}`;
       tone = 'info';
     }
-    toast(`${result.guildName || 'Serveur'} connecté : ${result.channels} salons et ${result.roles} rôles.${commandInfo}`, tone);
+    toast(`${result.guildName || 'Serveur'} ajouté au site : ${result.channels} salons et ${result.roles} rôles.${commandInfo}`, tone);
     await refresh();
     if (el.dataset.closeModal === '1') closeModal();
   } catch (error) {
     toast(error.message, 'error');
   }
+});
+
+onAction('remove-server', (el) => {
+  const bot = state.ws.bots.find((entry) => entry.id === el.dataset.id);
+  if (!bot) return;
+  const target = (bot.discord?.servers || []).find((server) => server.id === el.dataset.guild || server.guildId === el.dataset.guild);
+  if (!target) return;
+  const name = target.guildName || target.name || 'ce serveur';
+  confirmDialog({
+    title: `Retirer « ${name} » du site ?`,
+    message: `Le serveur sera retiré de KyllBot Studio, mais le bot restera membre de « ${name} » sur Discord. Les commandes, flux, automatisations et messages programmés liés à ce serveur seront supprimés du site.`,
+    confirmLabel: 'Retirer du site',
+    onConfirm: async () => {
+      const result = await api(
+        `/api/bots/${bot.id}/discord/servers/${encodeURIComponent(target.guildId || target.id)}`,
+        { method: 'DELETE' },
+      );
+      await refresh();
+      const details = Object.values(result.counts || {}).filter(Boolean).join(', ');
+      toast(`Serveur retiré du site.${details ? ` ${details} supprimé(s).` : ''} Le bot reste sur Discord.`, 'info');
+    },
+  });
 });
 
 onAction('bot-restart', async (el) => {

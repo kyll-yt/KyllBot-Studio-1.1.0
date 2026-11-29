@@ -38,6 +38,7 @@ import {
   activeDiscordServer,
   defaultDiscordServer,
   normalizeDiscordServer,
+  removeDiscordServer,
   resolveDiscordServer,
   scopedServerId,
   selectDiscordServer,
@@ -1279,6 +1280,47 @@ app.post(
     persist();
     const metadata = bot.tokenEnc && target.guildId ? await syncDiscordMetadata(bot.id, target.guildId).catch((error) => ({ ok: false, error: error.message })) : null;
     res.json({ bot: publicBot(bot), metadata, runtime: getBotRuntime(bot.id) });
+  }),
+);
+
+app.delete(
+  '/api/bots/:id/discord/servers/:serverId',
+  requireAuth,
+  wrap(async (req, res) => {
+    const ws = getWorkspace(req.user.id);
+    const bot = findOr404(ws.bots, req.params.id, 'Bot');
+    const key = str(req.params.serverId, 60);
+    const target = (bot.discord?.servers || []).find((server) => server.id === key || server.guildId === key);
+    if (!target) throw Object.assign(new Error('Serveur introuvable dans ce bot.'), { status: 404 });
+
+    const result = removeDiscordServer(bot.discord, target.id, bot);
+    bot.discord = result.discord;
+
+    const scopeKeys = new Set([target.id, target.guildId].filter(Boolean).map(String));
+    const stripScoped = (items) =>
+      (items || []).filter((item) => !scopeKeys.has(String(item?.serverId || '').trim()));
+    const counts = {};
+    for (const [field, label] of [
+      ['commands', 'commande(s)'],
+      ['flows', 'flux'],
+      ['automations', 'automatisation(s)'],
+      ['scheduledMessages', 'message(s) programmé(s)'],
+    ]) {
+      const before = Array.isArray(bot[field]) ? bot[field].length : 0;
+      bot[field] = stripScoped(bot[field]);
+      counts[field] = before - bot[field].length;
+      if (counts[field]) counts[field] = `${counts[field]} ${label}`;
+    }
+
+    pushActivity(ws, 'bot', `Le serveur « ${target.guildName || target.name || 'Discord'} » a été retiré du site (le bot reste sur Discord)`);
+    persist();
+    res.json({
+      ok: true,
+      bot: publicBot(bot),
+      removed: { id: target.id, guildId: target.guildId, name: target.guildName || target.name || 'Serveur Discord' },
+      counts,
+      runtime: getBotRuntime(bot.id),
+    });
   }),
 );
 
