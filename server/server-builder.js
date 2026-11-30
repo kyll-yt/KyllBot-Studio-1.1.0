@@ -4,8 +4,8 @@ const MAX_ROLES = 14;
 const MAX_CATEGORIES = 12;
 const MAX_CHANNELS = 48;
 const MAX_COMMANDS = 12;
-const MAX_FLOWS = 6;
-const MAX_AUTOMATIONS = 10;
+const MAX_FLOWS = 8;
+const MAX_AUTOMATIONS = 12;
 
 const ROLE_STYLES = {
   owner: { emoji: '👑', color: '#f5b942', permissions: ['administrator'], hoist: true },
@@ -509,6 +509,58 @@ function detectGame(prompt) {
   return GAME_PRESETS.find((game) => game.match.test(text)) || null;
 }
 
+
+const CHANNEL_EMOJIS = {
+  annonces: '📢',
+  regles: '📜',
+  bienvenue: '👋',
+  verification: '✅',
+  faq: '❓',
+  boosters: '💎',
+  general: '💬',
+  presentations: '🪪',
+  suggestions: '💡',
+  memes: '😂',
+  entraide: '🤝',
+  'coups-de-coeur': '💜',
+  'coups-de-cœur': '💜',
+  clips: '🎥',
+  'hors-sujet': '🌍',
+  'commandes-bot': '🤖',
+  niveaux: '📈',
+  classement: '🏆',
+  'defis-du-jour': '🎯',
+  recompenses: '🏅',
+  statistiques: '📊',
+  giveaways: '🎁',
+  sondages: '📊',
+  calendrier: '🗓️',
+  soirees: '🎬',
+  logs: '📝',
+  signalements: '🚨',
+  tickets: '🎟️',
+  'notes-staff': '📌',
+  support: '🎫',
+  signaler: '⚠️',
+  contact: '📩',
+  build: '🧱',
+  redstone: '🔴',
+  serveurs: '🖥️',
+  minecraft: '⛏️',
+  pvp: '⚔️',
+};
+
+function decorateChannelName(name, fallback = '💬') {
+  const slug = channelSlug(name);
+  if (!slug) return name;
+  return `${CHANNEL_EMOJIS[slug] || fallback}-${slug}`.slice(0, 100);
+}
+
+function decorateChannel(channel, fallback) {
+  if (!channel || channel.type === 'voice' || hasEmoji(channel.name)) return channel;
+  return { ...channel, name: decorateChannelName(channel.name, fallback) };
+}
+
 function buildCategories(theme, game, explicitChannels, explicitCategories) {
   const themedCategory = STYLISH_THEME_CATEGORIES[theme.key] || theme.category;
   const categories = [
@@ -519,6 +571,8 @@ function buildCategories(theme, game, explicitChannels, explicitCategories) {
         { name: 'règles', type: 'text', topic: 'Les règles à lire avant de participer.', access: 'readonly' },
         { name: 'bienvenue', type: 'text', topic: 'Souhaite la bienvenue aux nouveaux membres.', access: 'readonly' },
         { name: 'vérification', type: 'text', topic: 'Valide ton arrivée et débloque le serveur.', access: 'readonly' },
+        { name: 'faq', type: 'text', topic: 'Les questions fréquentes et les réponses utiles.', access: 'readonly' },
+        { name: 'boosters', type: 'text', topic: 'Merci aux membres qui boostent le serveur.', access: 'readonly' },
       ],
     },
     {
@@ -530,6 +584,9 @@ function buildCategories(theme, game, explicitChannels, explicitCategories) {
         { name: 'mèmes', type: 'text', topic: 'Le meilleur du web, version communauté.' },
         { name: 'entraide', type: 'text', topic: 'Un coup de main entre membres.' },
         { name: 'coups-de-cœur', type: 'text', topic: 'Tes découvertes et recommandations.' },
+        { name: 'clips', type: 'text', topic: 'Les meilleurs clips et moments de la communauté.' },
+        { name: 'hors-sujet', type: 'text', topic: 'Pour parler de tout et de rien.' },
+        { name: 'commandes-bot', type: 'text', topic: 'Utilise les commandes du bot ici.' },
       ],
     },
     themedCategory,
@@ -539,6 +596,8 @@ function buildCategories(theme, game, explicitChannels, explicitCategories) {
         { name: 'niveaux', type: 'text', topic: 'Les montées de niveau et les récompenses.' },
         { name: 'classement', type: 'text', topic: 'Le top des membres les plus actifs.' },
         { name: 'défis-du-jour', type: 'text', topic: 'Un défi rapide pour gagner de l’XP.' },
+        { name: 'récompenses', type: 'text', topic: 'Les récompenses et badges à débloquer.' },
+        { name: 'statistiques', type: 'text', topic: 'Les chiffres et l’activité du serveur.' },
       ],
     },
     {
@@ -547,6 +606,7 @@ function buildCategories(theme, game, explicitChannels, explicitCategories) {
         { name: 'giveaways', type: 'text', topic: 'Les cadeaux et tirages du serveur.' },
         { name: 'sondages', type: 'text', topic: 'Les sondages de la communauté.' },
         { name: 'calendrier', type: 'text', topic: 'Les prochains événements à ne pas rater.' },
+        { name: 'soirées', type: 'text', topic: 'Les soirées et sorties de la communauté.' },
       ],
     },
     {
@@ -555,6 +615,7 @@ function buildCategories(theme, game, explicitChannels, explicitCategories) {
         { name: 'logs', type: 'text', topic: 'Les journaux et alertes du bot.', access: 'staff' },
         { name: 'signalements', type: 'text', topic: 'Les signalements traités par l’équipe.', access: 'staff' },
         { name: 'tickets', type: 'text', topic: 'Le suivi interne des tickets.', access: 'staff' },
+        { name: 'notes-staff', type: 'text', topic: 'Les notes et décisions de l’équipe.', access: 'staff' },
       ],
     },
     {
@@ -562,6 +623,7 @@ function buildCategories(theme, game, explicitChannels, explicitCategories) {
       channels: [
         { name: 'support', type: 'text', topic: 'Clique sur le panneau pour ouvrir un ticket privé.', access: 'readonly' },
         { name: 'signaler', type: 'text', topic: 'Signale un problème à l’équipe.', access: 'staff' },
+        { name: 'contact', type: 'text', topic: 'Contacte l’équipe pour une demande privée.', access: 'readonly' },
       ],
     },
     {
@@ -610,7 +672,7 @@ function buildCategories(theme, game, explicitChannels, explicitCategories) {
   return uniqueCategories.slice(0, MAX_CATEGORIES).map((category) => {
     const channels = dedupeBy(category.channels || [], (channel) => `${channel.type}:${plainName(channel.name)}`).slice(0, channelBudget);
     channelBudget -= channels.length;
-    return { ...category, channels };
+    return { ...category, channels: channels.map((channel) => decorateChannel(channel, theme.emoji)) };
   });
 }
 
@@ -740,9 +802,9 @@ function replaceFlowStrings(value, replacements) {
   return value;
 }
 
-function buildFlows(theme, memberRole, staffRoles, supportCategory, botName) {
+function buildFlows(theme, memberRole, staffRoles, supportCategory, botName, botRole) {
   const welcome = sanitizeFlow({
-    name: `Sas d’arrivée • ${theme.label}`,
+    name: `🚪 Sas d’arrivée • ${theme.label}`,
     description: `Accueil automatique, rôle ${memberRole} et message privé de bienvenue.`,
     trigger: { type: 'join' },
     blocks: [
@@ -759,7 +821,7 @@ function buildFlows(theme, memberRole, staffRoles, supportCategory, botName) {
   });
 
   const verification = flowTemplate('verification', botName);
-  verification.name = `Sas de vérification • ${theme.label}`;
+  verification.name = `✅ Sas de vérification • ${theme.label}`;
   verification.description = 'Un bouton de vérification, une fiche rapide et le rôle de membre à la clé.';
   verification.blocks = replaceFlowStrings(verification.blocks, {
     '#bienvenue': '#bienvenue',
@@ -768,7 +830,7 @@ function buildFlows(theme, memberRole, staffRoles, supportCategory, botName) {
   });
 
   const ticket = flowTemplate('ticket', botName);
-  ticket.name = `Guichet privé • ${theme.label}`;
+  ticket.name = `🎫 Guichet privé • ${theme.label}`;
   ticket.description = 'Ouvre un ticket privé avec le staff, avec journalisation et limite par membre.';
   ticket.blocks = ticket.blocks.map((block) =>
     block.type === 'ticket'
@@ -786,34 +848,44 @@ function buildFlows(theme, memberRole, staffRoles, supportCategory, botName) {
   );
 
   const giveaway = flowTemplate('giveaway', botName);
-  giveaway.name = `Roue des cadeaux • ${theme.label}`;
+  giveaway.name = `🎉 Roue des cadeaux • ${theme.label}`;
   giveaway.description = 'Un tirage avec réaction, sondage et annonce automatique.';
 
   let themeFlow;
   if (['study', 'anime', 'roleplay'].includes(theme.key)) {
     themeFlow = flowTemplate('quiz', botName);
-    themeFlow.name = `Quiz éclair • ${theme.label}`;
+    themeFlow.name = `🧠 Quiz éclair • ${theme.label}`;
     themeFlow.description = 'Un quiz rapide pour tester les connaissances et gagner de l’XP.';
   } else if (['gaming', 'dev'].includes(theme.key)) {
     themeFlow = flowTemplate('moderation', botName);
-    themeFlow.name = `Bouclier des liens • ${theme.label}`;
+    themeFlow.name = `🛡️ Bouclier des liens • ${theme.label}`;
     themeFlow.description = 'Filtre les liens et les invitations avec une réponse automatique.';
     themeFlow.blocks = replaceFlowStrings(themeFlow.blocks, { Membre: memberRole });
   } else if (theme.key === 'business') {
     themeFlow = flowTemplate('servicechrono', botName);
-    themeFlow.name = `Chrono de service • ${theme.label}`;
+    themeFlow.name = `⏱️ Chrono de service • ${theme.label}`;
     themeFlow.description = 'Un chrono de service pour suivre les sessions de l’équipe.';
   } else {
     themeFlow = flowTemplate('booster', botName);
-    themeFlow.name = `Élan des boosts • ${theme.label}`;
+    themeFlow.name = `💜 Élan des boosts • ${theme.label}`;
     themeFlow.description = 'Remercie automatiquement les membres qui boostent le serveur.';
   }
 
   const botguard = flowTemplate('botguard', botName);
-  botguard.name = `Bouclier anti-bots • ${theme.label}`;
+  botguard.name = `🤖 Bouclier anti-bots • ${theme.label}`;
   botguard.description = 'Analyse les comptes suspects et isole les arrivées à risque.';
 
-  return [welcome, verification, ticket, giveaway, themeFlow, botguard]
+  const botjoin = flowTemplate('botjoin', botName);
+  botjoin.name = `🤝 Arrivée d’un bot • ${theme.label}`;
+  botjoin.description = 'Journalise l’arrivée d’un bot et lui donne le rôle dédié.';
+  botjoin.blocks = replaceFlowStrings(botjoin.blocks, { '#logs': '#logs', 'Bots': botRole });
+
+  const raidAlert = flowTemplate('automation', botName);
+  raidAlert.name = `🚨 Alerte anti-raid • ${theme.label}`;
+  raidAlert.description = 'Prévient le staff et journalise chaque déclenchement anti-raid.';
+  raidAlert.blocks = replaceFlowStrings(raidAlert.blocks, { '#logs': '#logs' });
+
+  return [welcome, verification, ticket, giveaway, themeFlow, botguard, botjoin, raidAlert]
     .slice(0, MAX_FLOWS)
     .map((flow) => sanitizeFlow(flow, null));
 }
@@ -822,7 +894,7 @@ function buildAutomations(theme, memberRole, staffRoles, botName) {
   const automations = [
     {
       type: 'welcome',
-      label: `Accueil • ${theme.label}`,
+      label: `👋 Accueil • ${theme.label}`,
       enabled: true,
       config: {
         channel: '#bienvenue',
@@ -832,21 +904,21 @@ function buildAutomations(theme, memberRole, staffRoles, botName) {
     },
     {
       type: 'autorole',
-      label: `Rôle • ${memberRole}`,
+      label: `🎭 Rôle • ${memberRole}`,
       enabled: true,
       config: { roles: [memberRole], category: '🚀 Accueil' },
     },
     {
       type: 'levels',
-      label: `Progression • ${theme.label}`,
+      label: `📈 Progression • ${theme.label}`,
       enabled: true,
       config: { channel: '#niveaux', xpPerMessage: 15 },
     },
-    { type: 'logs', label: 'Journal • Staff', enabled: true, config: { channel: '#logs' } },
-    { type: 'antiSpam', label: 'Anti-spam • Rapide', enabled: true, config: { channel: '#général', threshold: 5 } },
+    { type: 'logs', label: '📝 Journal • Staff', enabled: true, config: { channel: '#logs' } },
+    { type: 'antiSpam', label: '🚫 Anti-spam • Rapide', enabled: true, config: { channel: '#général', threshold: 5 } },
     {
       type: 'autoMod',
-      label: 'AutoMod • Bouclier',
+      label: '🛡️ AutoMod • Bouclier',
       enabled: true,
       config: {
         blockLinks: true,
@@ -871,13 +943,13 @@ function buildAutomations(theme, memberRole, staffRoles, botName) {
     },
     {
       type: 'antiRaid',
-      label: 'Anti-raid • Vigie',
+      label: '🚨 Anti-raid • Vigie',
       enabled: true,
       config: { joinThreshold: 8, joinWindow: 10, minAccountAgeDays: 7, action: 'kick', lockdown: true, logChannel: '#logs' },
     },
     {
       type: 'ticketPanel',
-      label: `Tickets • ${theme.label}`,
+      label: `🎫 Tickets • ${theme.label}`,
       enabled: true,
       config: {
         channel: '#support',
@@ -896,7 +968,7 @@ function buildAutomations(theme, memberRole, staffRoles, botName) {
     },
     {
       type: 'botGuard',
-      label: 'Bouclier • Anti-bots',
+      label: '🤖 Bouclier • Anti-bots',
       enabled: true,
       config: {
         minAccountAgeDays: 3,
@@ -912,29 +984,26 @@ function buildAutomations(theme, memberRole, staffRoles, botName) {
     },
   ];
 
-  if (['study', 'business', 'community'].includes(theme.key)) {
-    automations.push({
-      type: 'reminders',
-      label: `Rappels • ${theme.label}`,
-      enabled: true,
-      config: { channel: '#annonces', cron: 'lundi 09:00' },
-    });
-  } else {
-    automations.push({
-      type: 'repair',
-      label: 'Réparation • Salons & rôles',
-      enabled: true,
-      config: {
-        channelDeleteThreshold: 3,
-        roleDeleteThreshold: 2,
-        windowSeconds: 60,
-        restoreMessages: true,
-        repairChannels: true,
-        repairRoles: true,
-        logChannel: '#logs',
-      },
-    });
-  }
+  automations.push({
+    type: 'reminders',
+    label: `⏰ Rappels • ${theme.label}`,
+    enabled: true,
+    config: { channel: '#annonces', cron: 'lundi 09:00' },
+  });
+  automations.push({
+    type: 'repair',
+    label: '🔧 Réparation • Salons & rôles',
+    enabled: true,
+    config: {
+      channelDeleteThreshold: 3,
+      roleDeleteThreshold: 2,
+      windowSeconds: 60,
+      restoreMessages: true,
+      repairChannels: true,
+      repairRoles: true,
+      logChannel: '#logs',
+    },
+  });
 
   return automations.slice(0, MAX_AUTOMATIONS);
 }
@@ -978,7 +1047,8 @@ export function buildServerPlan(prompt, { botName = 'KyllBot' } = {}) {
     .slice(0, 3);
   const supportCategory = categories.find((category) => plainName(category.name) === 'support')?.name || 'Support';
   const commands = buildCommands(theme, botName, memberRole);
-  const flows = buildFlows(theme, memberRole, staffRoles, supportCategory, botName);
+  const botRole = roles.find((role) => plainName(role.name) === 'bot')?.name || '🤖 Bot';
+  const flows = buildFlows(theme, memberRole, staffRoles, supportCategory, botName, botRole);
   const automations = buildAutomations(theme, memberRole, staffRoles, botName);
   const summary = text
     ? `${cleanLabel(text, 150)}${text.length > 150 ? '…' : ''}`

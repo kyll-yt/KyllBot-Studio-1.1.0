@@ -670,9 +670,14 @@ function resolveChannel(guild, ref) {
   if (!raw) return null;
   if (/^\d{17,20}$/.test(raw)) return guild.channels.cache.get(raw) || null;
   const lower = raw.toLowerCase();
+  const normalized = normalizePlanName(raw);
   return (
     guild.channels.cache.find((channel) => channel.name?.toLowerCase() === lower && typeof channel.send === 'function') ||
     guild.channels.cache.find((channel) => channel.name?.toLowerCase() === lower) ||
+    guild.channels.cache.find(
+      (channel) => normalized && normalizePlanName(channel.name) === normalized && typeof channel.send === 'function',
+    ) ||
+    guild.channels.cache.find((channel) => normalized && normalizePlanName(channel.name) === normalized) ||
     null
   );
 }
