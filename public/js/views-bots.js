@@ -12,7 +12,7 @@ const BUILDER_EXAMPLES = [
 function builderDraft(botId) {
   let draft = BUILDER_DRAFTS.get(botId);
   if (!draft) {
-    draft = { prompt: '', guildId: '', options: { roles: true, channels: true, permissions: true, commands: true, flows: true, automations: true }, plan: null, result: null, syncError: null, content: null, contentError: null, commandSyncError: null };
+    draft = { prompt: '', guildId: '', options: { roles: true, channels: true, permissions: true, commands: true, flows: true, automations: true }, plan: null, result: null, syncError: null, content: null, contentError: null, commandSyncError: null, deleteStep: null, deleteName: '', deleteError: '', deleteResult: null };
     BUILDER_DRAFTS.set(botId, draft);
   }
   return draft;
@@ -816,7 +816,54 @@ function builderResultHtml(result, syncError, content, contentError, commandSync
   </div>`;
 }
 
-function builderPlanHtml(bot, plan, result, canBuild, syncError, content, contentError, commandSyncError) {
+function builderDeleteHtml(bot, draft, server) {
+  if (!server || !bot.hasToken) return '';
+  if (draft.deleteStep === 'confirm') {
+    return `<div class="builder-delete-panel">
+      <div class="builder-delete-ic">${icon('alert')}</div>
+      <div>
+        <b>Supprimer la construction de « ${esc(server.name)} » ?</b>
+        <p>Les rôles, catégories, salons, commandes, flux et automatisations générés seront supprimés. Le serveur, les membres et les messages restent intacts.</p>
+        <div class="builder-delete-actions">
+          <button class="btn btn-ghost btn-sm" data-action="builder-delete-cancel" data-id="${esc(bot.id)}">← Retour</button>
+          <button class="btn btn-danger btn-sm" data-action="builder-delete-continue" data-id="${esc(bot.id)}">Continuer</button>
+        </div>
+      </div>
+    </div>`;
+  }
+  if (draft.deleteStep === 'name') {
+    return `<div class="builder-delete-panel danger">
+      <div class="builder-delete-ic">${icon('alert')}</div>
+      <div>
+        <b>Dernière confirmation</b>
+        <p>Tape exactement le nom du serveur <b>${esc(server.name)}</b> pour supprimer les éléments générés.</p>
+        <input class="input" data-builder-delete-name data-server-name="${esc(server.name)}" value="${esc(draft.deleteName || '')}" placeholder="${esc(server.name)}" autocomplete="off" spellcheck="false">
+        ${draft.deleteError ? `<p class="builder-delete-error">${esc(draft.deleteError)}</p>` : ''}
+        <div class="builder-delete-actions">
+          <button class="btn btn-ghost btn-sm" data-action="builder-delete-cancel" data-id="${esc(bot.id)}">← Retour</button>
+          <button class="btn btn-danger btn-sm" data-action="builder-delete-now" data-id="${esc(bot.id)}" ${draft.deleteName && draft.deleteName.trim().toLowerCase() === server.name.trim().toLowerCase() ? '' : 'disabled'}>Supprimer définitivement</button>
+        </div>
+      </div>
+    </div>`;
+  }
+  const deletion = draft.deleteResult;
+  const result = deletion?.result;
+  const content = deletion?.content;
+  const summary = result
+    ? `${result.channels.deleted} salon(s), ${result.categories.deleted} catégorie(s), ${result.roles.deleted} rôle(s), ${content?.commands?.deleted || 0} commande(s), ${content?.flows?.deleted || 0} flux et ${content?.automations?.deleted || 0} automatisation(s) supprimés.`
+    : '';
+  return `<div class="builder-delete-zone">
+    <div>
+      <b>Supprimer tout</b>
+      <small>Retire uniquement les éléments générés par le constructeur. Le serveur et les membres restent en place.</small>
+      ${summary ? `<p class="builder-delete-ok">✓ ${esc(summary)}</p>` : ''}
+      ${result?.errors?.length ? `<p class="builder-delete-error">${esc(result.errors[0].name)} : ${esc(result.errors[0].message)}</p>` : ''}
+    </div>
+    <button class="btn btn-danger btn-sm" data-action="builder-delete-start" data-id="${esc(bot.id)}">${icon('trash')} Supprimer tout</button>
+  </div>`;
+}
+
+function builderPlanHtml(bot, plan, result, canBuild, syncError, content, contentError, commandSyncError, draft, server) {
   const accessLabel = { readonly: 'lecture seule', staff: 'staff' };
   return `<div class="builder-plan" style="--builder-accent:${esc(plan.theme.accent)}">
     <div class="builder-plan-head">
@@ -897,6 +944,7 @@ function builderPlanHtml(bot, plan, result, canBuild, syncError, content, conten
       <button class="btn btn-primary" data-action="builder-apply" data-id="${esc(bot.id)}" ${canBuild ? '' : 'disabled'}>${icon('zap')} Construire sur Discord</button>
     </div>
     ${builderResultHtml(result, syncError, content, contentError, commandSyncError)}
+    ${builderDeleteHtml(bot, draft, server)}
   </div>`;
 }
 
@@ -916,13 +964,14 @@ function viewBotBuilder(bot) {
       <div class="builder-hero-copy">
         <span class="builder-kicker">${icon('spark')} Constructeur intelligent</span>
         <h2>Décris ton serveur.<br><span>KyllBot construit le reste.</span></h2>
-        <p>Un prompt, un serveur, et KyllBot prépare les rôles, les catégories, les salons, les commandes, les flux et les automatisations. Pas de structure vide : tout est pensé pour être utilisable tout de suite.</p>
+        <p>Un prompt, un serveur, et KyllBot prépare les rôles, les catégories, les salons, les commandes, les flux, les systèmes en ligne et les automatisations. Pas de structure vide : tout est pensé pour être utilisable tout de suite.</p>
         <div class="builder-hero-pills">
           <span>Rôles colorés</span>
           <span>Catégories stylées</span>
           <span>Salons texte &amp; vocaux</span>
           <span>Commandes prêtes</span>
           <span>Flux automatiques</span>
+          <span>Systèmes en ligne</span>
           <span>Automatisations</span>
         </div>
       </div>
@@ -982,7 +1031,7 @@ function viewBotBuilder(bot) {
             <label class="builder-check"><input type="checkbox" data-builder-option="channels" ${options.channels !== false ? 'checked' : ''}> Créer les catégories et salons</label>
             <label class="builder-check"><input type="checkbox" data-builder-option="permissions" ${options.permissions !== false ? 'checked' : ''}> Appliquer les permissions</label>
             <label class="builder-check"><input type="checkbox" data-builder-option="commands" ${options.commands !== false ? 'checked' : ''}> Créer les commandes</label>
-            <label class="builder-check"><input type="checkbox" data-builder-option="flows" ${options.flows !== false ? 'checked' : ''}> Créer les flux</label>
+            <label class="builder-check"><input type="checkbox" data-builder-option="flows" ${options.flows !== false ? 'checked' : ''}> Créer les flux et systèmes en ligne</label>
             <label class="builder-check"><input type="checkbox" data-builder-option="automations" ${options.automations !== false ? 'checked' : ''}> Créer les automatisations</label>
           </div>
 
@@ -1002,7 +1051,7 @@ function viewBotBuilder(bot) {
         <div class="panel-body">
           ${
             plan
-              ? builderPlanHtml(bot, plan, draft.result, canBuild, draft.syncError, draft.content, draft.contentError, draft.commandSyncError)
+              ? builderPlanHtml(bot, plan, draft.result, canBuild, draft.syncError, draft.content, draft.contentError, draft.commandSyncError, draft, selected)
               : `<div class="builder-empty">
                   <span class="builder-empty-ic">${icon('layers')}</span>
                   <b>Ton aperçu apparaîtra ici</b>
@@ -2773,6 +2822,79 @@ onAction('builder-apply', (el) => {
   });
 });
 
+onAction('builder-delete-start', (el) => {
+  const draft = builderDraft(el.dataset.id);
+  draft.deleteStep = 'confirm';
+  draft.deleteName = '';
+  draft.deleteError = '';
+  render();
+});
+
+onAction('builder-delete-cancel', (el) => {
+  const draft = builderDraft(el.dataset.id);
+  draft.deleteStep = null;
+  draft.deleteName = '';
+  draft.deleteError = '';
+  render();
+});
+
+onAction('builder-delete-continue', (el) => {
+  const draft = builderDraft(el.dataset.id);
+  draft.deleteStep = 'name';
+  draft.deleteError = '';
+  render();
+  requestAnimationFrame(() => document.querySelector('[data-builder-delete-name]')?.focus());
+});
+
+onAction('builder-delete-now', async (el) => {
+  const bot = state.ws.bots.find((entry) => entry.id === el.dataset.id);
+  if (!bot) return;
+  const draft = builderDraft(bot.id);
+  if (!draft.plan) return;
+  const server = builderServers(bot).find((entry) => entry.id === draft.guildId);
+  if (!server) {
+    toast('Choisis le serveur à nettoyer.', 'error');
+    return;
+  }
+  const typed = String(document.querySelector('[data-builder-delete-name]')?.value || '').trim();
+  draft.deleteName = typed;
+  if (typed.toLowerCase() !== server.name.trim().toLowerCase()) {
+    draft.deleteError = 'Le nom ne correspond pas. Tape exactement le nom du serveur.';
+    render();
+    return;
+  }
+  el.disabled = true;
+  el.textContent = 'Suppression…';
+  try {
+    const data = await api(`/api/bots/${bot.id}/server-builder/delete`, {
+      method: 'POST',
+      body: JSON.stringify({ prompt: draft.prompt, guildId: draft.guildId, confirmation: typed }),
+    });
+    draft.deleteResult = data;
+    draft.deleteStep = null;
+    draft.deleteName = '';
+    draft.deleteError = '';
+    draft.result = null;
+    draft.syncError = null;
+    draft.content = null;
+    draft.contentError = null;
+    draft.commandSyncError = null;
+    await refresh();
+    render();
+    toast(
+      data.result?.errors?.length
+        ? 'Suppression partielle : vérifie les permissions du bot.'
+        : 'Construction supprimée. Le serveur et les membres sont intacts.',
+      data.result?.errors?.length ? 'info' : 'success',
+    );
+  } catch (error) {
+    draft.deleteError = error.message;
+    draft.deleteStep = 'name';
+    render();
+    toast(error.message, 'error');
+  }
+});
+
 onAction('bot-tab', (el) => {
   state.botTab = el.dataset.tab;
   render();
@@ -3175,6 +3297,12 @@ onAction('test-bot', (el) => {
 });
 
 document.addEventListener('input', (event) => {
+  if (event.target.matches('[data-builder-delete-name]')) {
+    const expected = String(event.target.dataset.serverName || '').trim().toLowerCase();
+    const button = document.querySelector('[data-action="builder-delete-now"]');
+    if (button) button.disabled = event.target.value.trim().toLowerCase() !== expected;
+    return;
+  }
   if (!event.target.matches('[data-builder-prompt]')) return;
   const counter = document.querySelector('[data-builder-count]');
   if (counter) counter.textContent = `${event.target.value.length}/2000`;

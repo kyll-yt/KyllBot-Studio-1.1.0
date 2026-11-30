@@ -527,6 +527,7 @@ export async function applyServerPlan(botId, guildId, plan, options = {}) {
     roles: { created: 0, reused: 0 },
     categories: { created: 0, reused: 0 },
     channels: { created: 0, reused: 0, skipped: 0 },
+    created: { roles: [], categories: [], channels: [] },
     errors: [],
     stopped: null,
   };
@@ -552,6 +553,7 @@ export async function applyServerPlan(botId, guildId, plan, options = {}) {
         });
         roleByKey.set(key, created);
         createdRoles.push({ id: created.id, name: created.name, permissions: role.permissions || [] });
+        result.created.roles.push({ id: created.id, name: created.name });
         result.roles.created += 1;
         await sleep(250);
       } catch (error) {
@@ -590,6 +592,7 @@ export async function applyServerPlan(botId, guildId, plan, options = {}) {
           });
           categoryByKey.set(categoryKey, created);
           categoryId = created.id;
+          result.created.categories.push({ id: created.id, name: created.name });
           result.categories.created += 1;
           await sleep(300);
         } catch (error) {
@@ -627,14 +630,171 @@ export async function applyServerPlan(botId, guildId, plan, options = {}) {
         try {
           const created = await builderCreate(token, `/guilds/${targetGuildId}/channels`, payload);
           channelKeys.add(channelKey);
-          if (created?.id) result.channels.created += 1;
-          else result.channels.skipped += 1;
+          if (created?.id) {
+            result.created.channels.push({ id: created.id, name: created.name });
+            result.channels.created += 1;
+          } else result.channels.skipped += 1;
           await sleep(350);
         } catch (error) {
           errors.push({ type: 'channel', name: channel.name, message: error.message });
           if (error.status === 429 || builderFatal(error)) result.stopped = error.message;
         }
       }
+    }
+  }
+
+  return result;
+}
+
+async function builderDelete(token, pathName) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      return await discordRequest(token, pathName, { method: 'DELETE' });
+    } catch (error) {
+      if (error.status === 404) return null;
+      if (error.status !== 429) throw error;
+      const retryAfter = Number(error.discord?.retry_after || 0);
+      if (retryAfter > 20) {
+        throw Object.assign(
+          new Error(`Discord limite la suppression. Réessaie dans ${Math.max(1, Math.ceil(retryAfter / 60))} minute(s).`),
+          { status: 429, retryAfter },
+        );
+      }
+      await sleep(Math.max(1000, retryAfter * 1000) + 250);
+    }
+  }
+  throw Object.assign(new Error('Discord a limité la suppression. Réessaie dans quelques minutes.'), { status: 429 });
+}
+
+function builderPlanTargets(plan) {
+  const categories = new Map();
+  for (const category of plan.categories || []) {
+    const key = normalizePlanName(category.name);
+    if (!key) continue;
+    const channels = new Map();
+    for (const channel of category.channels || []) {
+      const type = BUILDER_CHANNEL_TYPES[channel.type] ?? 0;
+      const channelKey = normalizePlanName(channel.name);
+      if (channelKey) channels.set(`${type}:${channelKey}`, channel);
+    }
+    categories.set(key, { name: category.name, channels });
+  }
+  return categories;
+}
+
+export async function deleteServerPlan(botId, guildId, plan, options = {}) {
+  const context = getBotContext(botId);
+  if (!context) throw new Error('Bot introuvable.');
+  const { bot } = context;
+  if (!bot.tokenEnc) throw new Error('Aucun token Discord enregistré.');
+  const targetGuildId = String(guildId || '').trim();
+  if (!/^\d{17,20}$/.test(targetGuildId)) throw new Error('Choisis un serveur Discord valide.');
+
+  const token = decryptSecret(bot.tokenEnc);
+  const [guild, rawChannels, rawRoles] = await Promise.all([
+    discordRequest(token, `/guilds/${targetGuildId}`),
+    discordRequest(token, `/guilds/${targetGuildId}/channels`),
+    discordRequest(token, `/guilds/${targetGuildId}/roles`),
+  ]);
+  const confirmation = String(options.confirmation || '').trim();
+  if (!confirmation || confirmation.toLowerCase() !== String(guild.name || '').trim().toLowerCase()) {
+    throw Object.assign(new Error('Le nom du serveur ne correspond pas. Vérifie l’orthographe et réessaie.'), {
+      status: 400,
+      code: 'BUILDER_CONFIRMATION',
+    });
+  }
+
+  const channels = Array.isArray(rawChannels) ? rawChannels : [];
+  const roles = Array.isArray(rawRoles) ? rawRoles : [];
+  const history = bot.builderHistory?.[targetGuildId] || null;
+  const historyChannels = new Set((history?.created?.channels || []).map((entry) => String(entry.id || '')).filter(Boolean));
+  const historyCategories = new Set((history?.created?.categories || []).map((entry) => String(entry.id || '')).filter(Boolean));
+  const historyRoles = new Set((history?.created?.roles || []).map((entry) => String(entry.id || '')).filter(Boolean));
+  const planCategories = builderPlanTargets(plan);
+
+  const targetChannels = [];
+  const targetCategories = [];
+  if (history) {
+    for (const channel of channels) {
+      if (historyChannels.has(String(channel.id))) targetChannels.push(channel);
+      else if (historyCategories.has(String(channel.id))) targetCategories.push(channel);
+    }
+  } else {
+    for (const channel of channels) {
+      const channelName = normalizePlanName(channel.name);
+      if (channel.type === 4) {
+        if (planCategories.has(channelName)) targetCategories.push(channel);
+        continue;
+      }
+      const category = planCategories.get(normalizePlanName(channel.parent_id ? channels.find((entry) => entry.id === channel.parent_id)?.name : ''));
+      if (!category) continue;
+      const type = Number(channel.type);
+      if (category.channels.has(`${type}:${channelName}`)) targetChannels.push(channel);
+    }
+  }
+
+  const planRoles = new Set((plan.roles || []).map((role) => normalizePlanName(role.name)).filter(Boolean));
+  const targetRoles = roles.filter((role) => {
+    if (String(role.id) === targetGuildId || role.managed) return false;
+    if (history) return historyRoles.has(String(role.id));
+    const key = normalizePlanName(role.name);
+    return key && key !== 'bot' && key !== 'bots' && planRoles.has(key);
+  });
+
+  const targetChannelIds = new Set(targetChannels.map((channel) => String(channel.id)));
+  const safeCategories = targetCategories.filter((category) => {
+    const children = channels.filter((channel) => String(channel.parent_id || '') === String(category.id) && channel.type !== 4);
+    return children.every((channel) => targetChannelIds.has(String(channel.id)));
+  });
+  const skippedCategories = targetCategories.length - safeCategories.length;
+
+  const result = {
+    guildId: targetGuildId,
+    guildName: guild.name,
+    usedHistory: Boolean(history),
+    channels: { deleted: 0, skipped: 0 },
+    categories: { deleted: 0, skipped: skippedCategories },
+    roles: { deleted: 0, skipped: 0 },
+    errors: [],
+    stopped: null,
+  };
+
+  for (const channel of targetChannels) {
+    if (result.stopped) break;
+    try {
+      await builderDelete(token, `/channels/${channel.id}`);
+      result.channels.deleted += 1;
+      await sleep(250);
+    } catch (error) {
+      result.errors.push({ type: 'salon', name: channel.name, message: error.message });
+      result.channels.skipped += 1;
+      if (error.status === 429 || builderFatal(error)) result.stopped = error.message;
+    }
+  }
+
+  for (const category of safeCategories) {
+    if (result.stopped) break;
+    try {
+      await builderDelete(token, `/channels/${category.id}`);
+      result.categories.deleted += 1;
+      await sleep(250);
+    } catch (error) {
+      result.errors.push({ type: 'catégorie', name: category.name, message: error.message });
+      result.categories.skipped += 1;
+      if (error.status === 429 || builderFatal(error)) result.stopped = error.message;
+    }
+  }
+
+  for (const role of targetRoles) {
+    if (result.stopped) break;
+    try {
+      await builderDelete(token, `/guilds/${targetGuildId}/roles/${role.id}`);
+      result.roles.deleted += 1;
+      await sleep(250);
+    } catch (error) {
+      result.errors.push({ type: 'rôle', name: role.name, message: error.message });
+      result.roles.skipped += 1;
+      if (error.status === 429 || builderFatal(error)) result.stopped = error.message;
     }
   }
 

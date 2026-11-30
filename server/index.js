@@ -49,6 +49,7 @@ import { completeDiscordOAuth, createDiscordOAuthUrl, discordOAuthRedirectUri, t
 import {
   applyServerPlan,
   autostartBots,
+  deleteServerPlan,
   getBotRuntime,
   listBotGuilds,
   refreshBotSnapshots,
@@ -661,9 +662,9 @@ function builderCommandName(value) {
 
 function applyBuilderContent(ws, bot, targetServer, plan, options = {}) {
   const content = {
-    commands: { created: 0, skipped: 0 },
-    flows: { created: 0, skipped: 0 },
-    automations: { created: 0, skipped: 0 },
+    commands: { created: 0, skipped: 0, names: [] },
+    flows: { created: 0, skipped: 0, names: [] },
+    automations: { created: 0, skipped: 0, types: [] },
   };
   if (!targetServer) return content;
 
@@ -711,6 +712,7 @@ function applyBuilderContent(ws, bot, targetServer, plan, options = {}) {
         uses: 0,
       });
       commandNames.add(name);
+      content.commands.names.push(name);
       content.commands.created += 1;
     }
   }
@@ -726,6 +728,7 @@ function applyBuilderContent(ws, bot, targetServer, plan, options = {}) {
       bot.flows.push(clean);
       flowNames.add(clean.name);
       if (slash) slashNames.add(slash);
+      content.flows.names.push(clean.name);
       content.flows.created += 1;
     }
   }
@@ -745,11 +748,73 @@ function applyBuilderContent(ws, bot, targetServer, plan, options = {}) {
         config: sanitizeAutomationConfig(automation.config, {}),
       });
       automationTypes.add(automation.type);
+      content.automations.types.push(automation.type);
       content.automations.created += 1;
     }
   }
 
   return content;
+}
+
+function rememberBuilderHistory(bot, guildId, plan, result, content) {
+  const previous = bot.builderHistory?.[guildId] || {};
+  const mergeEntries = (key) => {
+    const entries = [...(previous.created?.[key] || []), ...(result.created?.[key] || [])];
+    return [...new Map(entries.map((entry) => [String(entry.id || ''), entry])).values()].filter((entry) => entry.id);
+  };
+  bot.builderHistory = {
+    ...(bot.builderHistory || {}),
+    [guildId]: {
+      guildId,
+      guildName: result.guildName || previous.guildName || '',
+      prompt: plan.summary || previous.prompt || '',
+      updatedAt: new Date().toISOString(),
+      created: {
+        roles: mergeEntries('roles'),
+        categories: mergeEntries('categories'),
+        channels: mergeEntries('channels'),
+      },
+      commands: [...new Set([...(previous.commands || []), ...(content.commands?.names || [])])],
+      flows: [...new Set([...(previous.flows || []), ...(content.flows?.names || [])])],
+      automations: [...new Set([...(previous.automations || []), ...(content.automations?.types || [])])],
+    },
+  };
+}
+
+function deleteBuilderContent(bot, targetServer, plan, history) {
+  const result = {
+    commands: { deleted: 0 },
+    flows: { deleted: 0 },
+    automations: { deleted: 0 },
+  };
+  if (!targetServer) return result;
+
+  const commandNames = new Set(
+    history
+      ? (history.commands || []).map(builderCommandName)
+      : (plan.commands || []).map((command) => builderCommandName(command.name)),
+  );
+  const flowNames = new Set(history ? history.flows || [] : (plan.flows || []).map((flow) => flow.name));
+  const automationTypes = new Set(
+    history ? history.automations || [] : (plan.automations || []).map((automation) => automation.type),
+  );
+
+  bot.commands = (bot.commands || []).filter((command) => {
+    if (scopedServerId(bot, command) !== targetServer.id || !commandNames.has(builderCommandName(command.name))) return true;
+    result.commands.deleted += 1;
+    return false;
+  });
+  bot.flows = (bot.flows || []).filter((flow) => {
+    if (scopedServerId(bot, flow) !== targetServer.id || !flowNames.has(flow.name)) return true;
+    result.flows.deleted += 1;
+    return false;
+  });
+  bot.automations = (bot.automations || []).filter((automation) => {
+    if (scopedServerId(bot, automation) !== targetServer.id || !automationTypes.has(automation.type)) return true;
+    result.automations.deleted += 1;
+    return false;
+  });
+  return result;
 }
 
 function nextInvoiceId(ws) {
@@ -1479,6 +1544,7 @@ app.post(
       (server) => server.guildId === guildId || server.id === guildId,
     ) || null;
     const content = applyBuilderContent(ws, bot, targetServer, plan, options);
+    rememberBuilderHistory(bot, guildId, plan, result, content);
     let commandSync = null;
     let commandSyncError = null;
     if (bot.tokenEnc && (content.commands.created || content.flows.created)) {
@@ -1494,6 +1560,47 @@ app.post(
     recordEvent(ws, 'bot.server-builder', { botId: bot.id, guildId, counts: result, content });
     persist();
     res.json({ plan, result, sync, syncError, content, commandSync, commandSyncError, contentError: targetServer ? null : 'Serveur Discord non synchronisé : les commandes, flux et automatisations n’ont pas été ajoutés.' });
+  }),
+);
+
+app.post(
+  '/api/bots/:id/server-builder/delete',
+  requireAuth,
+  wrap(async (req, res) => {
+    const ws = getWorkspace(req.user.id);
+    const bot = findOr404(ws.bots, req.params.id, 'Bot');
+    const prompt = str(req.body?.prompt, 2000);
+    if (prompt.length < 10) throw bad('Décris ton serveur en quelques mots pour retrouver la construction.');
+    const guildId = str(req.body?.guildId, 30);
+    if (!/^\d{17,20}$/.test(guildId)) throw bad('Choisis un serveur Discord valide.');
+    const confirmation = str(req.body?.confirmation, 120).trim();
+    if (!confirmation) throw bad('Tape le nom du serveur pour confirmer la suppression.');
+    if (!bot.tokenEnc) throw bad('Ajoute le token Discord du bot avant de supprimer la construction.');
+
+    const plan = buildServerPlan(prompt, { botName: bot.name });
+    const history = bot.builderHistory?.[guildId] || null;
+    const result = await deleteServerPlan(bot.id, guildId, plan, { confirmation });
+    const targetServer = (bot.discord?.servers || []).find(
+      (server) => server.guildId === guildId || server.id === guildId,
+    ) || null;
+    const content = deleteBuilderContent(bot, targetServer, plan, history);
+
+    let commandSync = null;
+    let commandSyncError = null;
+    if (bot.tokenEnc && (content.commands.deleted || content.flows.deleted)) {
+      try {
+        commandSync = await syncBotCommands(bot.id);
+      } catch (error) {
+        commandSyncError = error.message;
+      }
+    }
+
+    if (!result.errors.length && !result.stopped && bot.builderHistory) delete bot.builderHistory[guildId];
+    const counts = `${result.channels.deleted} salon(s), ${result.categories.deleted} catégorie(s), ${result.roles.deleted} rôle(s), ${content.commands.deleted} commande(s), ${content.flows.deleted} flux et ${content.automations.deleted} automatisation(s) supprimés`;
+    pushActivity(ws, 'bot', `KyllBot a supprimé ${counts} sur « ${result.guildName || 'un serveur'} »`);
+    recordEvent(ws, 'bot.server-builder-delete', { botId: bot.id, guildId, counts: result, content });
+    persist();
+    res.json({ plan, result, content, commandSync, commandSyncError });
   }),
 );
 

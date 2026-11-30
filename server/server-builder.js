@@ -3,8 +3,8 @@ import { flowTemplate, sanitizeFlow } from './flows.js';
 const MAX_ROLES = 14;
 const MAX_CATEGORIES = 12;
 const MAX_CHANNELS = 48;
-const MAX_COMMANDS = 12;
-const MAX_FLOWS = 8;
+const MAX_COMMANDS = 14;
+const MAX_FLOWS = 12;
 const MAX_AUTOMATIONS = 12;
 
 const ROLE_STYLES = {
@@ -426,8 +426,12 @@ function hasEmoji(value) {
 }
 
 function withEmoji(name, emoji) {
-  const label = cleanLabel(name);
-  return hasEmoji(label) ? label : `${emoji} ${label}`.trim();
+  const label = styleSeparator(cleanLabel(name));
+  return hasEmoji(label) ? label : `${emoji}・${label}`.trim();
+}
+
+function styleSeparator(value) {
+  return String(value || '').replace(/^(\p{Extended_Pictographic}(?:\uFE0F)?)\s+/u, '$1・');
 }
 
 function extractList(prompt, pattern) {
@@ -538,6 +542,7 @@ const CHANNEL_EMOJIS = {
   soirees: '🎬',
   logs: '📝',
   signalements: '🚨',
+  candidatures: '📝',
   tickets: '🎟️',
   'notes-staff': '📌',
   support: '🎫',
@@ -553,19 +558,24 @@ const CHANNEL_EMOJIS = {
 function decorateChannelName(name, fallback = '💬') {
   const slug = channelSlug(name);
   if (!slug) return name;
-  return `${CHANNEL_EMOJIS[slug] || fallback}-${slug}`.slice(0, 100);
+  return `${CHANNEL_EMOJIS[slug] || fallback}・${slug}`.slice(0, 100);
 }
 
 function decorateChannel(channel, fallback) {
-  if (!channel || channel.type === 'voice' || hasEmoji(channel.name)) return channel;
+  if (!channel) return channel;
+  if (channel.type === 'voice') return { ...channel, name: styleSeparator(channel.name) };
+  if (hasEmoji(channel.name)) return channel;
   return { ...channel, name: decorateChannelName(channel.name, fallback) };
 }
 
 function buildCategories(theme, game, explicitChannels, explicitCategories) {
-  const themedCategory = STYLISH_THEME_CATEGORIES[theme.key] || theme.category;
+  const themedCategory = {
+    ...(STYLISH_THEME_CATEGORIES[theme.key] || theme.category),
+    name: styleSeparator((STYLISH_THEME_CATEGORIES[theme.key] || theme.category).name),
+  };
   const categories = [
     {
-      name: '🚀 Accueil',
+      name: '🚀・Accueil',
       channels: [
         { name: 'annonces', type: 'text', topic: 'Les annonces importantes du serveur.', access: 'readonly' },
         { name: 'règles', type: 'text', topic: 'Les règles à lire avant de participer.', access: 'readonly' },
@@ -576,7 +586,7 @@ function buildCategories(theme, game, explicitChannels, explicitCategories) {
       ],
     },
     {
-      name: '💬 Quartier général',
+      name: '💬・Quartier général',
       channels: [
         { name: 'général', type: 'text', topic: 'Le salon principal pour discuter.' },
         { name: 'présentations', type: 'text', topic: 'Présente-toi en quelques mots.' },
@@ -591,7 +601,7 @@ function buildCategories(theme, game, explicitChannels, explicitCategories) {
     },
     themedCategory,
     {
-      name: '📈 Progression',
+      name: '📈・Progression',
       channels: [
         { name: 'niveaux', type: 'text', topic: 'Les montées de niveau et les récompenses.' },
         { name: 'classement', type: 'text', topic: 'Le top des membres les plus actifs.' },
@@ -601,7 +611,7 @@ function buildCategories(theme, game, explicitChannels, explicitCategories) {
       ],
     },
     {
-      name: '🎁 Événements',
+      name: '🎁・Événements',
       channels: [
         { name: 'giveaways', type: 'text', topic: 'Les cadeaux et tirages du serveur.' },
         { name: 'sondages', type: 'text', topic: 'Les sondages de la communauté.' },
@@ -610,16 +620,17 @@ function buildCategories(theme, game, explicitChannels, explicitCategories) {
       ],
     },
     {
-      name: '🛠️ Staff',
+      name: '🛠️・Staff',
       channels: [
         { name: 'logs', type: 'text', topic: 'Les journaux et alertes du bot.', access: 'staff' },
         { name: 'signalements', type: 'text', topic: 'Les signalements traités par l’équipe.', access: 'staff' },
         { name: 'tickets', type: 'text', topic: 'Le suivi interne des tickets.', access: 'staff' },
         { name: 'notes-staff', type: 'text', topic: 'Les notes et décisions de l’équipe.', access: 'staff' },
+        { name: 'candidatures', type: 'text', topic: 'Les candidatures envoyées au staff.', access: 'staff' },
       ],
     },
     {
-      name: '🎫 Support',
+      name: '🎫・Support',
       channels: [
         { name: 'support', type: 'text', topic: 'Clique sur le panneau pour ouvrir un ticket privé.', access: 'readonly' },
         { name: 'signaler', type: 'text', topic: 'Signale un problème à l’équipe.', access: 'staff' },
@@ -627,24 +638,24 @@ function buildCategories(theme, game, explicitChannels, explicitCategories) {
       ],
     },
     {
-      name: '🔊 Vocaux',
+      name: '🔊・Vocaux',
       channels: [
-        { name: '🔊 Général', type: 'voice' },
-        { name: '🔊 Chill', type: 'voice' },
-        { name: '🔊 Session 2', type: 'voice' },
-        { name: '🔊 Stream', type: 'voice' },
+        { name: '🔊・Général', type: 'voice' },
+        { name: '🔊・Chill', type: 'voice' },
+        { name: '🔊・Session 2', type: 'voice' },
+        { name: '🔊・Stream', type: 'voice' },
       ],
     },
   ];
 
   if (game && theme.key === 'gaming') {
     categories.push({
-      name: `${game.emoji} ${game.name}`,
+      name: `${game.emoji}・${game.name}`,
       channels: game.channels.map((name) => ({
         name,
         type: 'text',
         topic: `Tout sur ${game.name} : sessions, astuces et partages.`,
-      })).concat([{ name: `🔊 ${game.name}`, type: 'voice' }]),
+      })).concat([{ name: `🔊・${game.name}`, type: 'voice' }]),
     });
   }
 
@@ -654,7 +665,7 @@ function buildCategories(theme, game, explicitChannels, explicitCategories) {
   const customChannels = explicitChannels.filter((name) => !knownChannels.has(plainName(name)));
   if (customChannels.length) {
     categories.push({
-      name: '✨ Tes salons',
+      name: '✨・Tes salons',
       channels: customChannels.map((name) => ({
         name: channelSlug(name),
         type: 'text',
@@ -779,6 +790,8 @@ function buildCommands(theme, botName, memberRole) {
     planCommand(theme, botName, 'rituel-du-jour', 'Récupère ton bonus quotidien', `Ton rituel du jour est prêt, {user} ! Passe dire bonjour, gagne de l’XP et reviens demain pour continuer ta série.`),
     planCommand(theme, botName, 'regles', 'Affiche les règles du serveur en version claire', `Les règles de **{server}** : respect, bienveillance, pas de spam, pas de liens douteux et amusement maximal. Lis #règles pour la version complète.`),
     planCommand(theme, botName, 'support', 'Ouvre un ticket ou contacte l’équipe', `Besoin d’aide, {user} ? Ouvre un ticket dans #support ou contacte un membre du staff. L’équipe de **{server}** arrive.`),
+    planCommand(theme, botName, 'statistiques', 'Affiche les chiffres et l’activité du serveur', `Voici les statistiques de **{server}**, {user} : membres, messages, tickets et activité. Les chiffres sont calculés en temps réel par KyllBot.`),
+    planCommand(theme, botName, 'service', 'Découvre le système de service de l’équipe', `Le système de service est actif sur **{server}**. Utilise /service-start pour commencer, /service-stop pour terminer, /chrono-en-ligne pour voir le tableau en direct et /service-classement pour le classement.`),
   ];
   const themed = (THEME_COMMANDS[theme.key] || THEME_COMMANDS.community).map(([name, description, response]) =>
     planCommand(theme, botName, name, description, response),
@@ -804,7 +817,7 @@ function replaceFlowStrings(value, replacements) {
 
 function buildFlows(theme, memberRole, staffRoles, supportCategory, botName, botRole) {
   const welcome = sanitizeFlow({
-    name: `🚪 Sas d’arrivée • ${theme.label}`,
+    name: `🚪 Sas d’arrivée ・ ${theme.label}`,
     description: `Accueil automatique, rôle ${memberRole} et message privé de bienvenue.`,
     trigger: { type: 'join' },
     blocks: [
@@ -821,7 +834,7 @@ function buildFlows(theme, memberRole, staffRoles, supportCategory, botName, bot
   });
 
   const verification = flowTemplate('verification', botName);
-  verification.name = `✅ Sas de vérification • ${theme.label}`;
+  verification.name = `✅ Sas de vérification ・ ${theme.label}`;
   verification.description = 'Un bouton de vérification, une fiche rapide et le rôle de membre à la clé.';
   verification.blocks = replaceFlowStrings(verification.blocks, {
     '#bienvenue': '#bienvenue',
@@ -830,7 +843,7 @@ function buildFlows(theme, memberRole, staffRoles, supportCategory, botName, bot
   });
 
   const ticket = flowTemplate('ticket', botName);
-  ticket.name = `🎫 Guichet privé • ${theme.label}`;
+  ticket.name = `🎫 Guichet privé ・ ${theme.label}`;
   ticket.description = 'Ouvre un ticket privé avec le staff, avec journalisation et limite par membre.';
   ticket.blocks = ticket.blocks.map((block) =>
     block.type === 'ticket'
@@ -848,53 +861,102 @@ function buildFlows(theme, memberRole, staffRoles, supportCategory, botName, bot
   );
 
   const giveaway = flowTemplate('giveaway', botName);
-  giveaway.name = `🎉 Roue des cadeaux • ${theme.label}`;
+  giveaway.name = `🎉 Roue des cadeaux ・ ${theme.label}`;
   giveaway.description = 'Un tirage avec réaction, sondage et annonce automatique.';
 
   let themeFlow;
   if (['study', 'anime', 'roleplay'].includes(theme.key)) {
     themeFlow = flowTemplate('quiz', botName);
-    themeFlow.name = `🧠 Quiz éclair • ${theme.label}`;
+    themeFlow.name = `🧠 Quiz éclair ・ ${theme.label}`;
     themeFlow.description = 'Un quiz rapide pour tester les connaissances et gagner de l’XP.';
   } else if (['gaming', 'dev'].includes(theme.key)) {
     themeFlow = flowTemplate('moderation', botName);
-    themeFlow.name = `🛡️ Bouclier des liens • ${theme.label}`;
+    themeFlow.name = `🛡️ Bouclier des liens ・ ${theme.label}`;
     themeFlow.description = 'Filtre les liens et les invitations avec une réponse automatique.';
     themeFlow.blocks = replaceFlowStrings(themeFlow.blocks, { Membre: memberRole });
   } else if (theme.key === 'business') {
     themeFlow = flowTemplate('servicechrono', botName);
-    themeFlow.name = `⏱️ Chrono de service • ${theme.label}`;
+    themeFlow.name = `⏱️ Chrono de service ・ ${theme.label}`;
     themeFlow.description = 'Un chrono de service pour suivre les sessions de l’équipe.';
   } else {
     themeFlow = flowTemplate('booster', botName);
-    themeFlow.name = `💜 Élan des boosts • ${theme.label}`;
+    themeFlow.name = `💜 Élan des boosts ・ ${theme.label}`;
     themeFlow.description = 'Remercie automatiquement les membres qui boostent le serveur.';
   }
 
   const botguard = flowTemplate('botguard', botName);
-  botguard.name = `🤖 Bouclier anti-bots • ${theme.label}`;
+  botguard.name = `🤖 Bouclier anti-bots ・ ${theme.label}`;
   botguard.description = 'Analyse les comptes suspects et isole les arrivées à risque.';
 
   const botjoin = flowTemplate('botjoin', botName);
-  botjoin.name = `🤝 Arrivée d’un bot • ${theme.label}`;
+  botjoin.name = `🤝 Arrivée d’un bot ・ ${theme.label}`;
   botjoin.description = 'Journalise l’arrivée d’un bot et lui donne le rôle dédié.';
   botjoin.blocks = replaceFlowStrings(botjoin.blocks, { '#logs': '#logs', 'Bots': botRole });
 
   const raidAlert = flowTemplate('automation', botName);
-  raidAlert.name = `🚨 Alerte anti-raid • ${theme.label}`;
+  raidAlert.name = `🚨 Alerte anti-raid ・ ${theme.label}`;
   raidAlert.description = 'Prévient le staff et journalise chaque déclenchement anti-raid.';
   raidAlert.blocks = replaceFlowStrings(raidAlert.blocks, { '#logs': '#logs' });
 
-  return [welcome, verification, ticket, giveaway, themeFlow, botguard, botjoin, raidAlert]
+  const serviceStart = sanitizeFlow({
+    name: `🟢 Prise de service ・ ${theme.label}`,
+    description: 'Démarre une session de service et prévient l’équipe.',
+    trigger: { type: 'slash', command: 'service-start' },
+    blocks: [
+      {
+        type: 'serviceStart',
+        channel: '#logs',
+        startText: '🟢 {{user.mention}} a pris son service. Bon courage !',
+        alreadyText: '⚠️ {{user.mention}} est déjà en service.',
+        ephemeral: true,
+      },
+    ],
+  });
+
+  const serviceStop = sanitizeFlow({
+    name: `🔴 Fin de service ・ ${theme.label}`,
+    description: 'Termine une session de service et enregistre le temps.',
+    trigger: { type: 'slash', command: 'service-stop' },
+    blocks: [
+      {
+        type: 'serviceStop',
+        channel: '#logs',
+        stopText: '🔴 {{user.mention}} a terminé son service. Merci pour ton aide !',
+        emptyText: '⚠️ {{user.mention}} n’a pas de service en cours.',
+        ephemeral: true,
+      },
+    ],
+  });
+
+  const serviceOnline = flowTemplate('serviceonline', botName);
+  serviceOnline.name = `🟢 Chrono en ligne ・ ${theme.label}`;
+  serviceOnline.description = 'Affiche en direct qui est en service et depuis combien de temps.';
+  serviceOnline.blocks = serviceOnline.blocks.map((block) => ({ ...block, channel: '#logs' }));
+
+  const serviceLeaderboard = sanitizeFlow({
+    name: `🏆 Classement du service ・ ${theme.label}`,
+    description: 'Affiche les membres qui ont le plus aidé cette période.',
+    trigger: { type: 'slash', command: 'service-classement' },
+    blocks: [
+      {
+        type: 'serviceLeaderboard',
+        channel: '#logs',
+        title: '🏆 Classement du service',
+        top: 10,
+      },
+    ],
+  });
+
+  return [welcome, verification, ticket, giveaway, themeFlow, botguard, botjoin, raidAlert, serviceStart, serviceStop, serviceOnline, serviceLeaderboard]
     .slice(0, MAX_FLOWS)
     .map((flow) => sanitizeFlow(flow, null));
 }
 
-function buildAutomations(theme, memberRole, staffRoles, botName) {
+function buildAutomations(theme, memberRole, staffRoles, botName, supportCategory) {
   const automations = [
     {
       type: 'welcome',
-      label: `👋 Accueil • ${theme.label}`,
+      label: `👋 Accueil ・ ${theme.label}`,
       enabled: true,
       config: {
         channel: '#bienvenue',
@@ -904,13 +966,13 @@ function buildAutomations(theme, memberRole, staffRoles, botName) {
     },
     {
       type: 'autorole',
-      label: `🎭 Rôle • ${memberRole}`,
+      label: `🎭 Rôle ・ ${memberRole}`,
       enabled: true,
       config: { roles: [memberRole], category: '🚀 Accueil' },
     },
     {
       type: 'levels',
-      label: `📈 Progression • ${theme.label}`,
+      label: `📈 Progression ・ ${theme.label}`,
       enabled: true,
       config: { channel: '#niveaux', xpPerMessage: 15 },
     },
@@ -949,15 +1011,15 @@ function buildAutomations(theme, memberRole, staffRoles, botName) {
     },
     {
       type: 'ticketPanel',
-      label: `🎫 Tickets • ${theme.label}`,
+      label: `🎫 Tickets ・ ${theme.label}`,
       enabled: true,
       config: {
         channel: '#support',
-        category: '🎫 Support',
+        category: supportCategory,
         staffRoles,
         deniedRoles: [],
         logChannel: '#logs',
-        panelTitle: `🎫 Support • ${theme.label}`,
+        panelTitle: `🎫 Support ・ ${theme.label}`,
         panelMessage: `Besoin d’aide sur **${botName}** ? Clique sur le bouton pour ouvrir un ticket privé avec l’équipe.`,
         buttonLabel: 'Ouvrir mon ticket',
         reason: 'Demande d’aide',
@@ -986,7 +1048,7 @@ function buildAutomations(theme, memberRole, staffRoles, botName) {
 
   automations.push({
     type: 'reminders',
-    label: `⏰ Rappels • ${theme.label}`,
+    label: `⏰ Rappels ・ ${theme.label}`,
     enabled: true,
     config: { channel: '#annonces', cron: 'lundi 09:00' },
   });
@@ -1012,7 +1074,10 @@ export function buildServerPlan(prompt, { botName = 'KyllBot' } = {}) {
   const text = String(prompt || '').trim();
   const game = detectGame(text);
   const theme = game ? THEMES.find((entry) => entry.key === 'gaming') || pickTheme(text) : pickTheme(text);
-  const explicitRoleNames = extractList(text, /(?:^|[\s,;:])r[ôo]les?(?=\s|:|$)\s*(?::|=|sont|avec)?\s*([^.;\n]+)/i);
+  const explicitRoleNames = extractList(
+    text,
+    /(?:^|[\s,;:])r[ôo]les?(?=\s|:|$)\s*(?::|=|sont|avec)?\s*([^.;\n]+?)(?=(?:,\s*(?:salons?|vocaux?|cat[ée]gories?|commandes?|flux|automatisations?)\b)|[.;\n]|$)/i,
+  ).filter((name) => !/^(?:salons?|vocaux?|cat[ée]gories?|commandes?|flux|automatisations?)\b/i.test(name));
   const explicitChannelNames = dedupeBy(
     [
       ...[...text.matchAll(/#([\p{L}\p{N}_-]{2,32})/gu)].map((match) => match[1]),
@@ -1049,7 +1114,7 @@ export function buildServerPlan(prompt, { botName = 'KyllBot' } = {}) {
   const commands = buildCommands(theme, botName, memberRole);
   const botRole = roles.find((role) => plainName(role.name) === 'bot')?.name || '🤖 Bot';
   const flows = buildFlows(theme, memberRole, staffRoles, supportCategory, botName, botRole);
-  const automations = buildAutomations(theme, memberRole, staffRoles, botName);
+  const automations = buildAutomations(theme, memberRole, staffRoles, botName, supportCategory);
   const summary = text
     ? `${cleanLabel(text, 150)}${text.length > 150 ? '…' : ''}`
     : `Une base ${theme.label.toLowerCase()} prête pour ${botName}.`;
