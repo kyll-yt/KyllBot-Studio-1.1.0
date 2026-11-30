@@ -703,6 +703,9 @@ export async function deleteServerPlan(botId, guildId, plan, options = {}) {
       code: 'BUILDER_CONFIRMATION',
     });
   }
+  if (typeof options.beforeDelete === 'function') {
+    await options.beforeDelete({ bot, guild, guildId: targetGuildId });
+  }
 
   const channels = Array.isArray(rawChannels) ? rawChannels : [];
   const roles = Array.isArray(rawRoles) ? rawRoles : [];

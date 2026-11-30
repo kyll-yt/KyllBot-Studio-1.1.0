@@ -823,7 +823,7 @@ function builderDeleteHtml(bot, draft, server) {
       <div class="builder-delete-ic">${icon('alert')}</div>
       <div>
         <b>Supprimer la construction de « ${esc(server.name)} » ?</b>
-        <p>Les rôles, catégories, salons, commandes, flux et automatisations générés seront supprimés. Le serveur, les membres et les messages restent intacts.</p>
+        <p>Les flux, automatisations et commandes générés sont retirés en premier, puis les salons, catégories et rôles. Le serveur, les membres et les messages restent intacts.</p>
         <div class="builder-delete-actions">
           <button class="btn btn-ghost btn-sm" data-action="builder-delete-cancel" data-id="${esc(bot.id)}">← Retour</button>
           <button class="btn btn-danger btn-sm" data-action="builder-delete-continue" data-id="${esc(bot.id)}">Continuer</button>

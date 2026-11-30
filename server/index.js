@@ -799,11 +799,6 @@ function deleteBuilderContent(bot, targetServer, plan, history) {
     history ? history.automations || [] : (plan.automations || []).map((automation) => automation.type),
   );
 
-  bot.commands = (bot.commands || []).filter((command) => {
-    if (scopedServerId(bot, command) !== targetServer.id || !commandNames.has(builderCommandName(command.name))) return true;
-    result.commands.deleted += 1;
-    return false;
-  });
   bot.flows = (bot.flows || []).filter((flow) => {
     if (scopedServerId(bot, flow) !== targetServer.id || !flowNames.has(flow.name)) return true;
     result.flows.deleted += 1;
@@ -812,6 +807,11 @@ function deleteBuilderContent(bot, targetServer, plan, history) {
   bot.automations = (bot.automations || []).filter((automation) => {
     if (scopedServerId(bot, automation) !== targetServer.id || !automationTypes.has(automation.type)) return true;
     result.automations.deleted += 1;
+    return false;
+  });
+  bot.commands = (bot.commands || []).filter((command) => {
+    if (scopedServerId(bot, command) !== targetServer.id || !commandNames.has(builderCommandName(command.name))) return true;
+    result.commands.deleted += 1;
     return false;
   });
   return result;
@@ -1579,21 +1579,25 @@ app.post(
 
     const plan = buildServerPlan(prompt, { botName: bot.name });
     const history = bot.builderHistory?.[guildId] || null;
-    const result = await deleteServerPlan(bot.id, guildId, plan, { confirmation });
     const targetServer = (bot.discord?.servers || []).find(
       (server) => server.guildId === guildId || server.id === guildId,
     ) || null;
-    const content = deleteBuilderContent(bot, targetServer, plan, history);
-
+    let content = { commands: { deleted: 0 }, flows: { deleted: 0 }, automations: { deleted: 0 } };
     let commandSync = null;
     let commandSyncError = null;
-    if (bot.tokenEnc && (content.commands.deleted || content.flows.deleted)) {
-      try {
-        commandSync = await syncBotCommands(bot.id);
-      } catch (error) {
-        commandSyncError = error.message;
-      }
-    }
+    const result = await deleteServerPlan(bot.id, guildId, plan, {
+      confirmation,
+      beforeDelete: async () => {
+        content = deleteBuilderContent(bot, targetServer, plan, history);
+        if (bot.tokenEnc && (content.commands.deleted || content.flows.deleted)) {
+          try {
+            commandSync = await syncBotCommands(bot.id);
+          } catch (error) {
+            commandSyncError = error.message;
+          }
+        }
+      },
+    });
 
     if (!result.errors.length && !result.stopped && bot.builderHistory) delete bot.builderHistory[guildId];
     const counts = `${result.channels.deleted} salon(s), ${result.categories.deleted} catégorie(s), ${result.roles.deleted} rôle(s), ${content.commands.deleted} commande(s), ${content.flows.deleted} flux et ${content.automations.deleted} automatisation(s) supprimés`;
