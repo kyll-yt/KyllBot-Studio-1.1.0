@@ -101,7 +101,7 @@ const app = express();
 const PORT = Number(process.env.PORT || 12000);
 const PID_FILE = process.env.PID_FILE || path.join(os.tmpdir(), 'kyllbot-app.pid');
 
-const APPEARANCE_THEMES = new Set(['classic', 'neon', 'ocean', 'sunset', 'forest', 'mono', 'candy']);
+const APPEARANCE_THEMES = new Set(['classic', 'neon', 'ocean', 'sunset', 'forest', 'mono', 'candy', 'aurora', 'sakura', 'ember']);
 const APPEARANCE_TOGGLES = ['neon', 'glass', 'animations', 'compact', 'rounded', 'grid', 'glowText', 'reducedMotion'];
 const CANVAS_STYLES = new Set(['dots', 'grid', 'aurora', 'plain']);
 

@@ -1,4 +1,4 @@
-const CACHE = 'kyllbot-studio-1.1.5-builder-delete-order';
+const CACHE = 'kyllbot-studio-1.1.5-polish-interfaces';
 const PRECACHE = [
   '/login',
   '/offline.html',

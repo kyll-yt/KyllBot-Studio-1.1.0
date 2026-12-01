@@ -152,6 +152,30 @@ const APPEARANCE_THEMES = {
     bg: '#120714',
     surface: '#24102a',
   },
+  aurora: {
+    label: 'Aurore',
+    hint: 'Violet céleste et vert boréal.',
+    accent: '#8b5cf6',
+    accent2: '#2dd4bf',
+    bg: '#060817',
+    surface: '#10142a',
+  },
+  sakura: {
+    label: 'Sakura',
+    hint: 'Rose poudré et lilas doux.',
+    accent: '#f9a8d4',
+    accent2: '#a78bfa',
+    bg: '#140711',
+    surface: '#271226',
+  },
+  ember: {
+    label: 'Braise',
+    hint: 'Orange chaud et or solaire.',
+    accent: '#f97316',
+    accent2: '#facc15',
+    bg: '#0e0805',
+    surface: '#24140a',
+  },
 };
 
 const APPEARANCE_TOGGLES = {
