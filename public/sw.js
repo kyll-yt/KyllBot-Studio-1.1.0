@@ -1,4 +1,4 @@
-const CACHE = 'kyllbot-studio-1.1.5-polish-interfaces';
+const CACHE = 'kyllbot-studio-1.1.6-polish-interfaces';
 const PRECACHE = [
   '/login',
   '/offline.html',

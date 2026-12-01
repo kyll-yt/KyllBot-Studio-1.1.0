@@ -4,9 +4,21 @@
 /* état & utilitaires                                                  */
 /* ------------------------------------------------------------------ */
 
-const APP_VERSION = '1.1.5';
+const APP_VERSION = '1.1.6';
 
 const APP_CHANGELOG = [
+  {
+    version: '1.1.6',
+    date: '2026-11-21',
+    title: 'Thème du site libre et styles de serveur personnalisés',
+    items: [
+      'Nouveau thème « Personnalisé » dans Paramètres → Style du site : couleur principale, couleur secondaire, fond, panneaux, arrondi des cartes et intensité du halo.',
+      'L’aperçu du thème libre est immédiat, puis le thème est enregistré avec ton studio et rechargé sur tous tes appareils.',
+      'Le constructeur de serveur ajoute le style « Libre » : emoji, séparateur, suffixe, casse et conservation des emojis déjà présents.',
+      'Catégories, salons, rôles et nom du serveur peuvent chacun utiliser un style différent, prêt à l’emploi ou totalement libre.',
+      'Le service worker et les pages publiques passent en 1.1.6 pour charger les nouveaux styles sans cache.',
+    ],
+  },
   {
     version: '1.1.5',
     date: '2026-11-21',
@@ -183,7 +195,54 @@ const APPEARANCE_THEMES = {
     bg: '#0e0805',
     surface: '#24140a',
   },
+  custom: {
+    label: 'Personnalisé',
+    hint: 'Tes couleurs, tes coins, ton halo.',
+    accent: '#7c6cff',
+    accent2: '#22d3ee',
+    bg: '#07060d',
+    surface: '#11101d',
+  },
 };
+
+const CUSTOM_THEME_DEFAULTS = {
+  accent: '#7c5cff',
+  accent2: '#22d3ee',
+  bg: '#07060d',
+  surface: '#110f1d',
+  radius: 18,
+  glow: 60,
+};
+const HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+
+function normalizeHexColor(value, fallback) {
+  const raw = String(value || '').trim();
+  if (!HEX_COLOR.test(raw)) return fallback;
+  if (raw.length === 4) return `#${raw[1]}${raw[1]}${raw[2]}${raw[2]}${raw[3]}${raw[3]}`.toLowerCase();
+  return raw.toLowerCase();
+}
+
+function clampNumber(value, min, max, fallback) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(number)));
+}
+
+function sanitizeCustomTheme(input = {}, previous = {}) {
+  const base = {
+    ...CUSTOM_THEME_DEFAULTS,
+    ...(previous && typeof previous === 'object' ? previous : {}),
+  };
+  const source = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
+  return {
+    accent: normalizeHexColor(source.accent, normalizeHexColor(base.accent, CUSTOM_THEME_DEFAULTS.accent)),
+    accent2: normalizeHexColor(source.accent2, normalizeHexColor(base.accent2, CUSTOM_THEME_DEFAULTS.accent2)),
+    bg: normalizeHexColor(source.bg, normalizeHexColor(base.bg, CUSTOM_THEME_DEFAULTS.bg)),
+    surface: normalizeHexColor(source.surface, normalizeHexColor(base.surface, CUSTOM_THEME_DEFAULTS.surface)),
+    radius: clampNumber(source.radius, 6, 32, clampNumber(base.radius, 6, 32, CUSTOM_THEME_DEFAULTS.radius)),
+    glow: clampNumber(source.glow, 0, 100, clampNumber(base.glow, 0, 100, CUSTOM_THEME_DEFAULTS.glow)),
+  };
+}
 
 const APPEARANCE_TOGGLES = {
   neon: { label: 'Néon', hint: 'Halo lumineux autour des boutons et des cartes.' },
@@ -418,6 +477,7 @@ function appearanceSettings() {
   return {
     theme: APPEARANCE_THEMES[saved.theme] ? saved.theme : 'classic',
     canvasStyle: ['dots', 'grid', 'aurora', 'plain'].includes(saved.canvasStyle) ? saved.canvasStyle : 'dots',
+    custom: sanitizeCustomTheme(saved.custom),
     ...Object.fromEntries(Object.keys(APPEARANCE_TOGGLES).map((key) => [key, Boolean(saved[key])])),
   };
 }
@@ -425,21 +485,38 @@ function appearanceSettings() {
 function applyAppearance() {
   const appearance = appearanceSettings();
   const theme = APPEARANCE_THEMES[appearance.theme];
+  const custom = appearance.theme === 'custom';
+  const palette = custom ? appearance.custom : theme;
   const root = document.documentElement;
   root.dataset.theme = appearance.theme;
-  root.style.setProperty('--primary', theme.accent);
-  root.style.setProperty('--primary-soft', `${theme.accent}24`);
-  root.style.setProperty('--violet', theme.accent2);
-  root.style.setProperty('--cyan', theme.accent2);
-  root.style.setProperty('--bg', theme.bg);
-  root.style.setProperty('--bg-soft', theme.surface);
-  root.style.setProperty('--surface', theme.surface);
-  root.style.setProperty('--surface-2', theme.surface);
-  root.style.setProperty('--surface-3', theme.surface);
-  root.style.setProperty('--gradient', `linear-gradient(120deg, ${theme.accent} 0%, ${theme.accent2} 100%)`);
-  root.style.setProperty('--gradient-soft', `linear-gradient(120deg, ${theme.accent}24, ${theme.accent2}18)`);
+  root.style.setProperty('--primary', palette.accent);
+  root.style.setProperty('--primary-soft', `${palette.accent}24`);
+  root.style.setProperty('--violet', palette.accent2);
+  root.style.setProperty('--cyan', palette.accent2);
+  root.style.setProperty('--bg', palette.bg);
+  root.style.setProperty('--bg-soft', palette.surface);
+  root.style.setProperty('--surface', palette.surface);
+  root.style.setProperty('--surface-2', custom ? `color-mix(in srgb, ${palette.surface} 80%, white 20%)` : palette.surface);
+  root.style.setProperty('--surface-3', custom ? `color-mix(in srgb, ${palette.surface} 64%, white 36%)` : palette.surface);
+  root.style.setProperty('--gradient', `linear-gradient(120deg, ${palette.accent} 0%, ${palette.accent2} 100%)`);
+  root.style.setProperty('--gradient-soft', `linear-gradient(120deg, ${palette.accent}24, ${palette.accent2}18)`);
+  if (custom) {
+    root.style.setProperty('--radius', `${palette.radius}px`);
+    root.style.setProperty('--radius-sm', `${Math.max(5, Math.round(palette.radius * 0.66))}px`);
+    root.style.setProperty('--radius-lg', `${Math.round(palette.radius * 1.45)}px`);
+    root.style.setProperty('--glow-a', `${Math.round(palette.glow * 0.36)}%`);
+    root.style.setProperty('--glow-b', `${Math.round(palette.glow * 0.22)}%`);
+    root.style.setProperty('--glow-c', `${Math.round(palette.glow * 0.24)}%`);
+  } else {
+    root.style.removeProperty('--radius');
+    root.style.removeProperty('--radius-sm');
+    root.style.removeProperty('--radius-lg');
+    root.style.removeProperty('--glow-a');
+    root.style.removeProperty('--glow-b');
+    root.style.removeProperty('--glow-c');
+  }
   for (const [key, enabled] of Object.entries(appearance)) {
-    if (key !== 'theme') root.classList.toggle(`ui-${key}`, Boolean(enabled));
+    if (key !== 'theme' && key !== 'custom') root.classList.toggle(`ui-${key}`, Boolean(enabled));
   }
   const version = document.getElementById('appVersion');
   if (version) version.textContent = `v${APP_VERSION}`;

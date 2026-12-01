@@ -54,9 +54,9 @@ body::before {
   inset: 0;
   z-index: -2;
   background:
-    radial-gradient(900px 600px at 12% -8%, rgba(124, 92, 255, 0.22), transparent 62%),
-    radial-gradient(760px 520px at 88% 4%, rgba(34, 211, 238, 0.13), transparent 60%),
-    radial-gradient(900px 700px at 55% 110%, rgba(180, 92, 255, 0.14), transparent 65%);
+    radial-gradient(900px 600px at 12% -8%, color-mix(in srgb, var(--primary) var(--glow-a, 22%), transparent), transparent 62%),
+    radial-gradient(760px 520px at 88% 4%, color-mix(in srgb, var(--cyan) var(--glow-b, 13%), transparent), transparent 60%),
+    radial-gradient(900px 700px at 55% 110%, color-mix(in srgb, var(--violet) var(--glow-c, 14%), transparent), transparent 65%);
   pointer-events: none;
 }
 

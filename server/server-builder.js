@@ -587,7 +587,29 @@ function decorateChannel(channel, fallback) {
   return { ...channel, name: decorateChannelName(channel.name, fallback) };
 }
 
-const PLAN_STYLES = new Set(['classic', 'minimal', 'fun', 'pro']);
+const PLAN_STYLES = new Set(['classic', 'minimal', 'fun', 'pro', 'custom']);
+const STYLE_CASES = new Set(['normal', 'lower', 'upper']);
+const CUSTOM_STYLE_DEFAULTS = {
+  emoji: '✨',
+  separator: '・',
+  suffix: '',
+  case: 'normal',
+  keepEmoji: false,
+};
+
+function sanitizeBuilderCustomStyle(input = {}, previous = {}) {
+  const base = { ...CUSTOM_STYLE_DEFAULTS, ...(previous && typeof previous === 'object' ? previous : {}) };
+  const source = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
+  const text = (value, fallback, maxLength) =>
+    value === undefined ? String(fallback ?? '') : String(value ?? '').trim().slice(0, maxLength);
+  return {
+    emoji: text(source.emoji, base.emoji, 8),
+    separator: text(source.separator, base.separator, 4),
+    suffix: text(source.suffix, base.suffix, 12),
+    case: STYLE_CASES.has(String(source.case || '')) ? String(source.case) : (STYLE_CASES.has(String(base.case)) ? String(base.case) : 'normal'),
+    keepEmoji: source.keepEmoji === undefined ? Boolean(base.keepEmoji) : Boolean(source.keepEmoji),
+  };
+}
 
 function sanitizePlanStyles(input = {}) {
   const pick = (value) => (PLAN_STYLES.has(String(value || '')) ? String(value) : 'classic');
@@ -596,7 +618,21 @@ function sanitizePlanStyles(input = {}) {
     categories: pick(input.categories),
     channels: pick(input.channels),
     serverName: pick(input.serverName),
+    custom: sanitizeBuilderCustomStyle(input.custom),
   };
+}
+
+function styleCase(value, mode) {
+  if (mode === 'lower') return value.toLocaleLowerCase('fr');
+  if (mode === 'upper') return value.toLocaleUpperCase('fr');
+  return value;
+}
+
+function customStyleName(value, custom = {}, original = value) {
+  const settings = sanitizeBuilderCustomStyle(custom);
+  const emoji = settings.keepEmoji ? leadingNameEmoji(original) || settings.emoji : settings.emoji;
+  const prefix = emoji ? `${emoji}${settings.separator}` : settings.separator;
+  return styleCase(`${prefix}${value}${settings.suffix}`.trim(), settings.case);
 }
 
 function stripNameEmoji(value) {
@@ -612,48 +648,52 @@ function leadingNameEmoji(value) {
   return match?.[1] || '';
 }
 
-function styleRoleName(value, style) {
+function styleRoleName(value, style, custom = {}) {
   const clean = stripNameEmoji(value) || 'Membre';
   if (style === 'minimal') return clean.toLowerCase();
   if (style === 'pro') return clean;
   if (style === 'fun') return `${leadingNameEmoji(value) || '✨'}・${clean} ✦`;
+  if (style === 'custom') return customStyleName(clean, custom, value).slice(0, 100);
   return String(value || clean);
 }
 
-function styleCategoryName(value, style) {
+function styleCategoryName(value, style, custom = {}) {
   const clean = stripNameEmoji(value) || 'Catégorie';
   if (style === 'minimal') return clean;
   if (style === 'pro') return clean.toLocaleUpperCase('fr');
   if (style === 'fun') return `${leadingNameEmoji(value) || '✨'}・${clean} ✦`;
+  if (style === 'custom') return customStyleName(clean, custom, value).slice(0, 100);
   return String(value || clean);
 }
 
-function styleChannelName(value, style, fallback = '✨') {
+function styleChannelName(value, style, fallback = '✨', custom = {}) {
   const slug = channelSlug(stripNameEmoji(value));
   if (style === 'minimal' || style === 'pro') return slug;
+  if (style === 'custom') return customStyleName(slug, custom, value).slice(0, 100);
   const emoji = leadingNameEmoji(value) || fallback;
   if (style === 'fun') return `✦${emoji}・${slug}`.slice(0, 100);
   return `${emoji}・${slug}`.slice(0, 100);
 }
 
-function suggestGuildName(botName, theme, style) {
+function suggestGuildName(botName, theme, style, custom = {}) {
   const base = cleanLabel(botName, 70) || 'KyllBot Studio';
   if (style === 'minimal') return base.slice(0, 100);
   if (style === 'fun') return `✨ ${base} ✨`.slice(0, 100);
   if (style === 'pro') return `${base} | ${theme.label}`.slice(0, 100);
+  if (style === 'custom') return customStyleName(base, custom).slice(0, 100);
   return `${base} • ${theme.label}`.slice(0, 100);
 }
 
 function applyPlanStyles(plan, styles) {
   const cleanStyles = sanitizePlanStyles(styles);
   plan.styles = cleanStyles;
-  plan.roles = (plan.roles || []).map((role) => ({ ...role, name: styleRoleName(role.name, cleanStyles.roles) }));
+  plan.roles = (plan.roles || []).map((role) => ({ ...role, name: styleRoleName(role.name, cleanStyles.roles, cleanStyles.custom) }));
   plan.categories = (plan.categories || []).map((category) => ({
     ...category,
-    name: styleCategoryName(category.name, cleanStyles.categories),
+    name: styleCategoryName(category.name, cleanStyles.categories, cleanStyles.custom),
     channels: (category.channels || []).map((channel) => ({
       ...channel,
-      name: styleChannelName(channel.name, cleanStyles.channels),
+      name: styleChannelName(channel.name, cleanStyles.channels, '✨', cleanStyles.custom),
     })),
   }));
   return plan;
@@ -1358,7 +1398,7 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', styles = {}, serv
   const live = buildLiveSystems(theme);
   const guildName = cleanLabel(serverName, 100).length >= 2
     ? cleanLabel(serverName, 100)
-    : suggestGuildName(botName, theme, cleanStyles.serverName);
+    : suggestGuildName(botName, theme, cleanStyles.serverName, cleanStyles.custom);
   const summary = text
     ? `${cleanLabel(text, 150)}${text.length > 150 ? '…' : ''}`
     : `Une base ${theme.label.toLowerCase()} prête pour ${botName}.`;

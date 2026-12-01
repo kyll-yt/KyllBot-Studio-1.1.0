@@ -47,7 +47,27 @@ const BUILDER_STYLE_CHOICES = [
   { value: 'minimal', label: 'Minimal', hint: 'Sans emoji, très propre' },
   { value: 'fun', label: 'Fun', hint: 'Emoji + touche ✦' },
   { value: 'pro', label: 'Pro', hint: 'Sobre, sans emoji' },
+  { value: 'custom', label: 'Libre', hint: 'Ton emoji, ton séparateur, ton suffixe' },
 ];
+const BUILDER_CUSTOM_DEFAULTS = {
+  emoji: '✨',
+  separator: '・',
+  suffix: '',
+  case: 'normal',
+  keepEmoji: false,
+};
+
+function defaultBuilderCustomStyle() {
+  return { ...BUILDER_CUSTOM_DEFAULTS };
+}
+
+function normalizeBuilderStyles(input) {
+  return {
+    ...defaultBuilderStyles(),
+    ...(input || {}),
+    custom: { ...BUILDER_CUSTOM_DEFAULTS, ...(input?.custom || {}) },
+  };
+}
 
 function defaultBuilderOptions() {
   return {
@@ -65,7 +85,7 @@ function defaultBuilderOptions() {
 }
 
 function defaultBuilderStyles() {
-  return { roles: 'classic', categories: 'classic', channels: 'classic', serverName: 'classic' };
+  return { roles: 'classic', categories: 'classic', channels: 'classic', serverName: 'classic', custom: defaultBuilderCustomStyle() };
 }
 
 function builderDraft(botId) {
@@ -930,6 +950,29 @@ function builderOptionsModalBody(options) {
     ).join('')}`;
 }
 
+function builderCustomStylePanel(styles) {
+  const custom = { ...BUILDER_CUSTOM_DEFAULTS, ...(styles.custom || {}) };
+  const usesCustom = ['roles', 'categories', 'channels', 'serverName'].some((key) => styles[key] === 'custom');
+  const example = `${custom.emoji ? `${custom.emoji}${custom.separator}` : custom.separator}exemple${custom.suffix}`;
+  const preview = custom.case === 'lower' ? example.toLocaleLowerCase('fr') : custom.case === 'upper' ? example.toLocaleUpperCase('fr') : example;
+  return `<details class="builder-custom-style" ${usesCustom ? 'open' : ''}>
+    <summary>${icon('spark')} Style libre <span class="pill violet">Avancé</span></summary>
+    <p class="hint">Choisis « Libre » dans un menu ci-dessus, puis compose ton propre style. Exemple : emoji ✨, séparateur ・, suffixe ✦.</p>
+    <div class="builder-custom-grid">
+      <label><span>Emoji</span><input class="input" data-builder-custom="emoji" maxlength="8" value="${esc(custom.emoji)}" placeholder="✨" autocomplete="off"></label>
+      <label><span>Séparateur</span><input class="input" data-builder-custom="separator" maxlength="4" value="${esc(custom.separator)}" placeholder="・" autocomplete="off"></label>
+      <label><span>Suffixe</span><input class="input" data-builder-custom="suffix" maxlength="12" value="${esc(custom.suffix)}" placeholder="✦" autocomplete="off"></label>
+      <label><span>Casse</span><select class="select" data-builder-custom="case">
+        <option value="normal" ${custom.case === 'normal' ? 'selected' : ''}>Normale</option>
+        <option value="lower" ${custom.case === 'lower' ? 'selected' : ''}>minuscules</option>
+        <option value="upper" ${custom.case === 'upper' ? 'selected' : ''}>MAJUSCULES</option>
+      </select></label>
+    </div>
+    <label class="check-row"><input type="checkbox" data-builder-custom="keepEmoji" ${custom.keepEmoji ? 'checked' : ''}> Garder les emojis déjà présents dans les noms</label>
+    <div class="builder-custom-preview">Aperçu : <b data-builder-custom-preview>${esc(preview)}</b></div>
+  </details>`;
+}
+
 function builderStyleSelect(key, label, styles, botId) {
   const value = styles[key] || 'classic';
   return `<label class="builder-style-field">
@@ -1020,7 +1063,7 @@ function builderDeleteHtml(bot, draft, server) {
 function builderPlanHtml(bot, plan, result, canBuild, syncError, content, contentError, commandSyncError, draft, server) {
   const accessLabel = { readonly: 'lecture seule', staff: 'staff' };
   const options = { ...defaultBuilderOptions(), ...(draft.options || {}) };
-  const styles = { ...defaultBuilderStyles(), ...(plan.styles || draft.styles || {}) };
+  const styles = normalizeBuilderStyles(plan.styles || draft.styles || {});
   return `<div class="builder-plan" style="--builder-accent:${esc(plan.theme.accent)}">
     <div class="builder-plan-head">
       <span class="builder-plan-icon">${esc(plan.theme.emoji)}</span>
@@ -1160,7 +1203,7 @@ function viewBotBuilder(bot) {
   const selected = servers.find((server) => server.id === draft.guildId) || servers[0] || null;
   const plan = draft.plan;
   const options = { ...defaultBuilderOptions(), ...(draft.options || {}) };
-  const styles = { ...defaultBuilderStyles(), ...(draft.styles || {}) };
+  const styles = normalizeBuilderStyles(draft.styles || {});
   const canBuild = Boolean(bot.hasToken && servers.length);
   const prompt = draft.prompt || '';
   const selectedId = selected?.id || '';
@@ -1243,6 +1286,7 @@ function viewBotBuilder(bot) {
             ${builderStyleSelect('roles', 'Style des rôles', styles, bot.id)}
             ${builderStyleSelect('serverName', 'Style du nom', styles, bot.id)}
           </div>
+          ${builderCustomStylePanel(styles)}
 
           <div class="builder-options-launch">
             <button type="button" class="builder-options-btn" data-action="builder-options" data-id="${esc(bot.id)}">
@@ -3029,8 +3073,38 @@ function builderFormValues() {
   for (const key of ['roles', 'categories', 'channels', 'serverName']) {
     styles[key] = String(document.querySelector(`[data-builder-style="${key}"]`)?.value || 'classic');
   }
+  const customInput = (key) => document.querySelector(`[data-builder-custom="${key}"]`);
+  styles.custom = {
+    emoji: String(customInput('emoji')?.value ?? BUILDER_CUSTOM_DEFAULTS.emoji).trim().slice(0, 8),
+    separator: String(customInput('separator')?.value ?? BUILDER_CUSTOM_DEFAULTS.separator).trim().slice(0, 4),
+    suffix: String(customInput('suffix')?.value ?? BUILDER_CUSTOM_DEFAULTS.suffix).trim().slice(0, 12),
+    case: ['normal', 'lower', 'upper'].includes(customInput('case')?.value) ? customInput('case').value : 'normal',
+    keepEmoji: Boolean(customInput('keepEmoji')?.checked),
+  };
   return { prompt, guildId, serverName, options, styles };
 }
+
+function updateBuilderCustomPreview() {
+  const preview = document.querySelector('[data-builder-custom-preview]');
+  if (!preview) return;
+  const input = (key) => document.querySelector(`[data-builder-custom="${key}"]`);
+  const emoji = String(input('emoji')?.value || '').trim();
+  const separator = String(input('separator')?.value || '').trim();
+  const suffix = String(input('suffix')?.value || '').trim();
+  const mode = input('case')?.value || 'normal';
+  const raw = `${emoji ? `${emoji}${separator}` : separator}exemple${suffix}`;
+  preview.textContent = mode === 'lower' ? raw.toLocaleLowerCase('fr') : mode === 'upper' ? raw.toLocaleUpperCase('fr') : raw;
+}
+
+document.addEventListener('input', (event) => {
+  if (event.target.closest('[data-builder-custom]')) updateBuilderCustomPreview();
+});
+document.addEventListener('change', (event) => {
+  if (event.target.closest('[data-builder-custom]')) updateBuilderCustomPreview();
+  const styleSelect = event.target.closest('[data-builder-style]');
+  const customPanel = document.querySelector('.builder-custom-style');
+  if (styleSelect?.value === 'custom' && customPanel) customPanel.open = true;
+});
 
 onAction('builder-options', (el) => {
   const bot = state.ws.bots.find((entry) => entry.id === el.dataset.id);

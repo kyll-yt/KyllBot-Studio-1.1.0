@@ -1,6 +1,96 @@
 'use strict';
 
 /* ------------------------------------------------------------------ */
+/* thème libre                                                         */
+/* ------------------------------------------------------------------ */
+
+function themeCardColors(key) {
+  return key === 'custom' ? appearanceSettings().custom : APPEARANCE_THEMES[key];
+}
+
+function customThemeEditor(custom) {
+  return `<form class="custom-theme-editor" data-form="custom-theme">
+    <div class="custom-theme-head">
+      <div><b>Ton thème libre</b><p>Choisis chaque couleur, l’arrondi des cartes et l’intensité du halo. L’aperçu est immédiat.</p></div>
+      <span class="pill violet">100 % personnalisé</span>
+    </div>
+    <div class="custom-theme-grid">
+      <label class="custom-color-field">
+        <span>Couleur principale</span>
+        <span class="custom-color-control" data-custom-swatch="accent" style="--swatch:${esc(custom.accent)}">
+          <input type="color" name="accent" value="${esc(custom.accent)}" data-custom-theme-input aria-label="Couleur principale">
+        </span>
+        <code data-custom-code="accent">${esc(custom.accent)}</code>
+      </label>
+      <label class="custom-color-field">
+        <span>Couleur secondaire</span>
+        <span class="custom-color-control" data-custom-swatch="accent2" style="--swatch:${esc(custom.accent2)}">
+          <input type="color" name="accent2" value="${esc(custom.accent2)}" data-custom-theme-input aria-label="Couleur secondaire">
+        </span>
+        <code data-custom-code="accent2">${esc(custom.accent2)}</code>
+      </label>
+      <label class="custom-color-field">
+        <span>Fond du site</span>
+        <span class="custom-color-control" data-custom-swatch="bg" style="--swatch:${esc(custom.bg)}">
+          <input type="color" name="bg" value="${esc(custom.bg)}" data-custom-theme-input aria-label="Fond du site">
+        </span>
+        <code data-custom-code="bg">${esc(custom.bg)}</code>
+      </label>
+      <label class="custom-color-field">
+        <span>Panneaux et cartes</span>
+        <span class="custom-color-control" data-custom-swatch="surface" style="--swatch:${esc(custom.surface)}">
+          <input type="color" name="surface" value="${esc(custom.surface)}" data-custom-theme-input aria-label="Panneaux et cartes">
+        </span>
+        <code data-custom-code="surface">${esc(custom.surface)}</code>
+      </label>
+    </div>
+    <div class="custom-theme-ranges">
+      <label>
+        <span>Coins arrondis <b data-custom-value="radius">${custom.radius} px</b></span>
+        <input type="range" name="radius" min="6" max="32" step="1" value="${custom.radius}" data-custom-theme-input>
+      </label>
+      <label>
+        <span>Halo de fond <b data-custom-value="glow">${custom.glow} %</b></span>
+        <input type="range" name="glow" min="0" max="100" step="5" value="${custom.glow}" data-custom-theme-input>
+      </label>
+    </div>
+    <div class="custom-theme-actions">
+      <button class="btn btn-primary" type="submit">Appliquer mon thème</button>
+      <button class="btn btn-ghost" type="button" data-action="reset-custom-theme">Réinitialiser</button>
+      <button class="btn btn-ghost" type="button" data-action="set-theme" data-theme="classic">Revenir au classique</button>
+    </div>
+  </form>`;
+}
+
+function customThemeFromForm(form) {
+  const data = new FormData(form);
+  return sanitizeCustomTheme({
+    accent: data.get('accent'),
+    accent2: data.get('accent2'),
+    bg: data.get('bg'),
+    surface: data.get('surface'),
+    radius: data.get('radius'),
+    glow: data.get('glow'),
+  });
+}
+
+function previewCustomTheme(form) {
+  const custom = customThemeFromForm(form);
+  const previous = state.ws.settings.appearance;
+  state.ws.settings.appearance = { ...appearanceSettings(), theme: 'custom', custom };
+  applyAppearance();
+  state.ws.settings.appearance = previous;
+  for (const [key, value] of Object.entries(custom)) {
+    const code = form.querySelector(`[data-custom-code="${key}"]`);
+    if (code) code.textContent = value;
+    const swatch = form.querySelector(`[data-custom-swatch="${key}"]`);
+    if (swatch) swatch.style.setProperty('--swatch', value);
+    const label = form.querySelector(`[data-custom-value="${key}"]`);
+    if (label) label.textContent = key === 'radius' ? `${value} px` : `${value} %`;
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* vue : facturation                                                   */
 /* ------------------------------------------------------------------ */
 
@@ -335,15 +425,21 @@ function viewSettings() {
         <div class="panel-body">
           <div class="theme-grid">
             ${Object.entries(APPEARANCE_THEMES)
-              .map(
-                ([key, theme]) => `<button type="button" class="theme-card ${appearanceSettings().theme === key ? 'active' : ''}" data-action="set-theme" data-theme="${key}" style="--theme-a:${theme.accent};--theme-b:${theme.accent2};--theme-bg:${theme.bg}">
+              .map(([key, theme]) => {
+                const colors = themeCardColors(key);
+                return `<button type="button" class="theme-card ${appearanceSettings().theme === key ? 'active' : ''}" data-action="set-theme" data-theme="${key}" style="--theme-a:${colors.accent};--theme-b:${colors.accent2};--theme-bg:${colors.bg}">
                   <span class="theme-preview"><i></i><i></i><i></i></span>
                   <b>${esc(theme.label)}</b>
                   <small>${esc(theme.hint)}</small>
-                </button>`,
-              )
+                </button>`;
+              })
               .join('')}
           </div>
+          ${
+            appearanceSettings().theme === 'custom'
+              ? customThemeEditor(appearanceSettings().custom)
+              : '<p class="hint custom-theme-tip">Envie de sortir des thèmes prêts ? Choisis <b>Personnalisé</b> pour créer ton propre style.</p>'
+          }
           <div class="style-toggles">
             ${Object.entries(APPEARANCE_TOGGLES)
               .map(
@@ -401,14 +497,22 @@ onAction('toggle-notif', async (el) => {
 onAction('set-theme', async (el) => {
   const theme = el.dataset.theme;
   if (!APPEARANCE_THEMES[theme]) return;
-  await api('/api/settings', {
-    method: 'PATCH',
-    body: JSON.stringify({ appearance: { ...appearanceSettings(), theme } }),
-  });
-  state.ws.settings.appearance = { ...appearanceSettings(), theme };
+  const appearance = { ...appearanceSettings(), theme };
+  await api('/api/settings', { method: 'PATCH', body: JSON.stringify({ appearance }) });
+  state.ws.settings.appearance = appearance;
   applyAppearance();
   render();
-  toast(`Thème « ${APPEARANCE_THEMES[theme].label} » activé.`);
+  toast(theme === 'custom' ? 'Thème libre activé. Choisis tes couleurs.' : `Thème « ${APPEARANCE_THEMES[theme].label} » activé.`);
+});
+
+onAction('reset-custom-theme', async () => {
+  const custom = sanitizeCustomTheme(CUSTOM_THEME_DEFAULTS);
+  const appearance = { ...appearanceSettings(), theme: 'custom', custom };
+  await api('/api/settings', { method: 'PATCH', body: JSON.stringify({ appearance }) });
+  state.ws.settings.appearance = appearance;
+  applyAppearance();
+  render();
+  toast('Thème libre réinitialisé.', 'info');
 });
 
 onAction('toggle-appearance', async (el) => {
@@ -453,12 +557,29 @@ onForm('branding', async (form, formData) => {
   toast('Apparence mise à jour.');
 });
 
+onForm('custom-theme', async (form) => {
+  const custom = customThemeFromForm(form);
+  const appearance = { ...appearanceSettings(), theme: 'custom', custom };
+  await api('/api/settings', { method: 'PATCH', body: JSON.stringify({ appearance }) });
+  state.ws.settings.appearance = appearance;
+  applyAppearance();
+  render();
+  toast('Ton thème libre est enregistré.', 'success');
+});
+
 onForm('flow-canvas', async (form, formData) => {
   const appearance = { ...appearanceSettings(), canvasStyle: formData.get('canvasStyle') };
   await api('/api/settings', { method: 'PATCH', body: JSON.stringify({ appearance }) });
   state.ws.settings.appearance = appearance;
   toast('Fond de l’éditeur enregistré.');
   render();
+});
+
+document.addEventListener('input', (event) => {
+  const input = event.target.closest('[data-custom-theme-input]');
+  if (!input) return;
+  const form = input.closest('form[data-form="custom-theme"]');
+  if (form) previewCustomTheme(form);
 });
 
 onForm('bot-settings', async (form, formData) => {

@@ -101,19 +101,59 @@ const app = express();
 const PORT = Number(process.env.PORT || 12000);
 const PID_FILE = process.env.PID_FILE || path.join(os.tmpdir(), 'kyllbot-app.pid');
 
-const APPEARANCE_THEMES = new Set(['classic', 'neon', 'ocean', 'sunset', 'forest', 'mono', 'candy', 'aurora', 'sakura', 'ember']);
+const APPEARANCE_THEMES = new Set(['classic', 'neon', 'ocean', 'sunset', 'forest', 'mono', 'candy', 'aurora', 'sakura', 'ember', 'custom']);
 const APPEARANCE_TOGGLES = ['neon', 'glass', 'animations', 'compact', 'rounded', 'grid', 'glowText', 'reducedMotion'];
 const CANVAS_STYLES = new Set(['dots', 'grid', 'aurora', 'plain']);
+const HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+const CUSTOM_THEME_DEFAULTS = {
+  accent: '#7c5cff',
+  accent2: '#22d3ee',
+  bg: '#07060d',
+  surface: '#110f1d',
+  radius: 18,
+  glow: 60,
+};
+
+function normalizeHexColor(value, fallback) {
+  const raw = String(value || '').trim();
+  if (!HEX_COLOR.test(raw)) return fallback;
+  if (raw.length === 4) return `#${raw[1]}${raw[1]}${raw[2]}${raw[2]}${raw[3]}${raw[3]}`.toLowerCase();
+  return raw.toLowerCase();
+}
+
+function clampNumber(value, min, max, fallback) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(number)));
+}
+
+function sanitizeCustomTheme(input = {}, previous = {}) {
+  const base = {
+    ...CUSTOM_THEME_DEFAULTS,
+    ...(previous && typeof previous === 'object' ? previous : {}),
+  };
+  const source = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
+  return {
+    accent: normalizeHexColor(source.accent, normalizeHexColor(base.accent, CUSTOM_THEME_DEFAULTS.accent)),
+    accent2: normalizeHexColor(source.accent2, normalizeHexColor(base.accent2, CUSTOM_THEME_DEFAULTS.accent2)),
+    bg: normalizeHexColor(source.bg, normalizeHexColor(base.bg, CUSTOM_THEME_DEFAULTS.bg)),
+    surface: normalizeHexColor(source.surface, normalizeHexColor(base.surface, CUSTOM_THEME_DEFAULTS.surface)),
+    radius: clampNumber(source.radius, 6, 32, clampNumber(base.radius, 6, 32, CUSTOM_THEME_DEFAULTS.radius)),
+    glow: clampNumber(source.glow, 0, 100, clampNumber(base.glow, 0, 100, CUSTOM_THEME_DEFAULTS.glow)),
+  };
+}
 
 function sanitizeAppearance(input, previous = {}) {
   const next = {
     theme: APPEARANCE_THEMES.has(previous.theme) ? previous.theme : 'classic',
     canvasStyle: CANVAS_STYLES.has(previous.canvasStyle) ? previous.canvasStyle : 'dots',
+    custom: sanitizeCustomTheme(previous.custom),
     ...Object.fromEntries(APPEARANCE_TOGGLES.map((key) => [key, Boolean(previous[key])])),
   };
   if (!input || typeof input !== 'object' || Array.isArray(input)) return next;
   if (APPEARANCE_THEMES.has(input.theme)) next.theme = input.theme;
   if (CANVAS_STYLES.has(input.canvasStyle)) next.canvasStyle = input.canvasStyle;
+  if (input.custom !== undefined) next.custom = sanitizeCustomTheme(input.custom, next.custom);
   for (const key of APPEARANCE_TOGGLES) {
     if (input[key] !== undefined) next[key] = Boolean(input[key]);
   }
