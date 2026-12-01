@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { cleanAIPrompt, localAIResponse, wikipediaAIResponse, wikidataLeaderAnswer } from './local-ai.js';
 
 const AI_SYSTEM_PROMPT =
@@ -19,6 +20,7 @@ const AI_CACHE_TTL = 10 * 60 * 1000;
 const AI_HISTORY = new Map();
 const AI_HISTORY_TTL = 30 * 60 * 1000;
 const AI_HISTORY_LIMIT = 8;
+const AI_LOG_LIMIT = 80;
 
 function aiHistoryKey({ bot, guild, channel, member, interaction }) {
   const userId = member?.id || interaction?.user?.id || 'anon';
@@ -181,4 +183,36 @@ async function askAI({ model, prompt, maxTokens, provider = 'auto', history = []
   return localAIResponse(userPrompt);
 }
 
-export { aiHistoryKey, askAI, readAIHistory, rememberAIMessage };
+function appendAIConversation(bot, entries) {
+  if (!bot || !Array.isArray(entries) || !entries.length) return [];
+  const clean = entries
+    .map((entry) => {
+      const reply = String(entry?.reply || '').trim().slice(0, 4000);
+      if (!reply) return null;
+      return {
+        id: String(entry?.id || randomUUID()),
+        at: String(entry?.at || new Date().toISOString()),
+        guildId: String(entry?.guildId || '').slice(0, 40),
+        guildName: String(entry?.guildName || '').slice(0, 100),
+        channelId: String(entry?.channelId || '').slice(0, 40),
+        channelName: String(entry?.channelName || '').slice(0, 100),
+        userId: String(entry?.userId || '').slice(0, 40),
+        userName: String(entry?.userName || 'Membre').slice(0, 80),
+        userTag: String(entry?.userTag || '').slice(0, 80),
+        userAvatar: String(entry?.userAvatar || '').slice(0, 500),
+        message: String(entry?.message || '').slice(0, 1000),
+        prompt: String(entry?.prompt || '').slice(0, 1200),
+        reply,
+        model: String(entry?.model || '').slice(0, 80),
+        provider: String(entry?.provider || 'auto').slice(0, 20),
+        flowId: String(entry?.flowId || '').slice(0, 80),
+        flowName: String(entry?.flowName || '').slice(0, 80),
+      };
+    })
+    .filter(Boolean);
+  if (!clean.length) return [];
+  bot.aiLog = [...clean, ...(Array.isArray(bot.aiLog) ? bot.aiLog : [])].slice(0, AI_LOG_LIMIT);
+  return clean;
+}
+
+export { AI_LOG_LIMIT, aiHistoryKey, appendAIConversation, askAI, readAIHistory, rememberAIMessage };

@@ -10,7 +10,7 @@ const APP_CHANGELOG = [
   {
     version: '1.1.6',
     date: '2026-11-21',
-    title: 'Thème libre, styles de serveur et créations améliorées',
+    title: 'Vue AI, thème libre et créations améliorées',
     items: [
       'Nouveau thème « Personnalisé » dans Paramètres → Style du site : couleur principale, couleur secondaire, fond, panneaux, arrondi des cartes et intensité du halo.',
       'L’aperçu du thème libre est immédiat, puis le thème est enregistré avec ton studio et rechargé sur tous tes appareils.',
@@ -21,6 +21,7 @@ const APP_CHANGELOG = [
       'Commandes : le nom est nettoyé automatiquement (accents, espaces, symboles), la description est limitée à 100 caractères et un nom déjà pris est signalé avant l’envoi.',
       'Commandes : le constructeur ajoute des cooldowns adaptés, des variantes de réponse et des embeds plus utiles, avec /8ball et /pileouface en bonus.',
       'Salons : les demandes en langage naturel comme « des salons build, redstone et serveurs » sont maintenant détectées, avec un topic prêt à compléter.',
+      'Vue AI : un onglet réservé au créateur du bot montre la personne, son message et la réponse générée par l’IA, avec les 80 derniers échanges.',
     ],
   },
   {

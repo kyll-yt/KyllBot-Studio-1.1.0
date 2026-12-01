@@ -26,7 +26,7 @@ import ffmpegPath from 'ffmpeg-static';
 import { db, persist } from './db.js';
 import { recordEvent } from './activity.js';
 import { formatDuration, formatSignedDuration, normalizeModalFields, parseDurationInput, runFlow } from './flows.js';
-import { aiHistoryKey, readAIHistory, rememberAIMessage } from './ai.js';
+import { aiHistoryKey, appendAIConversation, readAIHistory, rememberAIMessage } from './ai.js';
 import { decryptSecret } from './secrets.js';
 import { safeFetch } from './url-safety.js';
 import { activeDiscordServer, itemMatchesGuild, resolveDiscordServer, scopedServerId, upsertDiscordServer } from './discord.js';
@@ -1757,6 +1757,40 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
   });
   for (const entry of aiHistory.slice(historyStart)) {
     rememberAIMessage(historyKey, entry.role, entry.content);
+  }
+  const aiOutputs = (result.outputs || []).filter((output) => output.kind === 'ai' && String(output.text || '').trim());
+  if (aiOutputs.length) {
+    const userName = member?.displayName || user?.globalName || user?.username || 'Membre';
+    let userAvatar = '';
+    try {
+      userAvatar = user?.displayAvatarURL?.({ extension: 'png', size: 64 }) || '';
+    } catch {
+      userAvatar = '';
+    }
+    const userMessage = message?.content || interactionInputText(interaction) || '';
+    const at = new Date().toISOString();
+    appendAIConversation(
+      bot,
+      aiOutputs.map((output) => ({
+        at,
+        guildId: guild?.id || '',
+        guildName: guild?.name || '',
+        channelId: channel?.id || '',
+        channelName: channel?.name ? `#${channel.name}` : '',
+        userId: user?.id || '',
+        userName,
+        userTag: user?.tag || user?.username || '',
+        userAvatar,
+        message: userMessage,
+        prompt: output.prompt || '',
+        reply: output.text || '',
+        model: output.model || '',
+        provider: output.provider || 'auto',
+        flowId: flow?.id || '',
+        flowName: flow?.name || '',
+      })),
+    );
+    persist();
   }
   let lastMessage = null;
   let lastChannel = channel || null;

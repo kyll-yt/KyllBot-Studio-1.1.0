@@ -260,6 +260,11 @@ export function seedWorkspace(user, { includeBots = true } = {}) {
       ]
     : [];
 
+  for (const bot of bots) {
+    bot.createdBy = user.id;
+    bot.aiLog = [];
+  }
+
   const activity = [
     ...bots.map((bot) => ({ id: newId(), type: 'bot', message: `Le bot « ${bot.name} » a été créé`, at: bot.createdAt })),
     ...courses.map((course) => ({ id: newId(), type: 'course', message: `La formation « ${course.title} » a été créée`, at: course.createdAt })),

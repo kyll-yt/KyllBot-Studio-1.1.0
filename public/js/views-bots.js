@@ -1,6 +1,7 @@
 'use strict';
 
 const BUILDER_DRAFTS = new Map();
+const BOT_AI_LOGS = new Map();
 const BUILDER_EXAMPLES = [
   { label: '🎮 Gaming', prompt: 'Un serveur gaming pour ma communauté Minecraft avec des salons build, redstone et serveurs, des rôles Admin, Modérateur et Joueur, et des vocaux pour jouer ensemble.' },
   { label: '📚 Études', prompt: 'Un serveur d’études pour le lycée avec des salons cours, devoirs, révisions et ressources, des rôles Professeur et Étudiant, et une salle d’étude vocale.' },
@@ -1715,6 +1716,82 @@ function viewBotScheduled(bot) {
   </div>`;
 }
 
+function aiLogEntryHtml(entry) {
+  const promptDiff = entry.prompt && entry.prompt !== entry.message;
+  return `<article class="ai-log-entry">
+    <div class="ai-log-person">
+      <span class="ai-log-avatar">${
+        entry.userAvatar
+          ? `<img src="${esc(entry.userAvatar)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
+          : esc(initials(entry.userName))
+      }</span>
+      <div class="ai-log-person-main">
+        <b>${esc(entry.userName || 'Membre')}</b>
+        <small>${entry.userTag ? `@${esc(entry.userTag)} · ` : ''}${esc(timeAgo(entry.at))}${
+          entry.channelName ? ` · ${esc(entry.channelName)}` : ''
+        }</small>
+      </div>
+      <span class="pill gray">${esc(entry.flowName || 'Réponse IA')}</span>
+    </div>
+    <div class="ai-log-message"><span>Message de la personne</span><p>${esc(entry.message || '—')}</p></div>
+    ${promptDiff ? `<div class="ai-log-prompt"><span>Demande envoyée à l’IA</span><p>${esc(entry.prompt)}</p></div>` : ''}
+    <div class="ai-log-reply"><span>Réponse du bot</span><p>${esc(entry.reply || '—')}</p></div>
+  </article>`;
+}
+
+function viewBotAiLog(bot) {
+  const cache = BOT_AI_LOGS.get(bot.id) || { loading: true, entries: [] };
+  const entries = Array.isArray(cache.entries) ? cache.entries : [];
+  const content = cache.error
+    ? `<div class="empty" style="padding:38px 20px">
+        <div class="ic">${icon('alert')}</div>
+        <h3>Vue AI indisponible</h3>
+        <p>${esc(cache.error)}</p>
+        <button class="btn btn-primary btn-sm" data-action="reload-ai-log" data-id="${esc(bot.id)}">Réessayer</button>
+      </div>`
+    : cache.loading
+      ? `<div class="empty" style="padding:38px 20px">
+          <div class="ic">${icon('clock')}</div>
+          <h3>Chargement des conversations…</h3>
+          <p>Le studio récupère les échanges IA de ce bot.</p>
+        </div>`
+      : entries.length
+        ? `<div class="ai-log-list">${entries.map((entry) => aiLogEntryHtml(entry)).join('')}</div>`
+        : `<div class="empty" style="padding:38px 20px">
+            <div class="ic">${icon('spark')}</div>
+            <h3>Aucune conversation IA pour l’instant</h3>
+            <p>Dès qu’un membre utilise un flux avec un bloc « Réponse IA », son message et la réponse du bot apparaissent ici.</p>
+          </div>`;
+  return `<div class="panel">
+    <div class="panel-head">
+      <h3>Vue AI · ${esc(bot.name)}</h3>
+      <div class="ph-actions">
+        <span class="pill violet">${entries.length} échange(s)</span>
+        <button class="btn btn-ghost btn-sm" data-action="reload-ai-log" data-id="${esc(bot.id)}">${icon('shuffle')} Actualiser</button>
+      </div>
+    </div>
+    <div class="panel-body">
+      <p class="hint" style="margin:0 0 14px">Réservé au créateur du bot. Tu vois la personne, son message et la réponse générée par l’IA. Les ${entries.length ? 'derniers' : 'prochains'} échanges sont conservés dans l’ordre du plus récent au plus ancien.</p>
+      ${content}
+    </div>
+  </div>`;
+}
+
+async function loadBotAiLog(botId, { force = false } = {}) {
+  if (!botId) return;
+  const cached = BOT_AI_LOGS.get(botId);
+  if (!force && cached && !cached.error) return;
+  BOT_AI_LOGS.set(botId, { loading: true, entries: cached?.entries || [] });
+  render();
+  try {
+    const data = await api(`/api/bots/${botId}/ai-log`);
+    BOT_AI_LOGS.set(botId, { loading: false, entries: Array.isArray(data.entries) ? data.entries : [] });
+  } catch (error) {
+    BOT_AI_LOGS.set(botId, { loading: false, error: error.message, entries: cached?.entries || [] });
+  }
+  if (state.route.name === 'bot' && state.route.id === botId) render();
+}
+
 function viewBotDetail(id) {
   const bot = state.ws.bots.find((entry) => entry.id === id);
   if (!bot) return emptyState('Bot introuvable', 'Ce bot a peut-être été supprimé.', 'Retour aux bots', 'go-bots');
@@ -1722,8 +1799,10 @@ function viewBotDetail(id) {
   const tabServer = activeBotServer(bot);
   const scopedCount = (items) =>
     tabServer ? (items || []).filter((item) => itemServerKey(bot, item) === tabServer.id).length : (items || []).length;
+  const canViewAi = !bot.createdBy || bot.createdBy === state.user?.id || state.ws?.owner === true;
   const tabs = [
     ['commands', `Commandes (${scopedCount(bot.commands)})`],
+    ...(canViewAi ? [['ai', 'Vue AI']] : []),
     ['builder', 'Constructeur'],
     ['messages', `Messages (${(bot.savedMessages || []).length})`],
     ['flows', `Flux (${scopedCount(bot.flows)})`],
@@ -1734,7 +1813,10 @@ function viewBotDetail(id) {
 
   let body = '';
 
-  if (state.botTab === 'builder') {
+  if (state.botTab === 'ai' && canViewAi) {
+    if (!BOT_AI_LOGS.has(bot.id)) setTimeout(() => loadBotAiLog(bot.id), 0);
+    body = viewBotAiLog(bot);
+  } else if (state.botTab === 'builder') {
     body = viewBotBuilder(bot);
   } else if (state.botTab === 'commands') {
     const servers = botDiscordServers(bot);
@@ -2092,7 +2174,7 @@ function viewBotDetail(id) {
       </div>
     </div>
     <div class="tabs">
-      ${tabs.map(([key, label]) => `<button class="tab ${state.botTab === key ? 'active' : ''}" data-action="bot-tab" data-tab="${key}">${label}</button>`).join('')}
+      ${tabs.map(([key, label]) => `<button class="tab ${state.botTab === key ? 'active' : ''}" data-action="bot-tab" data-tab="${key}" data-id="${esc(bot.id)}">${label}</button>`).join('')}
     </div>
     ${body}`;
 }
@@ -3636,7 +3718,16 @@ onAction('builder-delete-now', async (el) => {
 
 onAction('bot-tab', (el) => {
   state.botTab = el.dataset.tab;
+  const botId = el.dataset.id || state.route.id;
   render();
+  if (state.botTab === 'ai' && botId) {
+    const cached = BOT_AI_LOGS.get(botId);
+    if (!cached || cached.error) loadBotAiLog(botId, { force: Boolean(cached?.error) });
+  }
+});
+
+onAction('reload-ai-log', (el) => {
+  loadBotAiLog(el.dataset.id, { force: true });
 });
 
 onAction('go-bots', () => {

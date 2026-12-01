@@ -32,6 +32,7 @@ import {
   userFromRequest,
   verifyLoginCode,
 } from './auth.js';
+import { AI_LOG_LIMIT } from './ai.js';
 import { seedWorkspace } from './seed.js';
 import { pushActivity, recordEvent } from './activity.js';
 import {
@@ -305,6 +306,14 @@ function migrateWorkspace(ws) {
     changed = true;
   }
   for (const bot of ws.bots || []) {
+    if (!bot.createdBy && ws.ownerId) {
+      bot.createdBy = ws.ownerId;
+      changed = true;
+    }
+    if (!Array.isArray(bot.aiLog)) {
+      bot.aiLog = [];
+      changed = true;
+    }
     const discord = normalizeDiscordServer(bot.discord, bot);
     if (JSON.stringify(bot.discord) !== JSON.stringify(discord)) {
       bot.discord = discord;
@@ -499,6 +508,17 @@ function findOr404(list, id, label = 'Élément') {
   return item;
 }
 
+function botCreatorId(ws, bot) {
+  return String(bot?.createdBy || ws?.ownerId || '');
+}
+
+function assertBotCreator(ws, bot, user) {
+  if (isAppOwner(user)) return;
+  if (botCreatorId(ws, bot) !== String(user?.id || '')) {
+    throw Object.assign(new Error('La Vue AI est réservée au créateur de ce bot.'), { status: 403 });
+  }
+}
+
 const bad = (message) => Object.assign(new Error(message), { status: 400 });
 
 function pickColors(value) {
@@ -535,7 +555,7 @@ function publicSavedMessage(message) {
 }
 
 function publicBot(bot) {
-  const { tokenHash, tokenEnc, ...rest } = bot;
+  const { tokenHash, tokenEnc, aiLog, ...rest } = bot;
   return {
     ...rest,
     scheduledMessages: (bot.scheduledMessages || []).map((message) => ({
@@ -1319,6 +1339,7 @@ app.post(
     assertLimit(ws, 'bots', ws.bots.length, req.user);
     const bot = {
       id: newId(),
+      createdBy: req.user.id,
       name,
       description: str(req.body?.description, 240),
       prefix: str(req.body?.prefix, 4) || '!',
@@ -1341,6 +1362,7 @@ app.post(
       flows: [],
       scheduledMessages: [],
       savedMessages: [],
+      aiLog: [],
     };
     if (req.body?.token) await applyBotToken(bot, req.body.token);
     ws.bots.unshift(bot);
@@ -1349,6 +1371,38 @@ app.post(
     persist();
     const runtime = bot.tokenEnc ? await connectBot(bot) : getBotRuntime(bot.id);
     res.status(201).json({ bot: publicBot(bot), runtime });
+  }),
+);
+
+app.get(
+  '/api/bots/:id/ai-log',
+  requireAuth,
+  wrap(async (req, res) => {
+    const ws = getWorkspace(req.user.id);
+    const bot = findOr404(ws.bots, req.params.id, 'Bot');
+    assertBotCreator(ws, bot, req.user);
+    const entries = (Array.isArray(bot.aiLog) ? bot.aiLog : [])
+      .slice(0, AI_LOG_LIMIT)
+      .map((entry) => ({
+        id: str(entry?.id, 80),
+        at: str(entry?.at, 40),
+        guildId: str(entry?.guildId, 40),
+        guildName: str(entry?.guildName, 100),
+        channelId: str(entry?.channelId, 40),
+        channelName: str(entry?.channelName, 100),
+        userId: str(entry?.userId, 40),
+        userName: str(entry?.userName, 80) || 'Membre',
+        userTag: str(entry?.userTag, 80),
+        userAvatar: str(entry?.userAvatar, 500),
+        message: str(entry?.message, 1000),
+        prompt: str(entry?.prompt, 1200),
+        reply: str(entry?.reply, 4000),
+        model: str(entry?.model, 80),
+        provider: str(entry?.provider, 20) || 'auto',
+        flowId: str(entry?.flowId, 80),
+        flowName: str(entry?.flowName, 80),
+      }));
+    res.json({ botId: bot.id, entries, limit: AI_LOG_LIMIT });
   }),
 );
 
