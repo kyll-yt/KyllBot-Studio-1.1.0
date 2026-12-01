@@ -4,29 +4,23 @@
 /* état & utilitaires                                                  */
 /* ------------------------------------------------------------------ */
 
-const APP_VERSION = '1.1.7';
+const APP_VERSION = '1.1.6';
 
 const APP_CHANGELOG = [
   {
-    version: '1.1.7',
-    date: '2026-11-21',
-    title: 'Sélecteurs de séparateur et de suffixe',
-    items: [
-      'Le style libre du constructeur propose maintenant des listes prêtes pour le séparateur et le suffixe : plus besoin de taper les symboles.',
-      'Les séparateurs sont classés en classiques, flèches et décoratifs. Les suffixes sont classés par thème : étoiles, énergie, cœurs, gaming, nature, études, symboles, fun et formes.',
-      'Les anciennes valeurs personnalisées restent affichées et utilisables, et le séparateur « Espace » est maintenant accepté.',
-    ],
-  },
-  {
     version: '1.1.6',
     date: '2026-11-21',
-    title: 'Thème du site libre et styles de serveur personnalisés',
+    title: 'Thème libre, styles de serveur et créations améliorées',
     items: [
       'Nouveau thème « Personnalisé » dans Paramètres → Style du site : couleur principale, couleur secondaire, fond, panneaux, arrondi des cartes et intensité du halo.',
       'L’aperçu du thème libre est immédiat, puis le thème est enregistré avec ton studio et rechargé sur tous tes appareils.',
       'Le constructeur de serveur ajoute le style « Libre » : emoji, séparateur, suffixe, casse et conservation des emojis déjà présents.',
       'Catégories, salons, rôles et nom du serveur peuvent chacun utiliser un style différent, prêt à l’emploi ou totalement libre.',
       'Le service worker et les pages publiques passent en 1.1.6 pour charger les nouveaux styles sans cache.',
+      'Le style libre propose des listes prêtes pour le séparateur et le suffixe : plus besoin de taper les symboles. Les anciennes valeurs restent utilisables et le séparateur « Espace » est accepté.',
+      'Commandes : le nom est nettoyé automatiquement (accents, espaces, symboles), la description est limitée à 100 caractères et un nom déjà pris est signalé avant l’envoi.',
+      'Commandes : le constructeur ajoute des cooldowns adaptés, des variantes de réponse et des embeds plus utiles, avec /8ball et /pileouface en bonus.',
+      'Salons : les demandes en langage naturel comme « des salons build, redstone et serveurs » sont maintenant détectées, avec un topic prêt à compléter.',
     ],
   },
   {

@@ -25,7 +25,7 @@ const BUILDER_OPTION_GROUPS = [
     title: 'Contenu & automatisations',
     hint: 'Tout ce qui fait vivre le serveur.',
     options: [
-      ['commands', 'Commandes prêtes', '18 commandes utiles pour les membres et le staff.'],
+      ['commands', 'Commandes prêtes', 'Commandes utiles pour les membres, le staff et les animations.'],
       ['flows', 'Flux automatiques', 'Bienvenue, vérification, tickets, anti-raid et service.'],
       ['automations', 'Automatisations', 'Niveaux, logs, anti-spam, anti-bots et réparation.'],
       ['panels', 'Panneaux interactifs', 'Accueil, règles, rôles, support et annonces.'],
@@ -1274,8 +1274,11 @@ function builderResultHtml(result, syncError, content, contentError, commandSync
   if (contentError) problems.push({ type: 'content', name: 'Contenu du bot', message: contentError });
   if (commandSyncError) problems.push({ type: 'commands', name: 'Commandes Discord', message: commandSyncError });
   const warning = Boolean(result?.stopped || problems.length);
+  const skippedContent = content
+    ? (content.commands?.skipped || 0) + (content.flows?.skipped || 0) + (content.panels?.skipped || 0)
+    : 0;
   const contentSummary = content
-    ? `${content.commands.created} commande(s), ${content.flows.created} flux, ${content.automations.created} automatisation(s) et ${content.panels?.created || 0} panneau(x) ajoutés au bot.`
+    ? `${content.commands.created} commande(s), ${content.flows.created} flux, ${content.automations.created} automatisation(s) et ${content.panels?.created || 0} panneau(x) ajoutés au bot.${skippedContent ? ` ${skippedContent} doublon(s) ignoré(s).` : ''}`
     : '';
   const summary = result
     ? `${result.roles.created} rôle(s) créé(s), ${result.categories.created} catégorie(s) et ${result.channels.created} salon(s). ${result.roles.reused + result.categories.reused + result.channels.reused} élément(s) existaient déjà. ${contentSummary}`
@@ -2464,6 +2467,16 @@ function newBotModal() {
   });
 }
 
+function commandNameSlug(value) {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32);
+}
+
 const COMMAND_PRESETS = [
   {
     key: 'welcome',
@@ -2623,6 +2636,9 @@ const COMMAND_PRESETS = [
     name: '8ball',
     description: 'Répond à une question au hasard',
     response: '🎱 Ma réponse : **Oui, absolument !**',
+    cooldown: 4,
+    variantMode: true,
+    variants: ['🎱 Oui, absolument !', '🎱 Non, pas maintenant.', '🎱 Peut-être… demande encore plus tard.', '🎱 C’est certain.', '🎱 Les astres disent non.', '🎱 Très bonne idée !'],
     embed: { title: '', description: '', color: '#7c5cff', footer: 'KyllBot Studio' },
   },
   {
@@ -2631,6 +2647,9 @@ const COMMAND_PRESETS = [
     name: 'pileouface',
     description: 'Lance une pièce',
     response: '🪙 **Pile !**',
+    cooldown: 3,
+    variantMode: true,
+    variants: ['🪙 **Pile !**', '🪙 **Face !**'],
     embed: { title: '', description: '', color: '#fbbf24', footer: 'KyllBot Studio' },
   },
   {
@@ -2881,10 +2900,10 @@ function commandModal(bot, command) {
         <div class="hint">Cliquez sur une action pour remplir le formulaire, puis adaptez le texte.</div>
       </div>
       <div class="form-row">
-        <div class="field"><label for="cName">Nom</label><input class="input" id="cName" name="name" placeholder="bienvenue" value="${esc(value.name)}" required></div>
+        <div class="field"><label for="cName">Nom</label><input class="input" id="cName" name="name" placeholder="bienvenue" value="${esc(value.name)}" required autocomplete="off"><div class="hint" id="cmdNameHint">Nom final : /...</div></div>
         <div class="field"><label for="cCooldown">Cooldown (secondes)</label><input class="input" id="cCooldown" name="cooldown" type="number" min="0" max="600" value="${esc(value.cooldown)}"></div>
       </div>
-      <div class="field"><label for="cDesc">Description</label><input class="input" id="cDesc" name="description" placeholder="Affiche le message d'accueil" value="${esc(value.description)}"></div>
+      <div class="field"><label for="cDesc">Description</label><input class="input" id="cDesc" name="description" maxlength="100" placeholder="Affiche le message d'accueil" value="${esc(value.description)}"><div class="hint">100 caractères maximum, comme dans Discord.</div></div>
       <div class="field"><label for="cResp">Réponse texte</label><textarea class="textarea" id="cResp" name="response" placeholder="Bienvenue {user} sur {server} !">${esc(value.response)}</textarea><div class="hint">Variables disponibles : {user}, {server}, {level}, {xp}. Au-delà de 2000 caractères, la réponse est envoyée en plusieurs messages.</div></div>
       <div class="field">
         <div class="variant-editor-head">
@@ -2967,7 +2986,23 @@ function commandModal(bot, command) {
   const update = () => {
     const data = new FormData(form);
     const preview = document.getElementById('cmdPreview');
+    const nameHint = form.querySelector('#cmdNameHint');
     refreshVariantCount();
+    const slug = commandNameSlug(data.get('name'));
+    if (nameHint) {
+      const duplicate = Boolean(slug) && bot.commands.some(
+        (entry) => entry.id !== command?.id && entry.name === slug && itemServerKey(bot, entry) === targetServerId,
+      );
+      const flowConflict = Boolean(slug) && (bot.flows || []).some(
+        (flow) => itemServerKey(bot, flow) === targetServerId && flow.trigger?.type === 'slash' && String(flow.trigger.command || '').trim() === slug,
+      );
+      nameHint.textContent = duplicate
+        ? `⚠️ /${slug} existe déjà sur ce serveur.`
+        : flowConflict
+          ? `⚠️ /${slug} est déjà utilisé par un flux.`
+          : `Nom final : /${slug || '...'}`;
+      nameHint.classList.toggle('danger-text', duplicate || flowConflict);
+    }
     if (!preview) return;
     const variantTexts = data.getAll('variantText').map((value) => String(value).trim()).filter(Boolean);
     const response = data.get('variantMode') && variantTexts.length ? variantTexts[0] : data.get('response') || variantTexts[0] || '';
@@ -2991,10 +3026,17 @@ function commandModal(bot, command) {
       set('name', preset.name);
       set('description', preset.description);
       set('response', preset.response);
+      set('cooldown', preset.cooldown || 3);
       set('embedTitle', preset.embed.title);
       set('embedDescription', preset.embed.description);
       set('embedColor', preset.embed.color);
       set('embedFooter', preset.embed.footer);
+      if (preset.variants?.length) {
+        if (variantsHost) variantsHost.innerHTML = '';
+        preset.variants.forEach((text) => addVariant({ text, weight: 1 }));
+        const mode = form.querySelector('[name="variantMode"]');
+        if (mode) mode.checked = Boolean(preset.variantMode);
+      }
       update();
       form.querySelector('[name="name"]')?.focus();
     });
@@ -3622,8 +3664,10 @@ onAction('quick-command', async (el) => {
         description: preset.description,
         response: preset.response,
         embed: preset.embed,
-        cooldown: 3,
+        cooldown: preset.cooldown || 3,
         enabled: true,
+        variants: preset.variants || [],
+        variantMode: Boolean(preset.variantMode),
         serverId: server.id,
       }),
     });

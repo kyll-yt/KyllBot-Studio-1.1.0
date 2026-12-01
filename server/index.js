@@ -738,7 +738,7 @@ function applyBuilderContent(ws, bot, targetServer, plan, options = {}) {
         id: newId(),
         name,
         serverId: targetServer.id,
-        description: str(command.description, 160),
+        description: str(command.description, 100) || `Commande /${name}`,
         response: str(command.response, 50000),
         embed: {
           title: str(embed.title, 120),
@@ -746,10 +746,10 @@ function applyBuilderContent(ws, bot, targetServer, plan, options = {}) {
           color: pickColors(embed.color),
           footer: str(embed.footer, 80),
         },
-        enabled: true,
-        cooldown: 3,
-        variants: [],
-        variantMode: false,
+        enabled: command.enabled !== false,
+        cooldown: Math.min(600, Math.max(0, Number(command.cooldown) || 3)),
+        variants: sanitizeCommandVariants(command.variants),
+        variantMode: Boolean(command.variantMode),
         uses: 0,
       });
       commandNames.add(name);
@@ -1819,7 +1819,7 @@ app.post(
   wrap(async (req, res) => {
     const ws = getWorkspace(req.user.id);
     const bot = findOr404(ws.bots, req.params.id, 'Bot');
-    const name = str(req.body?.name, 40).replace(/\s+/g, '-').toLowerCase();
+    const name = builderCommandName(req.body?.name);
     if (name.length < 1) throw bad('Le nom de la commande est requis.');
     const requestedServerId = str(req.body?.serverId || req.body?.guildId, 60);
     const targetServer = requestedServerId
@@ -1830,7 +1830,7 @@ app.post(
     }
     const serverId = targetServer.id;
     if (bot.commands.some((c) => c.name === name && scopedServerId(bot, c) === serverId)) {
-      throw bad('Cette commande existe déjà sur ce serveur.');
+      throw bad(`Cette commande existe déjà sur ce serveur. Essaie /${name}-2.`);
     }
     assertLimit(ws, 'commands', bot.commands.length, req.user);
     const embed = req.body?.embed || {};
@@ -1838,7 +1838,7 @@ app.post(
       id: newId(),
       name,
       serverId,
-      description: str(req.body?.description, 160),
+      description: str(req.body?.description, 100) || `Commande /${name}`,
       response: str(req.body?.response, 50000),
       embed: {
         title: str(embed.title, 120),
@@ -1953,15 +1953,15 @@ app.patch(
       : scopedServerId(bot, command) || bot.discord?.servers?.[0]?.id || '';
     let nextName = command.name;
     if (body.name !== undefined) {
-      nextName = str(body.name, 40).replace(/\s+/g, '-').toLowerCase();
+      nextName = builderCommandName(body.name);
       if (!nextName) throw bad('Nom invalide.');
     }
     if (bot.commands.some((c) => c.id !== command.id && c.name === nextName && scopedServerId(bot, c) === nextServerId)) {
-      throw bad('Cette commande existe déjà sur ce serveur.');
+      throw bad(`Cette commande existe déjà sur ce serveur. Essaie /${nextName}-2.`);
     }
     command.serverId = nextServerId;
     command.name = nextName;
-    if (body.description !== undefined) command.description = str(body.description, 160);
+    if (body.description !== undefined) command.description = str(body.description, 100) || `Commande /${command.name}`;
     if (body.response !== undefined) command.response = str(body.response, 50000);
     if (body.enabled !== undefined) command.enabled = Boolean(body.enabled);
     if (body.cooldown !== undefined) command.cooldown = Math.min(600, Math.max(0, Number(body.cooldown) || 0));

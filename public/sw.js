@@ -1,4 +1,4 @@
-const CACHE = 'kyllbot-studio-1.1.7-selecteurs';
+const CACHE = 'kyllbot-studio-1.1.6-commandes';
 const PRECACHE = [
   '/login',
   '/offline.html',

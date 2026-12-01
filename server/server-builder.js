@@ -3,7 +3,7 @@ import { flowTemplate, sanitizeFlow } from './flows.js';
 const MAX_ROLES = 18;
 const MAX_CATEGORIES = 16;
 const MAX_CHANNELS = 70;
-const MAX_COMMANDS = 18;
+const MAX_COMMANDS = 24;
 const MAX_FLOWS = 16;
 const MAX_AUTOMATIONS = 16;
 
@@ -448,8 +448,8 @@ function extractList(prompt, pattern) {
     .filter(
       (entry) =>
         entry.length >= 2 &&
-        !/^(?:des?|les?|un|une|avec|pour|sur|dans|mon|ma|mes|ton|ta|tes|du|de la)\s+/i.test(entry) &&
-        !/^(?:serveur|serveurs|salon|salons|role|roles|rôle|rôles|catégorie|catégories)$/i.test(entry),
+        !/^(?:de|du|la|le|les|des?|un|une|avec|pour|sur|dans|mon|ma|mes|ton|ta|tes|de la)\s+/i.test(entry) &&
+        !/^(?:serveur|serveurs|salon|salons|role|roles|rôle|rôles|catégorie|catégories|commande|commandes|flux|automatisation|automatisations|vocal|vocaux)$/i.test(entry),
     );
 }
 
@@ -938,13 +938,19 @@ function buildCategories(theme, game, explicitChannels, explicitCategories) {
       channels: customChannels.map((name) => ({
         name: channelSlug(name),
         type: 'text',
-        topic: `Salon demandé dans ton prompt : ${cleanLabel(name, 80)}.`,
+        topic: `Salon « ${cleanLabel(name, 80)} » ajouté depuis ta demande. Épingle les infos utiles et lance la discussion.`,
       })),
     });
   }
 
   for (const name of explicitCategories) {
-    categories.push({ name: withEmoji(name, '📁'), channels: [] });
+    const slug = channelSlug(name);
+    categories.push({
+      name: withEmoji(name, '📁'),
+      channels: slug
+        ? [{ name: slug, type: 'text', topic: `Salon principal de la catégorie ${cleanLabel(name, 60)}.` }]
+        : [],
+    });
   }
 
   const uniqueCategories = dedupeBy(categories, (category) => plainName(category.name));
@@ -976,18 +982,24 @@ function oneLine(value, max = 500) {
     .slice(0, max);
 }
 
-function planCommand(theme, botName, name, description, response) {
+function planCommand(theme, botName, name, description, response, options = {}) {
+  const slug = commandSlug(name);
+  const variants = (Array.isArray(options.variants) ? options.variants : [])
+    .map((text, index) => ({ id: `${slug}-${index + 1}`, text: oneLine(text, 1200), weight: 1 }))
+    .filter((variant) => variant.text);
   return {
-    name: commandSlug(name),
-    description: oneLine(description, 150),
+    name: slug,
+    description: oneLine(description, 100),
     response: oneLine(response, 1200),
     embed: {
       title: `${theme.emoji} ${oneLine(description, 90)}`,
-      description: '',
+      description: oneLine(options.embedDescription || '', 500),
       color: theme.accent,
       footer: `KyllBot Studio • ${botName}`,
     },
-    cooldown: 3,
+    cooldown: Math.min(600, Math.max(0, Number(options.cooldown) || 3)),
+    variants,
+    variantMode: Boolean(options.variantMode && variants.length),
     enabled: true,
   };
 }
@@ -1051,20 +1063,31 @@ const THEME_COMMANDS = {
 function buildCommands(theme, botName, memberRole) {
   const universal = [
     planCommand(theme, botName, 'accueil', 'Affiche le message d’accueil et les infos clés', `Bienvenue {user} sur **{server}** ! Tu as maintenant le rôle ${memberRole}. Lis les règles, présente-toi et rejoins la conversation.`),
-    planCommand(theme, botName, 'carte-du-serveur', 'Découvre les salons, les rôles et l’ambiance du serveur', `Voici la carte de **{server}** : accueil, quartier général, salons du thème, progression, événements et support. Tout est pensé pour que tu trouves ta place.`),
-    planCommand(theme, botName, 'profil', 'Affiche ta carte de membre', `{user}, tu es niveau **{level}** avec **{xp} XP**. Continue à discuter pour débloquer de nouvelles récompenses.`),
-    planCommand(theme, botName, 'aide', 'Ouvre le guide des commandes et des salons', `Besoin d’un coup de main, {user} ? Utilise les salons d’entraide, ouvre un ticket dans #support, et découvre les commandes du serveur avec /aide.`),
-    planCommand(theme, botName, 'sondage', 'Lance un sondage élégant pour la communauté', `Sondage lancé par {user} ! Donne ton avis, vote et découvre le résultat avec la communauté.`),
-    planCommand(theme, botName, 'classement', 'Affiche le top des membres les plus actifs', `Le classement de **{server}** arrive ! Les membres les plus actifs grimpent en XP et débloquent des rôles exclusifs.`),
-    planCommand(theme, botName, 'rituel-du-jour', 'Récupère ton bonus quotidien', `Ton rituel du jour est prêt, {user} ! Passe dire bonjour, gagne de l’XP et reviens demain pour continuer ta série.`),
-    planCommand(theme, botName, 'regles', 'Affiche les règles du serveur en version claire', `Les règles de **{server}** : respect, bienveillance, pas de spam, pas de liens douteux et amusement maximal. Lis #règles pour la version complète.`),
-    planCommand(theme, botName, 'support', 'Ouvre un ticket ou contacte l’équipe', `Besoin d’aide, {user} ? Ouvre un ticket dans #support ou contacte un membre du staff. L’équipe de **{server}** arrive.`),
-    planCommand(theme, botName, 'statistiques', 'Affiche les chiffres et l’activité du serveur', `Voici les statistiques de **{server}**, {user} : membres, messages, tickets et activité. Les chiffres sont calculés en temps réel par KyllBot.`),
-    planCommand(theme, botName, 'service', 'Découvre le système de service de l’équipe', `Le système de service est actif sur **{server}**. Utilise /service-start pour commencer, /service-stop pour terminer, /chrono-en-ligne pour voir le tableau en direct et /service-classement pour le classement.`),
-    planCommand(theme, botName, 'roles', 'Affiche les rôles disponibles et comment les obtenir', `Les rôles de **{server}** sont disponibles dans #rôles, {user}. Choisis tes préférences, active les annonces et personnalise ton profil.`),
-    planCommand(theme, botName, 'presentation', 'Explique comment se présenter dans le serveur', `Pour te présenter, {user}, ouvre #présentations et partage ton pseudo, ce que tu aimes, pourquoi tu nous rejoins et un fun fact.`),
-    planCommand(theme, botName, 'signaler', 'Guide vers le bon salon pour signaler un problème', `Un problème, {user} ? Ouvre un ticket dans #support ou utilise #signaler. Décris la situation avec une capture et l’heure exacte.`),
-    planCommand(theme, botName, 'recrutement', 'Affiche les postes ouverts dans l’équipe', `Le recrutement de **{server}** est ouvert ! Consulte #recrutement, {user}, et envoie ta candidature avec tes motivations et tes disponibilités.`),
+    planCommand(theme, botName, 'carte-du-serveur', 'Découvre les salons, les rôles et l’ambiance du serveur', `Voici la carte de **{server}** : accueil, quartier général, salons du thème, progression, événements et support. Tout est pensé pour que tu trouves ta place.`, { cooldown: 5 }),
+    planCommand(theme, botName, 'profil', 'Affiche ta carte de membre', `{user}, tu es niveau **{level}** avec **{xp} XP**. Continue à discuter pour débloquer de nouvelles récompenses.`, { cooldown: 5, embedDescription: 'Ta progression, ton XP et ton niveau en un coup d’œil.' }),
+    planCommand(theme, botName, 'aide', 'Ouvre le guide des commandes et des salons', `Besoin d’un coup de main, {user} ? Utilise les salons d’entraide, ouvre un ticket dans #support, et découvre les commandes du serveur avec /aide.`, { cooldown: 3, embedDescription: 'Les commandes principales, les salons utiles et le contact du staff.' }),
+    planCommand(theme, botName, 'sondage', 'Lance un sondage élégant pour la communauté', `Sondage lancé par {user} ! Donne ton avis, vote et découvre le résultat avec la communauté.`, { cooldown: 15, embedDescription: 'Pose une question claire, puis laisse la communauté voter.' }),
+    planCommand(theme, botName, 'classement', 'Affiche le top des membres les plus actifs', `Le classement de **{server}** arrive ! Les membres les plus actifs grimpent en XP et débloquent des rôles exclusifs.`, { cooldown: 10, embedDescription: 'Les membres les plus actifs du serveur, classés par XP.' }),
+    planCommand(theme, botName, 'rituel-du-jour', 'Récupère ton bonus quotidien', `Ton rituel du jour est prêt, {user} ! Passe dire bonjour, gagne de l’XP et reviens demain pour continuer ta série.`, { cooldown: 10, embedDescription: 'Un bonus quotidien pour revenir, gagner de l’XP et garder ta série.', variantMode: true, variants: ['Ton rituel du jour est prêt, {user} ! Passe dire bonjour, gagne de l’XP et reviens demain pour continuer ta série.', 'Petit rituel accompli, {user} ! Un message, un peu d’XP et ta série continue.', 'C’est l’heure de ton rituel, {user} ! Montre-toi, gagne ton bonus et reviens demain.'] }),
+    planCommand(theme, botName, 'regles', 'Affiche les règles du serveur en version claire', `Les règles de **{server}** : respect, bienveillance, pas de spam, pas de liens douteux et amusement maximal. Lis #règles pour la version complète.`, { cooldown: 5, embedDescription: 'Respect, bienveillance, pas de spam et pas de liens douteux. La version complète est dans #règles.' }),
+    planCommand(theme, botName, 'support', 'Ouvre un ticket ou contacte l’équipe', `Besoin d’aide, {user} ? Ouvre un ticket dans #support ou contacte un membre du staff. L’équipe de **{server}** arrive.`, { cooldown: 10, embedDescription: 'Ouvre un ticket privé ou contacte le staff avec une capture et l’heure du problème.' }),
+    planCommand(theme, botName, 'statistiques', 'Affiche les chiffres et l’activité du serveur', `Voici les statistiques de **{server}**, {user} : membres, messages, tickets et activité. Les chiffres sont calculés en temps réel par KyllBot.`, { cooldown: 10, embedDescription: 'Membres, messages, tickets et activité du serveur, calculés en temps réel.' }),
+    planCommand(theme, botName, 'service', 'Découvre le système de service de l’équipe', `Le système de service est actif sur **{server}**. Utilise /service-start pour commencer, /service-stop pour terminer, /chrono-en-ligne pour voir le tableau en direct et /service-classement pour le classement.`, { cooldown: 5, embedDescription: 'Pointage de service, temps en ligne et classement de l’équipe.' }),
+    planCommand(theme, botName, 'roles', 'Affiche les rôles disponibles et comment les obtenir', `Les rôles de **{server}** sont disponibles dans #rôles, {user}. Choisis tes préférences, active les annonces et personnalise ton profil.`, { cooldown: 5, embedDescription: 'Choisis tes rôles, active les annonces et personnalise ton profil.' }),
+    planCommand(theme, botName, 'presentation', 'Explique comment se présenter dans le serveur', `Pour te présenter, {user}, ouvre #présentations et partage ton pseudo, ce que tu aimes, pourquoi tu nous rejoins et un fun fact.`, { cooldown: 5, embedDescription: 'Pseudo, passions, raison de ta venue et un fun fact : tout pour te présenter.' }),
+    planCommand(theme, botName, 'signaler', 'Guide vers le bon salon pour signaler un problème', `Un problème, {user} ? Ouvre un ticket dans #support ou utilise #signaler. Décris la situation avec une capture et l’heure exacte.`, { cooldown: 10, embedDescription: 'Décris le problème, joins une capture et indique l’heure exacte.' }),
+    planCommand(theme, botName, '8ball', 'Pose une question à la boule de cristal', '🎱 La boule réfléchit…', {
+      cooldown: 4,
+      embedDescription: 'Pose une question fermée (oui/non) et la boule te répond.',
+      variantMode: true,
+      variants: ['🎱 Oui, absolument !', '🎱 Non, pas maintenant.', '🎱 Peut-être… demande encore plus tard.', '🎱 C’est certain.', '🎱 Les astres disent non.', '🎱 Très bonne idée !'],
+    }),
+    planCommand(theme, botName, 'pileouface', 'Lance une pièce pour choisir', '🪙 **Pile !**', {
+      cooldown: 3,
+      embedDescription: 'Lance une pièce virtuelle pour trancher une décision.',
+      variantMode: true,
+      variants: ['🪙 **Pile !**', '🪙 **Face !**'],
+    }),
   ];
   const themed = (THEME_COMMANDS[theme.key] || THEME_COMMANDS.community).map(([name, description, response]) =>
     planCommand(theme, botName, name, description, response),
@@ -1355,10 +1378,23 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', styles = {}, serv
     [
       ...[...text.matchAll(/#([\p{L}\p{N}_-]{2,32})/gu)].map((match) => match[1]),
       ...extractList(text, /(?:salons?|channels?)\s*(?::|=)\s*([^.;\n]+)/i),
+      ...extractList(
+        text,
+        /(?:avec\s+)?(?:des\s+)?salons?\s+(?!:|=)([^.;\n]+?)(?=(?:,\s*(?:et\s+)?(?:des\s+)?(?:r[ôo]les?|cat[ée]gories?|commandes?|vocaux?|flux|automatisations?)\b)|[.;\n]|$)/i,
+      ),
     ],
     (name) => plainName(name),
   );
-  const explicitCategories = extractList(text, /(?:cat[ée]gories?)\s*(?::|=)\s*([^.;\n]+)/i);
+  const explicitCategories = dedupeBy(
+    [
+      ...extractList(text, /(?:cat[ée]gories?)\s*(?::|=)\s*([^.;\n]+)/i),
+      ...extractList(
+        text,
+        /(?:avec\s+)?(?:des\s+)?cat[ée]gories?\s+(?!:|=)([^.;\n]+?)(?=(?:,\s*(?:salons?|r[ôo]les?|commandes?)\b)|[.;\n]|$)/i,
+      ),
+    ],
+    (name) => plainName(name),
+  );
 
   const baseRoles = [
     makeRole('Fondateur', 'owner'),
