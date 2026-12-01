@@ -88,6 +88,7 @@ function viewStats() {
         <p class="sub">Vue consolidée de l'activité de vos bots et de vos formations. Chaque chiffre provient des événements réels de votre studio.</p>
       </div>
       <div class="page-actions">
+        <span class="pill green">${icon('check')} Données réelles</span>
         <button class="btn btn-ghost" data-action="export-stats">${icon('download')} Exporter le rapport</button>
       </div>
     </div>
@@ -480,7 +481,7 @@ function viewTeam() {
                 </div></td>
                 <td data-label="Depuis" style="color:var(--muted-2);font-size:11.5px">${esc(timeAgo(member.joinedAt))}</td>
                 <td data-label="Actions"><div style="display:flex;gap:6px;justify-content:flex-end;align-items:center;flex-wrap:wrap">
-                  ${member.hasAccount ? '' : `<button class="btn btn-ghost btn-sm" data-action="check-member" data-id="${esc(member.id)}">Vérifier</button>`}
+                  <button class="btn btn-ghost btn-sm" data-action="check-member" data-id="${esc(member.id)}" title="Vérifier que ce compte existe vraiment">${icon('check')} Vérifier</button>
                   <button class="btn btn-ghost btn-sm danger-text" data-action="remove-member" data-id="${esc(member.id)}">${icon('trash')} Retirer</button>
                 </div></td>
               </tr>`,
@@ -503,7 +504,7 @@ function viewTeam() {
 onAction('invite-member', () => {
   openModal({
     title: 'Inviter un membre',
-    subtitle: 'Le studio vérifie automatiquement si un compte existe avec cet email.',
+    subtitle: 'Le studio vérifie si un compte existe vraiment avec cet email. Sinon, l’invitation reste en attente et tu peux la retirer à tout moment.',
     submitLabel: 'Vérifier et inviter',
     body: `
       <div class="form-row">

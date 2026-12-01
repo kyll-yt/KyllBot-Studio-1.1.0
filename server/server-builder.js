@@ -1,11 +1,11 @@
 import { flowTemplate, sanitizeFlow } from './flows.js';
 
-const MAX_ROLES = 14;
-const MAX_CATEGORIES = 12;
-const MAX_CHANNELS = 48;
-const MAX_COMMANDS = 14;
-const MAX_FLOWS = 12;
-const MAX_AUTOMATIONS = 12;
+const MAX_ROLES = 18;
+const MAX_CATEGORIES = 16;
+const MAX_CHANNELS = 70;
+const MAX_COMMANDS = 18;
+const MAX_FLOWS = 16;
+const MAX_AUTOMATIONS = 16;
 
 const ROLE_STYLES = {
   owner: { emoji: '👑', color: '#f5b942', permissions: ['administrator'], hoist: true },
@@ -24,6 +24,11 @@ const ROLE_STYLES = {
   dev: { emoji: '💻', color: '#22d3ee', permissions: [], hoist: false },
   otaku: { emoji: '🌸', color: '#f472b6', permissions: [], hoist: false },
   music: { emoji: '🎵', color: '#a3e635', permissions: [], hoist: false },
+  guest: { emoji: '👋', color: '#94a3b8', permissions: [], hoist: false },
+  support: { emoji: '🎫', color: '#38bdf8', permissions: ['manageMessages', 'manageThreads', 'viewAuditLog'], hoist: true },
+  notifications: { emoji: '📣', color: '#fbbf24', permissions: [], hoist: false },
+  events: { emoji: '🎉', color: '#a78bfa', permissions: [], hoist: false },
+  verified: { emoji: '✅', color: '#a3e635', permissions: [], hoist: false },
 };
 
 const THEMES = [
@@ -494,7 +499,7 @@ function makeRole(name, styleKey) {
     color: style.color,
     permissions: [...style.permissions],
     hoist: style.hoist,
-    mentionable: ['member', 'player', 'student', 'client'].includes(styleKey),
+    mentionable: ['member', 'player', 'student', 'client', 'guest', 'notifications', 'events'].includes(styleKey),
   };
 }
 
@@ -553,6 +558,20 @@ const CHANNEL_EMOJIS = {
   serveurs: '🖥️',
   minecraft: '⛏️',
   pvp: '⚔️',
+  'rôles': '🎭',
+  roles: '🎭',
+  questions: '❔',
+  partage: '📤',
+  concours: '🏁',
+  'guide-du-serveur': '🗺️',
+  'liens-utiles': '🔗',
+  astuces: '🪄',
+  archives: '🗄️',
+  recrutement: '📣',
+  'planning-staff': '🗓️',
+  bugs: '🐞',
+  'idées': '💡',
+  'idees': '💡',
 };
 
 function decorateChannelName(name, fallback = '💬') {
@@ -566,6 +585,194 @@ function decorateChannel(channel, fallback) {
   if (channel.type === 'voice') return { ...channel, name: styleSeparator(channel.name) };
   if (hasEmoji(channel.name)) return channel;
   return { ...channel, name: decorateChannelName(channel.name, fallback) };
+}
+
+const PLAN_STYLES = new Set(['classic', 'minimal', 'fun', 'pro']);
+
+function sanitizePlanStyles(input = {}) {
+  const pick = (value) => (PLAN_STYLES.has(String(value || '')) ? String(value) : 'classic');
+  return {
+    roles: pick(input.roles),
+    categories: pick(input.categories),
+    channels: pick(input.channels),
+    serverName: pick(input.serverName),
+  };
+}
+
+function stripNameEmoji(value) {
+  return String(value || '')
+    .replace(/[\u{1F000}-\u{1FAFF}\u2600-\u27BF\uFE0F\u200D]/gu, '')
+    .replace(/\s*[・|•]\s*/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function leadingNameEmoji(value) {
+  const match = String(value || '').match(/^(\p{Extended_Pictographic}(?:\uFE0F)?)/u);
+  return match?.[1] || '';
+}
+
+function styleRoleName(value, style) {
+  const clean = stripNameEmoji(value) || 'Membre';
+  if (style === 'minimal') return clean.toLowerCase();
+  if (style === 'pro') return clean;
+  if (style === 'fun') return `${leadingNameEmoji(value) || '✨'}・${clean} ✦`;
+  return String(value || clean);
+}
+
+function styleCategoryName(value, style) {
+  const clean = stripNameEmoji(value) || 'Catégorie';
+  if (style === 'minimal') return clean;
+  if (style === 'pro') return clean.toLocaleUpperCase('fr');
+  if (style === 'fun') return `${leadingNameEmoji(value) || '✨'}・${clean} ✦`;
+  return String(value || clean);
+}
+
+function styleChannelName(value, style, fallback = '✨') {
+  const slug = channelSlug(stripNameEmoji(value));
+  if (style === 'minimal' || style === 'pro') return slug;
+  const emoji = leadingNameEmoji(value) || fallback;
+  if (style === 'fun') return `✦${emoji}・${slug}`.slice(0, 100);
+  return `${emoji}・${slug}`.slice(0, 100);
+}
+
+function suggestGuildName(botName, theme, style) {
+  const base = cleanLabel(botName, 70) || 'KyllBot Studio';
+  if (style === 'minimal') return base.slice(0, 100);
+  if (style === 'fun') return `✨ ${base} ✨`.slice(0, 100);
+  if (style === 'pro') return `${base} | ${theme.label}`.slice(0, 100);
+  return `${base} • ${theme.label}`.slice(0, 100);
+}
+
+function applyPlanStyles(plan, styles) {
+  const cleanStyles = sanitizePlanStyles(styles);
+  plan.styles = cleanStyles;
+  plan.roles = (plan.roles || []).map((role) => ({ ...role, name: styleRoleName(role.name, cleanStyles.roles) }));
+  plan.categories = (plan.categories || []).map((category) => ({
+    ...category,
+    name: styleCategoryName(category.name, cleanStyles.categories),
+    channels: (category.channels || []).map((channel) => ({
+      ...channel,
+      name: styleChannelName(channel.name, cleanStyles.channels),
+    })),
+  }));
+  return plan;
+}
+
+function channelNameInPlan(categories, slug) {
+  for (const category of categories || []) {
+    for (const channel of category.channels || []) {
+      if (plainName(channel.name) === plainName(slug)) return String(channel.name || '').replace(/^#/, '');
+    }
+  }
+  return channelSlug(slug);
+}
+
+function buildPanels(theme, categories, memberRole, botName) {
+  return [
+    {
+      key: 'accueil',
+      name: '👋 Panneau d’accueil',
+      channelName: channelNameInPlan(categories, 'bienvenue'),
+      embed: {
+        title: `Bienvenue sur ${botName}`,
+        description: `Ici, tout est prêt pour que tu trouves ta place.\n\n**1.** Lis les règles\n**2.** Présente-toi dans #présentations\n**3.** Choisis tes rôles\n**4.** Viens discuter dans #général\n\nTon rôle ${memberRole} est activé automatiquement à l’arrivée.`,
+        color: theme.accent,
+        footer: 'KyllBot Studio • Accueil automatique',
+      },
+      buttons: [
+        { label: 'Lire les règles', emoji: '📜', style: 'primary', response: 'Lis le panneau des règles, puis accepte-les pour débloquer le serveur.' },
+        { label: 'Choisir mes rôles', emoji: '🎭', style: 'secondary', response: 'Ouvre le salon #rôles et clique sur les réactions pour personnaliser ton profil.' },
+        { label: 'Besoin d’aide', emoji: '🎫', style: 'success', response: 'Ouvre un ticket dans #support : un membre de l’équipe arrive.' },
+      ],
+    },
+    {
+      key: 'regles',
+      name: '📜 Panneau des règles',
+      channelName: channelNameInPlan(categories, 'règles'),
+      embed: {
+        title: '📜 Les règles du serveur',
+        description: `**1. Respect** — Sois bienveillant avec tout le monde.\n**2. Pas de spam** — Évite les messages répétés et les mentions inutiles.\n**3. Pas de liens douteux** — Les arnaques et le phishing sont interdits.\n**4. Bonne ambiance** — Les débats restent calmes et constructifs.\n**5. Signalements** — Contacte l’équipe dans #support en cas de problème.\n\nEn restant sur le serveur, tu acceptes ces règles.`,
+        color: '#fbbf24',
+        footer: 'KyllBot Studio • Règles claires, communauté sereine',
+      },
+      buttons: [
+        { label: 'J’accepte les règles', emoji: '✅', style: 'success', response: 'Merci ! Tu peux maintenant profiter de tous les salons.' },
+        { label: 'Signaler un problème', emoji: '🚨', style: 'danger', response: 'Ouvre un ticket dans #support avec une capture et l’heure du problème.' },
+      ],
+    },
+    {
+      key: 'roles',
+      name: '🎭 Panneau des rôles',
+      channelName: channelNameInPlan(categories, 'rôles'),
+      embed: {
+        title: '🎭 Personnalise ton profil',
+        description: `Choisis les rôles qui te correspondent.\n\n• **Annonces** : reçois les nouveautés\n• **Événements** : sois prévenu des animations\n• **Bot** : accède aux commandes du bot\n• **Invité** : découvre le serveur tranquillement\n\nClique sur les boutons ou réagis aux messages pour recevoir tes rôles.`,
+        color: theme.accent,
+        footer: 'KyllBot Studio • Rôles à la carte',
+      },
+      buttons: [
+        { label: 'Annonces', emoji: '📣', style: 'primary', response: 'Le rôle Annonces t’est réservé. Un membre du staff peut te l’ajouter depuis le panneau.' },
+        { label: 'Événements', emoji: '🎉', style: 'secondary', response: 'Le rôle Événements te permet de ne rien rater des animations du serveur.' },
+        { label: 'Retirer mes rôles', emoji: '🧹', style: 'danger', response: 'Demande à l’équipe de retirer tes rôles, ou utilise le panneau de rôles du serveur.' },
+      ],
+    },
+    {
+      key: 'presentation',
+      name: '🪪 Panneau de présentation',
+      channelName: channelNameInPlan(categories, 'présentations'),
+      embed: {
+        title: '🪪 Présente-toi en quelques mots',
+        description: `Bienvenue parmi nous ! Pour aider la communauté à te connaître, présente-toi avec ces quelques infos :\n\n**Prénom ou pseudo :**\n**Ce que tu aimes :**\n**Pourquoi tu nous rejoins :**\n**Un fun fact sur toi :**\n\nRéponds simplement dans #présentations.`,
+        color: '#38bdf8',
+        footer: 'KyllBot Studio • Une communauté qui se connaît',
+      },
+      buttons: [
+        { label: 'Voir les présentations', emoji: '👀', style: 'secondary', response: 'Ouvre #présentations et découvre les autres membres de la communauté.' },
+      ],
+    },
+    {
+      key: 'support',
+      name: '🎫 Panneau de support',
+      channelName: channelNameInPlan(categories, 'support'),
+      embed: {
+        title: '🎫 Besoin d’un coup de main ?',
+        description: `L’équipe est là pour t’aider.\n\n• **Question rapide** → #questions\n• **Bug ou problème** → #bugs\n• **Demande privée** → ouvre un ticket avec le bouton ci-dessous\n• **Signalement** → #signaler\n\nDécris précisément ton besoin et joins une capture si possible.`,
+        color: '#a3e635',
+        footer: 'KyllBot Studio • Support réactif',
+      },
+      buttons: [
+        { label: 'Ouvrir un ticket', emoji: '🎟️', style: 'success', response: 'Le panneau de tickets est actif : clique sur le bouton du système de tickets dans #support.' },
+        { label: 'Voir la FAQ', emoji: '❓', style: 'secondary', response: 'La FAQ est disponible dans #faq. Si la réponse manque, ouvre un ticket.' },
+      ],
+    },
+    {
+      key: 'annonces',
+      name: '📢 Panneau des annonces',
+      channelName: channelNameInPlan(categories, 'annonces'),
+      embed: {
+        title: '📢 Les annonces du serveur',
+        description: `Retrouve ici les nouveautés, les événements et les informations importantes.\n\n**À venir :**\n• Nouveaux salons et systèmes\n• Événements de la communauté\n• Mises à jour du bot\n\nActive le rôle **Annonces** pour ne rien rater.`,
+        color: theme.accent,
+        footer: 'KyllBot Studio • Infos importantes',
+      },
+      buttons: [
+        { label: 'Recevoir les annonces', emoji: '🔔', style: 'primary', response: 'Le rôle Annonces est disponible dans le panneau des rôles.' },
+        { label: 'Voir le calendrier', emoji: '🗓️', style: 'secondary', response: 'Ouvre #calendrier pour voir les prochains événements.' },
+      ],
+    },
+  ];
+}
+
+function buildLiveSystems(theme) {
+  return [
+    { key: 'tickets', emoji: '🎫', label: 'Support en direct', detail: 'Tickets privés, panneau et journalisation staff.' },
+    { key: 'service', emoji: '⏱️', label: 'Chrono de service', detail: 'Prise de service, fin de service et classement en direct.' },
+    { key: 'levels', emoji: '📈', label: 'Niveaux & récompenses', detail: 'XP par message, classement et rôles de progression.' },
+    { key: 'moderation', emoji: '🛡️', label: 'Modération automatique', detail: 'Anti-spam, anti-raid et bouclier anti-bots.' },
+    { key: 'logs', emoji: '📝', label: 'Journal du serveur', detail: 'Actions staff, tickets et alertes centralisés.' },
+    { key: 'panels', emoji: '🪧', label: 'Panneaux interactifs', detail: 'Accueil, règles, rôles, support et annonces.' },
+  ];
 }
 
 function buildCategories(theme, game, explicitChannels, explicitCategories) {
@@ -582,6 +789,7 @@ function buildCategories(theme, game, explicitChannels, explicitCategories) {
         { name: 'bienvenue', type: 'text', topic: 'Souhaite la bienvenue aux nouveaux membres.', access: 'readonly' },
         { name: 'vérification', type: 'text', topic: 'Valide ton arrivée et débloque le serveur.', access: 'readonly' },
         { name: 'faq', type: 'text', topic: 'Les questions fréquentes et les réponses utiles.', access: 'readonly' },
+        { name: 'rôles', type: 'text', topic: 'Choisis tes rôles et personnalise ton profil.', access: 'readonly' },
         { name: 'boosters', type: 'text', topic: 'Merci aux membres qui boostent le serveur.', access: 'readonly' },
       ],
     },
@@ -594,6 +802,8 @@ function buildCategories(theme, game, explicitChannels, explicitCategories) {
         { name: 'mèmes', type: 'text', topic: 'Le meilleur du web, version communauté.' },
         { name: 'entraide', type: 'text', topic: 'Un coup de main entre membres.' },
         { name: 'coups-de-cœur', type: 'text', topic: 'Tes découvertes et recommandations.' },
+        { name: 'questions', type: 'text', topic: 'Pose une question rapide à la communauté.' },
+        { name: 'partage', type: 'text', topic: 'Partage tes découvertes, musiques, images et trouvailles.' },
         { name: 'clips', type: 'text', topic: 'Les meilleurs clips et moments de la communauté.' },
         { name: 'hors-sujet', type: 'text', topic: 'Pour parler de tout et de rien.' },
         { name: 'commandes-bot', type: 'text', topic: 'Utilise les commandes du bot ici.' },
@@ -617,6 +827,16 @@ function buildCategories(theme, game, explicitChannels, explicitCategories) {
         { name: 'sondages', type: 'text', topic: 'Les sondages de la communauté.' },
         { name: 'calendrier', type: 'text', topic: 'Les prochains événements à ne pas rater.' },
         { name: 'soirées', type: 'text', topic: 'Les soirées et sorties de la communauté.' },
+        { name: 'concours', type: 'text', topic: 'Les concours, défis et participations.' },
+      ],
+    },
+    {
+      name: '📌・Ressources',
+      channels: [
+        { name: 'guide-du-serveur', type: 'text', topic: 'Le guide complet pour bien démarrer.', access: 'readonly' },
+        { name: 'liens-utiles', type: 'text', topic: 'Les sites, outils et liens recommandés.' },
+        { name: 'astuces', type: 'text', topic: 'Les astuces et raccourcis de la communauté.' },
+        { name: 'archives', type: 'text', topic: 'Les anciens événements et ressources importantes.', access: 'readonly' },
       ],
     },
     {
@@ -627,6 +847,8 @@ function buildCategories(theme, game, explicitChannels, explicitCategories) {
         { name: 'tickets', type: 'text', topic: 'Le suivi interne des tickets.', access: 'staff' },
         { name: 'notes-staff', type: 'text', topic: 'Les notes et décisions de l’équipe.', access: 'staff' },
         { name: 'candidatures', type: 'text', topic: 'Les candidatures envoyées au staff.', access: 'staff' },
+        { name: 'recrutement', type: 'text', topic: 'Les postes ouverts et les candidatures.', access: 'staff' },
+        { name: 'planning-staff', type: 'text', topic: 'Le planning et les permanences de l’équipe.', access: 'staff' },
       ],
     },
     {
@@ -634,6 +856,8 @@ function buildCategories(theme, game, explicitChannels, explicitCategories) {
       channels: [
         { name: 'support', type: 'text', topic: 'Clique sur le panneau pour ouvrir un ticket privé.', access: 'readonly' },
         { name: 'signaler', type: 'text', topic: 'Signale un problème à l’équipe.', access: 'staff' },
+        { name: 'bugs', type: 'text', topic: 'Signale un bug ou un problème technique.' },
+        { name: 'idées', type: 'text', topic: 'Propose une amélioration ou une nouvelle idée.' },
         { name: 'contact', type: 'text', topic: 'Contacte l’équipe pour une demande privée.', access: 'readonly' },
       ],
     },
@@ -643,7 +867,9 @@ function buildCategories(theme, game, explicitChannels, explicitCategories) {
         { name: '🔊・Général', type: 'voice' },
         { name: '🔊・Chill', type: 'voice' },
         { name: '🔊・Session 2', type: 'voice' },
+        { name: '🔊・Musique', type: 'voice' },
         { name: '🔊・Stream', type: 'voice' },
+        { name: '🔊・Détente', type: 'voice' },
       ],
     },
   ];
@@ -792,6 +1018,10 @@ function buildCommands(theme, botName, memberRole) {
     planCommand(theme, botName, 'support', 'Ouvre un ticket ou contacte l’équipe', `Besoin d’aide, {user} ? Ouvre un ticket dans #support ou contacte un membre du staff. L’équipe de **{server}** arrive.`),
     planCommand(theme, botName, 'statistiques', 'Affiche les chiffres et l’activité du serveur', `Voici les statistiques de **{server}**, {user} : membres, messages, tickets et activité. Les chiffres sont calculés en temps réel par KyllBot.`),
     planCommand(theme, botName, 'service', 'Découvre le système de service de l’équipe', `Le système de service est actif sur **{server}**. Utilise /service-start pour commencer, /service-stop pour terminer, /chrono-en-ligne pour voir le tableau en direct et /service-classement pour le classement.`),
+    planCommand(theme, botName, 'roles', 'Affiche les rôles disponibles et comment les obtenir', `Les rôles de **{server}** sont disponibles dans #rôles, {user}. Choisis tes préférences, active les annonces et personnalise ton profil.`),
+    planCommand(theme, botName, 'presentation', 'Explique comment se présenter dans le serveur', `Pour te présenter, {user}, ouvre #présentations et partage ton pseudo, ce que tu aimes, pourquoi tu nous rejoins et un fun fact.`),
+    planCommand(theme, botName, 'signaler', 'Guide vers le bon salon pour signaler un problème', `Un problème, {user} ? Ouvre un ticket dans #support ou utilise #signaler. Décris la situation avec une capture et l’heure exacte.`),
+    planCommand(theme, botName, 'recrutement', 'Affiche les postes ouverts dans l’équipe', `Le recrutement de **{server}** est ouvert ! Consulte #recrutement, {user}, et envoie ta candidature avec tes motivations et tes disponibilités.`),
   ];
   const themed = (THEME_COMMANDS[theme.key] || THEME_COMMANDS.community).map(([name, description, response]) =>
     planCommand(theme, botName, name, description, response),
@@ -1070,7 +1300,7 @@ function buildAutomations(theme, memberRole, staffRoles, botName, supportCategor
   return automations.slice(0, MAX_AUTOMATIONS);
 }
 
-export function buildServerPlan(prompt, { botName = 'KyllBot' } = {}) {
+export function buildServerPlan(prompt, { botName = 'KyllBot', styles = {}, serverName = '' } = {}) {
   const text = String(prompt || '').trim();
   const game = detectGame(text);
   const theme = game ? THEMES.find((entry) => entry.key === 'gaming') || pickTheme(text) : pickTheme(text);
@@ -1089,8 +1319,13 @@ export function buildServerPlan(prompt, { botName = 'KyllBot' } = {}) {
 
   const baseRoles = [
     makeRole('Fondateur', 'owner'),
+    makeRole('Administrateur', 'admin'),
     makeRole('Modérateur', 'mod'),
+    makeRole('Support', 'support'),
     makeRole(theme.member, roleStyleFor(theme.member, 'member')),
+    makeRole('Invité', 'guest'),
+    makeRole('Annonces', 'notifications'),
+    makeRole('Événements', 'events'),
     makeRole('Bot', 'bot'),
   ];
   const customRoles = explicitRoleNames.map((name) => makeRole(name, roleStyleFor(name)));
@@ -1098,10 +1333,14 @@ export function buildServerPlan(prompt, { botName = 'KyllBot' } = {}) {
   const gameRoles = game?.roles?.map((role) => makeRole(role.name, role.style)) || [];
   const roles = dedupeBy([...baseRoles, ...customRoles, ...themeRoles, ...gameRoles], (role) => plainName(role.name)).slice(0, MAX_ROLES);
 
-  const categories = buildCategories(theme, game, explicitChannelNames, explicitCategories);
+  const rawCategories = buildCategories(theme, game, explicitChannelNames, explicitCategories);
+  const styled = applyPlanStyles({ roles, categories: rawCategories }, styles);
+  const styledRoles = styled.roles;
+  const categories = styled.categories;
+  const cleanStyles = styled.styles || sanitizePlanStyles(styles);
   const channelCount = categories.reduce((total, category) => total + category.channels.length, 0);
-  const memberRole = roles.find((role) => plainName(role.name) === plainName(theme.member))?.name || roles[2]?.name || 'Membre';
-  const staffRoles = roles
+  const memberRole = styledRoles.find((role) => plainName(role.name) === plainName(theme.member))?.name || styledRoles[4]?.name || 'Membre';
+  const staffRoles = styledRoles
     .filter((role) => plainName(role.name) !== 'bot')
     .filter((role) =>
       ['administrator', 'manageChannels', 'manageRoles', 'manageMessages', 'manageThreads', 'kickMembers', 'banMembers', 'moderateMembers'].some(
@@ -1109,12 +1348,17 @@ export function buildServerPlan(prompt, { botName = 'KyllBot' } = {}) {
       ),
     )
     .map((role) => role.name)
-    .slice(0, 3);
+    .slice(0, 4);
   const supportCategory = categories.find((category) => plainName(category.name) === 'support')?.name || 'Support';
   const commands = buildCommands(theme, botName, memberRole);
-  const botRole = roles.find((role) => plainName(role.name) === 'bot')?.name || '🤖 Bot';
+  const botRole = styledRoles.find((role) => plainName(role.name) === 'bot')?.name || '🤖 Bot';
   const flows = buildFlows(theme, memberRole, staffRoles, supportCategory, botName, botRole);
   const automations = buildAutomations(theme, memberRole, staffRoles, botName, supportCategory);
+  const panels = buildPanels(theme, categories, memberRole, botName);
+  const live = buildLiveSystems(theme);
+  const guildName = cleanLabel(serverName, 100).length >= 2
+    ? cleanLabel(serverName, 100)
+    : suggestGuildName(botName, theme, cleanStyles.serverName);
   const summary = text
     ? `${cleanLabel(text, 150)}${text.length > 150 ? '…' : ''}`
     : `Une base ${theme.label.toLowerCase()} prête pour ${botName}.`;
@@ -1127,14 +1371,18 @@ export function buildServerPlan(prompt, { botName = 'KyllBot' } = {}) {
       accent: theme.accent,
       tagline: theme.tagline,
     },
+    styles: cleanStyles,
+    guildName,
     summary,
-    roles,
+    roles: styledRoles,
     categories,
     commands,
     flows,
     automations,
+    panels,
+    live,
     stats: {
-      roles: roles.length,
+      roles: styledRoles.length,
       categories: categories.length,
       channels: channelCount,
       textChannels: categories.reduce((total, category) => total + category.channels.filter((channel) => channel.type !== 'voice').length, 0),
@@ -1142,6 +1390,9 @@ export function buildServerPlan(prompt, { botName = 'KyllBot' } = {}) {
       commands: commands.length,
       flows: flows.length,
       automations: automations.length,
+      panels: panels.length,
+      live: live.length,
+      buttons: panels.reduce((total, panel) => total + (panel.buttons || []).length, 0),
     },
   };
 }

@@ -3317,3 +3317,31 @@ body.pwa-standalone .sidebar-install { display: none; }
   .empty .ic, .reward-day.today { animation: none; }
   .btn-primary::after { display: none; }
 }
+
+/* ---------------- commandes : actions prêtes ---------------- */
+.command-preset-wrap { padding: 14px 18px 0; }
+.command-presets {
+  border: 1px solid rgba(124, 92, 255, 0.2);
+  border-radius: 14px;
+  background: rgba(124, 92, 255, 0.05);
+  padding: 12px 14px;
+}
+.command-presets summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+  list-style: none;
+}
+.command-presets summary::-webkit-details-marker { display: none; }
+.command-presets summary svg { width: 14px; height: 14px; color: #c4b5fd; }
+.command-presets .hint { margin: 7px 0 9px; }
+.command-preset-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.command-preset-grid .preset-chip { white-space: nowrap; }
+@media (max-width: 620px) {
+  .command-preset-wrap { padding: 12px 12px 0; }
+  .command-preset-grid { gap: 5px; }
+}

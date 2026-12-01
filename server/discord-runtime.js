@@ -510,7 +510,10 @@ export async function applyServerPlan(botId, guildId, plan, options = {}) {
   ]);
 
   const createRoles = options.roles !== false;
+  const createCategories = options.categories !== false;
   const createChannels = options.channels !== false;
+  const createTextChannels = options.textChannels !== false;
+  const createVoiceChannels = options.voiceChannels !== false;
   const applyPermissions = options.permissions !== false;
   const roles = Array.isArray(rawRoles) ? rawRoles : [];
   const channels = Array.isArray(rawChannels) ? rawChannels : [];
@@ -524,6 +527,7 @@ export async function applyServerPlan(botId, guildId, plan, options = {}) {
   const result = {
     guildId: targetGuildId,
     guildName: guild.name,
+    guildRenamed: null,
     roles: { created: 0, reused: 0 },
     categories: { created: 0, reused: 0 },
     channels: { created: 0, reused: 0, skipped: 0 },
@@ -533,6 +537,19 @@ export async function applyServerPlan(botId, guildId, plan, options = {}) {
   };
   const errors = result.errors;
   const createdRoles = [];
+
+  if (options.renameGuild !== false && plan.guildName && plan.guildName !== guild.name) {
+    try {
+      const updated = await discordRequest(token, `/guilds/${targetGuildId}`, {
+        method: 'PATCH',
+        body: { name: String(plan.guildName).slice(0, 100) },
+      });
+      result.guildName = updated?.name || plan.guildName;
+      result.guildRenamed = { from: guild.name, to: result.guildName };
+    } catch (error) {
+      errors.push({ type: 'guild', name: 'Nom du serveur', message: error.message });
+    }
+  }
 
   if (createRoles) {
     for (const role of plan.roles || []) {
@@ -566,7 +583,7 @@ export async function applyServerPlan(botId, guildId, plan, options = {}) {
     }
   }
 
-  if (!result.stopped && createChannels) {
+  if (!result.stopped && createChannels && createCategories) {
     const staffRoleIds = [
       ...createdRoles,
       ...roles.map((role) => ({ id: role.id, name: role.name, permissions: [] })),
@@ -607,6 +624,10 @@ export async function applyServerPlan(botId, guildId, plan, options = {}) {
       for (const channel of category.channels || []) {
         if (result.stopped) break;
         const type = BUILDER_CHANNEL_TYPES[channel.type] ?? 0;
+        if ((type === 2 && !createVoiceChannels) || (type !== 2 && !createTextChannels)) {
+          result.channels.skipped += 1;
+          continue;
+        }
         const channelName = String(channel.name || '').replace(/^#+/, '').trim().slice(0, 100);
         if (!channelName) {
           result.channels.skipped += 1;

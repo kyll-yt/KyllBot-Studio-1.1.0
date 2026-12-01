@@ -665,6 +665,7 @@ function applyBuilderContent(ws, bot, targetServer, plan, options = {}) {
     commands: { created: 0, skipped: 0, names: [] },
     flows: { created: 0, skipped: 0, names: [] },
     automations: { created: 0, skipped: 0, types: [] },
+    panels: { created: 0, skipped: 0, names: [] },
   };
   if (!targetServer) return content;
 
@@ -753,6 +754,31 @@ function applyBuilderContent(ws, bot, targetServer, plan, options = {}) {
     }
   }
 
+  if (options.panels !== false) {
+    if (!Array.isArray(bot.savedMessages)) bot.savedMessages = [];
+    const panelNames = new Set(bot.savedMessages.map((message) => savedMessageLabel(message)));
+    for (const panel of plan.panels || []) {
+      const label = str(panel.name, 80);
+      if (!label || panelNames.has(label) || bot.savedMessages.length >= 100) {
+        content.panels.skipped += 1;
+        continue;
+      }
+      const saved = sanitizeSavedMessage({
+        name: label,
+        channelName: str(panel.channelName, 60),
+        content: str(panel.content, 2000),
+        embed: panel.embed,
+        buttons: panel.buttons,
+      });
+      saved.id = newId();
+      saved.serverId = targetServer.id;
+      bot.savedMessages.unshift(saved);
+      panelNames.add(label);
+      content.panels.names.push(label);
+      content.panels.created += 1;
+    }
+  }
+
   return content;
 }
 
@@ -777,6 +803,7 @@ function rememberBuilderHistory(bot, guildId, plan, result, content) {
       commands: [...new Set([...(previous.commands || []), ...(content.commands?.names || [])])],
       flows: [...new Set([...(previous.flows || []), ...(content.flows?.names || [])])],
       automations: [...new Set([...(previous.automations || []), ...(content.automations?.types || [])])],
+      panels: [...new Set([...(previous.panels || []), ...(content.panels?.names || [])])],
     },
   };
 }
@@ -786,6 +813,7 @@ function deleteBuilderContent(bot, targetServer, plan, history) {
     commands: { deleted: 0 },
     flows: { deleted: 0 },
     automations: { deleted: 0 },
+    panels: { deleted: 0 },
   };
   if (!targetServer) return result;
 
@@ -812,6 +840,12 @@ function deleteBuilderContent(bot, targetServer, plan, history) {
   bot.commands = (bot.commands || []).filter((command) => {
     if (scopedServerId(bot, command) !== targetServer.id || !commandNames.has(builderCommandName(command.name))) return true;
     result.commands.deleted += 1;
+    return false;
+  });
+  const panelNames = new Set(history ? history.panels || [] : (plan.panels || []).map((panel) => panel.name));
+  bot.savedMessages = (bot.savedMessages || []).filter((message) => {
+    if (!panelNames.has(savedMessageLabel(message))) return true;
+    result.panels.deleted += 1;
     return false;
   });
   return result;
@@ -1504,7 +1538,9 @@ app.post(
     if (prompt.length < 10) throw bad('Décris ton serveur en quelques mots pour lancer la construction.');
     const guildId = str(req.body?.guildId, 30);
     if (guildId && !/^\d{17,20}$/.test(guildId)) throw bad('Choisis un serveur Discord valide.');
-    const plan = buildServerPlan(prompt, { botName: bot.name });
+    const styles = req.body?.styles && typeof req.body.styles === 'object' ? req.body.styles : {};
+    const serverName = str(req.body?.serverName, 100);
+    const plan = buildServerPlan(prompt, { botName: bot.name, styles, serverName });
     res.json({ plan, guildId });
   }),
 );
@@ -1523,13 +1559,20 @@ app.post(
 
     const options = {
       roles: req.body?.options?.roles !== false,
+      categories: req.body?.options?.categories !== false,
       channels: req.body?.options?.channels !== false,
+      textChannels: req.body?.options?.textChannels !== false,
+      voiceChannels: req.body?.options?.voiceChannels !== false,
       permissions: req.body?.options?.permissions !== false,
       commands: req.body?.options?.commands !== false,
       flows: req.body?.options?.flows !== false,
       automations: req.body?.options?.automations !== false,
+      panels: req.body?.options?.panels !== false,
+      renameGuild: req.body?.options?.renameGuild !== false,
     };
-    const plan = buildServerPlan(prompt, { botName: bot.name });
+    const styles = req.body?.styles && typeof req.body.styles === 'object' ? req.body.styles : {};
+    const serverName = str(req.body?.serverName, 100);
+    const plan = buildServerPlan(prompt, { botName: bot.name, styles, serverName });
     const result = await applyServerPlan(bot.id, guildId, plan, options);
 
     let sync = null;
@@ -1555,7 +1598,7 @@ app.post(
       }
     }
 
-    const counts = `${result.roles.created} rôle(s), ${result.categories.created} catégorie(s), ${result.channels.created} salon(s), ${content.commands.created} commande(s), ${content.flows.created} flux et ${content.automations.created} automatisation(s)`;
+    const counts = `${result.roles.created} rôle(s), ${result.categories.created} catégorie(s), ${result.channels.created} salon(s), ${content.commands.created} commande(s), ${content.flows.created} flux, ${content.automations.created} automatisation(s) et ${content.panels.created} panneau(x)`;
     pushActivity(ws, 'bot', `KyllBot a construit ${counts} sur « ${result.guildName || 'un serveur'} »`);
     recordEvent(ws, 'bot.server-builder', { botId: bot.id, guildId, counts: result, content });
     persist();
@@ -1577,7 +1620,8 @@ app.post(
     if (!confirmation) throw bad('Tape le nom du serveur pour confirmer la suppression.');
     if (!bot.tokenEnc) throw bad('Ajoute le token Discord du bot avant de supprimer la construction.');
 
-    const plan = buildServerPlan(prompt, { botName: bot.name });
+    const styles = req.body?.styles && typeof req.body.styles === 'object' ? req.body.styles : {};
+    const plan = buildServerPlan(prompt, { botName: bot.name, styles });
     const history = bot.builderHistory?.[guildId] || null;
     const targetServer = (bot.discord?.servers || []).find(
       (server) => server.guildId === guildId || server.id === guildId,
@@ -1600,7 +1644,7 @@ app.post(
     });
 
     if (!result.errors.length && !result.stopped && bot.builderHistory) delete bot.builderHistory[guildId];
-    const counts = `${result.channels.deleted} salon(s), ${result.categories.deleted} catégorie(s), ${result.roles.deleted} rôle(s), ${content.commands.deleted} commande(s), ${content.flows.deleted} flux et ${content.automations.deleted} automatisation(s) supprimés`;
+    const counts = `${result.channels.deleted} salon(s), ${result.categories.deleted} catégorie(s), ${result.roles.deleted} rôle(s), ${content.commands.deleted} commande(s), ${content.flows.deleted} flux, ${content.automations.deleted} automatisation(s) et ${content.panels.deleted} panneau(x) supprimés`;
     pushActivity(ws, 'bot', `KyllBot a supprimé ${counts} sur « ${result.guildName || 'un serveur'} »`);
     recordEvent(ws, 'bot.server-builder-delete', { botId: bot.id, guildId, counts: result, content });
     persist();

@@ -41,7 +41,7 @@ function viewBilling() {
     <div class="plan-banner">
       <div>
         <span class="pill violet">Plan actuel</span>
-        <h3 style="margin-top:8px">${esc(ws.plan)}${current && current.credits > 0 ? ` — ${fmt(current.credits)} crédits / mois` : ' — 0 crédit / mois'}</h3>
+        <h3 style="margin-top:8px">${esc(ws.plan)}${current && current.credits > 0 ? ` — ${fmt(current.credits)} crédits / mois` : ws.plan === 'Gratuit' ? ' — gratuit pour toujours' : ' — 0 crédit / mois'}</h3>
         <p>${esc(current?.tagline || 'Votre plan actuel et ses limites.')}</p>
         <p class="credit-balance">${fmt(credits)} crédits disponibles</p>
       </div>
@@ -63,7 +63,7 @@ function viewBilling() {
               return `<div class="plan-card ${entry.current ? 'current' : ''}">
                 ${entry.current ? '<span class="pill green plan-badge">Actuel</span>' : ''}
                 <h4>${esc(entry.name)}</h4>
-                <div class="plan-price">${entry.credits === 0 ? '0 crédit' : `${fmt(entry.credits)} crédits`}<span>/ mois</span></div>
+                <div class="plan-price">${entry.id === 'Gratuit' ? 'Gratuit' : `${fmt(entry.credits)} crédits`}<span>${entry.id === 'Gratuit' ? 'pour toujours' : '/ mois'}</span></div>
                 <p class="plan-tagline">${esc(entry.tagline)}</p>
                 <ul class="plan-features">${entry.features.map((feature) => `<li>${icon('check')} ${esc(feature)}</li>`).join('')}</ul>
                 <div class="plan-actions">
@@ -81,6 +81,7 @@ function viewBilling() {
             })
             .join('')}
         </div>
+        <p class="hint" style="margin-top:12px">Tous les plans incluent la récompense quotidienne, la boutique en crédits et l’accès aux flux 2D. Le plan Gratuit reste actif sans carte bancaire.</p>
       </div>
     </div>
 

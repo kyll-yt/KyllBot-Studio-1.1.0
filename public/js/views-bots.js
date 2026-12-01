@@ -9,10 +9,86 @@ const BUILDER_EXAMPLES = [
   { label: '🌙 Chill', prompt: 'Un serveur détente pour mes amis avec des salons lounge, musique, films et bonne humeur, des rôles Habitué et Nocturne, et un vocal chill.' },
 ];
 
+const BUILDER_OPTION_GROUPS = [
+  {
+    title: 'Structure du serveur',
+    hint: 'Les fondations visibles par tous.',
+    options: [
+      ['roles', 'Rôles', 'Fondateur, admin, modérateur, support, invité, annonces…'],
+      ['categories', 'Catégories', 'Accueil, quartier général, ressources, staff, support…'],
+      ['textChannels', 'Salons texte', 'Discussions, aide, annonces, ressources et suivi.'],
+      ['voiceChannels', 'Salons vocaux', 'Sessions, chill, musique, stream et détente.'],
+      ['permissions', 'Permissions', 'Accès lecture seule et staff sur les bons salons.'],
+    ],
+  },
+  {
+    title: 'Contenu & automatisations',
+    hint: 'Tout ce qui fait vivre le serveur.',
+    options: [
+      ['commands', 'Commandes prêtes', '18 commandes utiles pour les membres et le staff.'],
+      ['flows', 'Flux automatiques', 'Bienvenue, vérification, tickets, anti-raid et service.'],
+      ['automations', 'Automatisations', 'Niveaux, logs, anti-spam, anti-bots et réparation.'],
+      ['panels', 'Panneaux interactifs', 'Accueil, règles, rôles, support et annonces.'],
+    ],
+  },
+  {
+    title: 'Identité du serveur',
+    hint: 'Le nom et la personnalité de ton Discord.',
+    options: [
+      ['renameGuild', 'Renommer le serveur', 'Applique le nom et le style choisis au serveur Discord.'],
+    ],
+  },
+];
+
+const BUILDER_OPTION_KEYS = BUILDER_OPTION_GROUPS.flatMap((group) => group.options.map(([key]) => key));
+
+const BUILDER_STYLE_CHOICES = [
+  { value: 'classic', label: 'Classique', hint: 'Emoji + séparateur ・' },
+  { value: 'minimal', label: 'Minimal', hint: 'Sans emoji, très propre' },
+  { value: 'fun', label: 'Fun', hint: 'Emoji + touche ✦' },
+  { value: 'pro', label: 'Pro', hint: 'Sobre, sans emoji' },
+];
+
+function defaultBuilderOptions() {
+  return {
+    roles: true,
+    categories: true,
+    textChannels: true,
+    voiceChannels: true,
+    permissions: true,
+    commands: true,
+    flows: true,
+    automations: true,
+    panels: true,
+    renameGuild: true,
+  };
+}
+
+function defaultBuilderStyles() {
+  return { roles: 'classic', categories: 'classic', channels: 'classic', serverName: 'classic' };
+}
+
 function builderDraft(botId) {
   let draft = BUILDER_DRAFTS.get(botId);
   if (!draft) {
-    draft = { prompt: '', guildId: '', options: { roles: true, channels: true, permissions: true, commands: true, flows: true, automations: true }, plan: null, result: null, syncError: null, content: null, contentError: null, commandSyncError: null, deleteStep: null, deleteName: '', deleteError: '', deleteResult: null };
+    draft = {
+      prompt: '',
+      guildId: '',
+      options: defaultBuilderOptions(),
+      styles: defaultBuilderStyles(),
+      serverName: '',
+      serverNameAuto: true,
+      plan: null,
+      result: null,
+      syncError: null,
+      content: null,
+      contentError: null,
+      commandSyncError: null,
+      deleteStep: null,
+      deleteName: '',
+      deleteError: '',
+      deleteResult: null,
+    };
     BUILDER_DRAFTS.set(botId, draft);
   }
   return draft;
@@ -603,12 +679,31 @@ const CATEGORY_SUGGESTIONS = ['Accueil', 'Support', 'Modération', 'Formation', 
 const FLOW_ROLES_FALLBACK = ['everyone', 'Membre', 'Modérateur', 'Administrateur', 'Bot', 'VIP'];
 
 function automationFields(type) {
-  return (
+  const fields = (
     AUTOMATION_FIELDS[type] || [
       { key: 'channel', label: 'Salon', placeholder: '#général', list: 'channelSuggestions' },
       { key: 'category', label: 'Catégorie', placeholder: 'Général', list: 'categorySuggestions' },
     ]
-  );
+  ).map((field) => ({ ...field }));
+  if (!fields.some((field) => field.key === 'channel')) {
+    fields.unshift({
+      key: 'channel',
+      label: 'Salon concerné',
+      placeholder: '#général',
+      list: 'channelSuggestions',
+      hint: 'Choisis le salon où l’automatisation agit, écrit ou journalise ses actions.',
+    });
+  }
+  if (!fields.some((field) => field.key === 'category')) {
+    fields.push({
+      key: 'category',
+      label: 'Catégorie (optionnel)',
+      placeholder: 'Général',
+      list: 'categorySuggestions',
+      hint: 'Range les salons créés ou les messages dans la bonne catégorie.',
+    });
+  }
+  return fields;
 }
 
 function roleList(value) {
@@ -792,6 +887,61 @@ function flowTriggerLabel(trigger = {}) {
   return labels[trigger.type] || 'déclencheur';
 }
 
+function builderOptionLabel(key) {
+  for (const group of BUILDER_OPTION_GROUPS) {
+    const found = group.options.find(([optionKey]) => optionKey === key);
+    if (found) return found[1];
+  }
+  return key;
+}
+
+function builderEnabledCount(options) {
+  return BUILDER_OPTION_KEYS.filter((key) => options[key] !== false).length;
+}
+
+function builderStyleLabel(value) {
+  return BUILDER_STYLE_CHOICES.find((choice) => choice.value === value)?.label || 'Classique';
+}
+
+function builderOptionsSummary(options) {
+  const enabled = BUILDER_OPTION_KEYS.filter((key) => options[key] !== false);
+  const shown = enabled.slice(0, 6);
+  return `${shown.map((key) => `<span>${esc(builderOptionLabel(key))}</span>`).join('')}${
+    enabled.length > shown.length ? `<span class="more">+${enabled.length - shown.length}</span>` : ''
+  }`;
+}
+
+function builderOptionsModalBody(options) {
+  return `<p class="hint builder-modal-hint">Coche tout ce que KyllBot doit préparer. Tu peux tout modifier ensuite sur Discord.</p>
+    ${BUILDER_OPTION_GROUPS.map(
+      (group) => `<section class="builder-option-group">
+        <div class="builder-option-group-head"><b>${esc(group.title)}</b><small>${esc(group.hint)}</small></div>
+        <div class="builder-option-grid">
+          ${group.options
+            .map(
+              ([key, label, hint]) => `<label class="builder-option-card">
+                <input type="checkbox" name="${esc(key)}" ${options[key] !== false ? 'checked' : ''}>
+                <span><b>${esc(label)}</b><small>${esc(hint)}</small></span>
+              </label>`,
+            )
+            .join('')}
+        </div>
+      </section>`,
+    ).join('')}`;
+}
+
+function builderStyleSelect(key, label, styles, botId) {
+  const value = styles[key] || 'classic';
+  return `<label class="builder-style-field">
+    <span>${esc(label)}</span>
+    <select class="select" data-builder-style="${esc(key)}" data-bot-id="${esc(botId)}">
+      ${BUILDER_STYLE_CHOICES.map(
+        (choice) => `<option value="${esc(choice.value)}" ${choice.value === value ? 'selected' : ''}>${esc(choice.label)} — ${esc(choice.hint)}</option>`,
+      ).join('')}
+    </select>
+  </label>`;
+}
+
 function builderResultHtml(result, syncError, content, contentError, commandSyncError) {
   if (!result && !syncError && !content && !contentError && !commandSyncError) return '';
   const problems = [...(result?.errors || [])];
@@ -800,16 +950,20 @@ function builderResultHtml(result, syncError, content, contentError, commandSync
   if (commandSyncError) problems.push({ type: 'commands', name: 'Commandes Discord', message: commandSyncError });
   const warning = Boolean(result?.stopped || problems.length);
   const contentSummary = content
-    ? `${content.commands.created} commande(s), ${content.flows.created} flux et ${content.automations.created} automatisation(s) ajoutés au bot.`
+    ? `${content.commands.created} commande(s), ${content.flows.created} flux, ${content.automations.created} automatisation(s) et ${content.panels?.created || 0} panneau(x) ajoutés au bot.`
     : '';
   const summary = result
     ? `${result.roles.created} rôle(s) créé(s), ${result.categories.created} catégorie(s) et ${result.channels.created} salon(s). ${result.roles.reused + result.categories.reused + result.channels.reused} élément(s) existaient déjà. ${contentSummary}`
     : 'La construction est terminée, mais la synchronisation des données Discord a échoué.';
+  const renameSummary = result?.guildRenamed
+    ? `Serveur renommé de « ${result.guildRenamed.from} » vers « ${result.guildRenamed.to} ».`
+    : '';
   return `<div class="builder-result ${warning ? 'warn' : 'ok'}">
     <span class="builder-result-ic">${icon(warning ? 'alert' : 'check')}</span>
     <div>
       <b>${warning ? 'Construit avec quelques avertissements' : 'Serveur construit avec succès'}</b>
       <p>${esc(summary)}</p>
+      ${renameSummary ? `<p class="builder-result-ok">✓ ${esc(renameSummary)}</p>` : ''}
       ${result?.stopped ? `<p class="builder-result-error">${esc(result.stopped)}</p>` : ''}
       ${problems.slice(0, 6).map((problem) => `<p class="builder-result-error">${esc(problem.name)} : ${esc(problem.message)}</p>`).join('')}
     </div>
@@ -850,7 +1004,7 @@ function builderDeleteHtml(bot, draft, server) {
   const result = deletion?.result;
   const content = deletion?.content;
   const summary = result
-    ? `${result.channels.deleted} salon(s), ${result.categories.deleted} catégorie(s), ${result.roles.deleted} rôle(s), ${content?.commands?.deleted || 0} commande(s), ${content?.flows?.deleted || 0} flux et ${content?.automations?.deleted || 0} automatisation(s) supprimés.`
+    ? `${result.channels.deleted} salon(s), ${result.categories.deleted} catégorie(s), ${result.roles.deleted} rôle(s), ${content?.commands?.deleted || 0} commande(s), ${content?.flows?.deleted || 0} flux, ${content?.automations?.deleted || 0} automatisation(s) et ${content?.panels?.deleted || 0} panneau(x) supprimés.`
     : '';
   return `<div class="builder-delete-zone">
     <div>
@@ -865,6 +1019,8 @@ function builderDeleteHtml(bot, draft, server) {
 
 function builderPlanHtml(bot, plan, result, canBuild, syncError, content, contentError, commandSyncError, draft, server) {
   const accessLabel = { readonly: 'lecture seule', staff: 'staff' };
+  const options = { ...defaultBuilderOptions(), ...(draft.options || {}) };
+  const styles = { ...defaultBuilderStyles(), ...(plan.styles || draft.styles || {}) };
   return `<div class="builder-plan" style="--builder-accent:${esc(plan.theme.accent)}">
     <div class="builder-plan-head">
       <span class="builder-plan-icon">${esc(plan.theme.emoji)}</span>
@@ -872,7 +1028,23 @@ function builderPlanHtml(bot, plan, result, canBuild, syncError, content, conten
         <b>${esc(plan.theme.label)}</b>
         <p>${esc(plan.theme.tagline)}</p>
       </div>
+      <span class="builder-live-badge"><i></i> Aperçu en direct</span>
     </div>
+
+    <div class="builder-identity">
+      <div class="builder-identity-name">
+        <span>Nom du serveur</span>
+        <b>${esc(plan.guildName || server?.name || 'Mon serveur')}</b>
+        <em class="${options.renameGuild ? 'on' : ''}">${options.renameGuild ? 'Sera renommé à la construction' : 'Nom actuel conservé'}</em>
+      </div>
+      <div class="builder-style-chips">
+        <span>Catégories <b>${esc(builderStyleLabel(styles.categories))}</b></span>
+        <span>Salons <b>${esc(builderStyleLabel(styles.channels))}</b></span>
+        <span>Rôles <b>${esc(builderStyleLabel(styles.roles))}</b></span>
+        <span>Nom <b>${esc(builderStyleLabel(styles.serverName))}</b></span>
+      </div>
+    </div>
+
     <div class="builder-stats">
       <span class="builder-stat"><b>${plan.stats.roles}</b><small>rôles</small></span>
       <span class="builder-stat"><b>${plan.stats.categories}</b><small>catégories</small></span>
@@ -880,7 +1052,10 @@ function builderPlanHtml(bot, plan, result, canBuild, syncError, content, conten
       <span class="builder-stat"><b>${plan.stats.commands}</b><small>commandes</small></span>
       <span class="builder-stat"><b>${plan.stats.flows}</b><small>flux</small></span>
       <span class="builder-stat"><b>${plan.stats.automations}</b><small>automatisations</small></span>
+      <span class="builder-stat"><b>${plan.stats.panels || 0}</b><small>panneaux</small></span>
+      <span class="builder-stat"><b>${plan.stats.live || 0}</b><small>systèmes live</small></span>
     </div>
+
     <div class="builder-section-head"><b>Rôles</b><small>${plan.roles.length} rôle(s)</small></div>
     <div class="builder-roles">
       ${plan.roles
@@ -889,6 +1064,7 @@ function builderPlanHtml(bot, plan, result, canBuild, syncError, content, conten
         )
         .join('')}
     </div>
+
     <div class="builder-section-head"><b>Structure du serveur</b><small>${plan.stats.textChannels} salons texte · ${plan.stats.voiceChannels} vocaux</small></div>
     <div class="builder-categories">
       ${plan.categories
@@ -914,6 +1090,20 @@ function builderPlanHtml(bot, plan, result, canBuild, syncError, content, conten
         )
         .join('')}
     </div>
+
+    <div class="builder-section-head"><b>Systèmes en direct</b><small>${(plan.live || []).length} module(s)</small></div>
+    <div class="builder-live-grid">
+      ${(plan.live || [])
+        .map(
+          (system) => `<div class="builder-live-card">
+            <span>${esc(system.emoji)}</span>
+            <div><b>${esc(system.label)}</b><small>${esc(system.detail)}</small></div>
+            <i title="Actif"></i>
+          </div>`,
+        )
+        .join('')}
+    </div>
+
     <div class="builder-section-head"><b>Commandes prêtes</b><small>${(plan.commands || []).length} commande(s)</small></div>
     <div class="builder-command-list">
       ${(plan.commands || [])
@@ -922,6 +1112,7 @@ function builderPlanHtml(bot, plan, result, canBuild, syncError, content, conten
         )
         .join('')}
     </div>
+
     <div class="builder-section-head"><b>Flux automatiques</b><small>${(plan.flows || []).length} flux</small></div>
     <div class="builder-flow-list">
       ${(plan.flows || [])
@@ -930,16 +1121,30 @@ function builderPlanHtml(bot, plan, result, canBuild, syncError, content, conten
         )
         .join('')}
     </div>
+
+    <div class="builder-section-head"><b>Panneaux prêts</b><small>${(plan.panels || []).length} panneau(x) · ${plan.stats.buttons || 0} boutons</small></div>
+    <div class="builder-panel-list">
+      ${(plan.panels || [])
+        .map(
+          (panel) => `<div class="builder-panel-card">
+            <div><b>${esc(panel.name)}</b><small>#${esc(panel.channelName)} · ${(panel.buttons || []).length} bouton(s)</small></div>
+            <span class="pill gray">${esc(panel.embed?.title || 'Panneau interactif')}</span>
+          </div>`,
+        )
+        .join('')}
+    </div>
+
     <div class="builder-section-head"><b>Automatisations</b><small>${(plan.automations || []).length} réglage(s)</small></div>
     <div class="builder-roles builder-automations">
       ${(plan.automations || [])
         .map((automation) => `<span class="builder-role builder-auto"><i></i>${esc(automation.label)}</span>`)
         .join('')}
     </div>
+
     <div class="builder-apply">
       <div>
         <b>Prêt à construire ?</b>
-        <small>KyllBot crée les salons, les commandes, les flux et les automatisations. Les éléments existants sont réutilisés. Le bot doit avoir « Gérer les rôles » et « Gérer les salons ».</small>
+        <small>KyllBot crée les rôles, les salons, les commandes, les flux, les panneaux et les automatisations. Les éléments existants sont réutilisés. Le bot doit avoir « Gérer les rôles », « Gérer les salons »${options.renameGuild ? ' et « Gérer le serveur »' : ''}.</small>
       </div>
       <button class="btn btn-primary" data-action="builder-apply" data-id="${esc(bot.id)}" ${canBuild ? '' : 'disabled'}>${icon('zap')} Construire sur Discord</button>
     </div>
@@ -954,10 +1159,12 @@ function viewBotBuilder(bot) {
   if (!draft.guildId && servers[0]) draft.guildId = servers[0].id;
   const selected = servers.find((server) => server.id === draft.guildId) || servers[0] || null;
   const plan = draft.plan;
-  const options = draft.options || { roles: true, channels: true, permissions: true, commands: true, flows: true, automations: true };
+  const options = { ...defaultBuilderOptions(), ...(draft.options || {}) };
+  const styles = { ...defaultBuilderStyles(), ...(draft.styles || {}) };
   const canBuild = Boolean(bot.hasToken && servers.length);
   const prompt = draft.prompt || '';
   const selectedId = selected?.id || '';
+  const enabledCount = builderEnabledCount(options);
 
   return `<div class="builder-page">
     <section class="builder-hero">
@@ -1026,17 +1233,31 @@ function viewBotBuilder(bot) {
             }
           </select>
 
-          <div class="builder-options">
-            <label class="builder-check"><input type="checkbox" data-builder-option="roles" ${options.roles !== false ? 'checked' : ''}> Créer les rôles</label>
-            <label class="builder-check"><input type="checkbox" data-builder-option="channels" ${options.channels !== false ? 'checked' : ''}> Créer les catégories et salons</label>
-            <label class="builder-check"><input type="checkbox" data-builder-option="permissions" ${options.permissions !== false ? 'checked' : ''}> Appliquer les permissions</label>
-            <label class="builder-check"><input type="checkbox" data-builder-option="commands" ${options.commands !== false ? 'checked' : ''}> Créer les commandes</label>
-            <label class="builder-check"><input type="checkbox" data-builder-option="flows" ${options.flows !== false ? 'checked' : ''}> Créer les flux et systèmes en ligne</label>
-            <label class="builder-check"><input type="checkbox" data-builder-option="automations" ${options.automations !== false ? 'checked' : ''}> Créer les automatisations</label>
+          <label class="builder-label" for="builderServerName">3 · Nom du serveur Discord</label>
+          <input class="input" id="builderServerName" data-builder-server-name data-bot-id="${esc(bot.id)}" value="${esc(draft.serverName || '')}" placeholder="${esc(selected?.name || 'Mon serveur')}" maxlength="100" autocomplete="off" spellcheck="false">
+          <p class="builder-name-hint">Laisse vide pour garder le nom actuel. Nom proposé : <b>${esc(plan?.guildName || 'généré selon ton thème et ton style')}</b>.</p>
+
+          <div class="builder-style-grid">
+            ${builderStyleSelect('categories', 'Style des catégories', styles, bot.id)}
+            ${builderStyleSelect('channels', 'Style des salons', styles, bot.id)}
+            ${builderStyleSelect('roles', 'Style des rôles', styles, bot.id)}
+            ${builderStyleSelect('serverName', 'Style du nom', styles, bot.id)}
           </div>
 
+          <div class="builder-options-launch">
+            <button type="button" class="builder-options-btn" data-action="builder-options" data-id="${esc(bot.id)}">
+              <span class="builder-options-ic">${icon('layers')}</span>
+              <span class="builder-options-copy"><b>Choisir les éléments à construire</b><small>${enabledCount} option(s) active(s) sur ${BUILDER_OPTION_KEYS.length}</small></span>
+              <span class="builder-options-count">${enabledCount}/${BUILDER_OPTION_KEYS.length}</span>
+            </button>
+            <div class="builder-options-summary">${builderOptionsSummary(options)}</div>
+          </div>
+          ${BUILDER_OPTION_KEYS.map(
+            (key) => `<input type="hidden" data-builder-option="${esc(key)}" value="${options[key] !== false ? '1' : '0'}">`,
+          ).join('')}
+
           <div class="builder-actions">
-            <button class="btn btn-primary builder-generate" data-action="builder-preview" data-id="${esc(bot.id)}">${icon('spark')} Générer l’aperçu</button>
+            <button class="btn btn-primary builder-generate" data-action="builder-preview" data-id="${esc(bot.id)}">${icon('spark')} Générer l’aperçu complet</button>
             ${plan ? `<button class="btn btn-ghost" data-action="builder-reset" data-id="${esc(bot.id)}">${icon('x')} Effacer</button>` : ''}
           </div>
           <p class="hint">KyllBot lit les noms de jeux, les thèmes, les salons en <b>#</b> et les rôles que tu écris. Tu pourras tout modifier ensuite sur Discord.</p>
@@ -1271,6 +1492,7 @@ function viewBotDetail(id) {
           <button class="btn btn-primary btn-sm" data-action="new-command" data-id="${esc(bot.id)}">${icon('plus')} Ajouter</button>
         </div>
       </div>
+      <div class="command-preset-wrap">${commandPresetGrid(bot)}</div>
       <div class="panel-body tight">
         ${
           visibleCommands.length
@@ -1869,19 +2091,19 @@ function newBotModal() {
     body: `
       <div class="field"><label for="nbName">Nom du bot</label><input class="input" id="nbName" name="name" placeholder="KyllBot Communauté" required></div>
       <div class="token-callout">
-        <b>${icon('key')} Token Discord</b>
-        <p>Le token relie ton bot à Discord. Sans token, tu peux préparer le bot mais il ne sera pas en ligne.</p>
+        <b>${icon('key')} Token Discord — la clé qui connecte ton bot</b>
+        <p>Le token relie ton bot à Discord. Sans token, tu peux préparer le bot mais il ne sera pas en ligne. Tu pourras l’ajouter plus tard dans <b>Paramètres → Connexion Discord</b>.</p>
         <a href="https://discord.com/developers/applications" target="_blank" rel="noopener">Ouvrir le portail développeur Discord</a>
         <ol>
           <li>Crée une application, puis ouvre l’onglet <b>Bot</b>.</li>
           <li>Clique sur <b>Reset Token</b> et copie le token.</li>
-          <li>Colle-le ci-dessous. Ne le partage jamais.</li>
+          <li>Colle-le ci-dessous. Ne le partage jamais et ne le mets jamais sur GitHub.</li>
         </ol>
       </div>
       <div class="field">
-        <label for="nbToken">Token du bot Discord <span class="muted-small">(optionnel)</span></label>
-        <input class="input" id="nbToken" name="token" type="password" placeholder="Collez le token depuis le portail développeur Discord" autocomplete="off">
-        <div class="hint">Le token est chiffré (AES-256-GCM) et n’est jamais réaffiché. Tu pourras le remplacer dans Paramètres → Connexion Discord.</div>
+        <label for="nbToken">Token du bot Discord <span class="muted-small">(optionnel, mais recommandé)</span></label>
+        <input class="input" id="nbToken" name="token" type="password" placeholder="Collez le token depuis le portail développeur Discord" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <div class="hint">Le token est vérifié auprès de Discord, chiffré (AES-256-GCM) et n’est jamais réaffiché. S’il est refusé, le bot est quand même créé : tu pourras le corriger ensuite.</div>
       </div>
       <div class="field"><label for="nbDesc">Description</label><textarea class="textarea" id="nbDesc" name="description" placeholder="Ce que fait votre bot, en une phrase."></textarea></div>
       <div class="form-row">
@@ -1891,7 +2113,7 @@ function newBotModal() {
       <div class="field"><label for="nbTags">Étiquettes</label><input class="input" id="nbTags" name="tags" placeholder="Communauté, Modération"></div>
     `,
     onSubmit: async (formData) => {
-      await api('/api/bots', {
+      const data = await api('/api/bots', {
         method: 'POST',
         body: JSON.stringify({
           name: formData.get('name'),
@@ -1906,7 +2128,12 @@ function newBotModal() {
         }),
       });
       await refresh();
-      toast('Bot créé avec succès.');
+      toast(
+        data.bot?.hasToken
+          ? 'Bot créé et token enregistré. Il peut maintenant se connecter à Discord.'
+          : 'Bot créé. Ajoute son token dans Paramètres → Connexion Discord pour le mettre en ligne.',
+        data.bot?.hasToken ? 'success' : 'info',
+      );
     },
   });
 }
@@ -2080,7 +2307,85 @@ const COMMAND_PRESETS = [
     response: '🪙 **Pile !**',
     embed: { title: '', description: '', color: '#fbbf24', footer: 'KyllBot Studio' },
   },
+  {
+    key: 'presentation',
+    label: 'Présentation',
+    name: 'presentation',
+    description: 'Invite les nouveaux à se présenter',
+    response: '',
+    embed: { title: '👋 Présente-toi', description: 'Dis-nous ton prénom, ce que tu aimes et comment tu as connu le serveur.', color: '#22d3ee', footer: 'Communauté' },
+  },
+  {
+    key: 'roles',
+    label: 'Rôles',
+    name: 'roles',
+    description: 'Explique comment obtenir les rôles',
+    response: '',
+    embed: { title: '🎭 Rôles disponibles', description: 'Choisis tes rôles dans #rôles ou demande au staff. Les rôles donnent accès aux salons et aux annonces.', color: '#7c5cff', footer: 'KyllBot Studio' },
+  },
+  {
+    key: 'recruitment',
+    label: 'Recrutement',
+    name: 'recrutement',
+    description: 'Affiche les postes ouverts dans l’équipe',
+    response: '',
+    embed: { title: '📣 On recrute !', description: 'Envoie ta candidature au staff avec ton pseudo, ton âge et tes disponibilités.', color: '#a3e635', footer: 'Staff' },
+  },
+  {
+    key: 'service',
+    label: 'Prise de service',
+    name: 'service',
+    description: 'Démarre ou arrête le pointage',
+    response: '⏱️ Service enregistré pour **{user}**. Utilise /service pour voir ton temps.',
+    embed: { title: '', description: '', color: '#22d3ee', footer: 'KyllBot Studio' },
+  },
+  {
+    key: 'bug',
+    label: 'Signaler un bug',
+    name: 'bug',
+    description: 'Ouvre un rapport de bug pour le staff',
+    response: '',
+    embed: { title: '🐛 Signaler un bug', description: 'Décris ce qui ne marche pas, l’endroit et ce que tu attendais. Une capture aide beaucoup.', color: '#f87171', footer: 'Support' },
+  },
+  {
+    key: 'idea',
+    label: 'Proposer une idée',
+    name: 'idee',
+    description: 'Recueille les idées de la communauté',
+    response: '',
+    embed: { title: '💡 Une idée ?', description: 'Explique ton idée et pourquoi elle serait utile. Les membres voteront avec ✅ ou ❌.', color: '#fbbf24', footer: 'Communauté' },
+  },
+  {
+    key: 'resources',
+    label: 'Ressources',
+    name: 'ressources',
+    description: 'Partage les liens et outils utiles',
+    response: '',
+    embed: { title: '📚 Ressources utiles', description: 'Retrouve ici les guides, les liens et les outils recommandés par la communauté.', color: '#67e8f9', footer: 'KyllBot Studio' },
+  },
+  {
+    key: 'reminder',
+    label: 'Rappel',
+    name: 'rappel',
+    description: 'Crée un rappel simple',
+    response: '⏰ Rappel enregistré pour **{user}**.',
+    embed: { title: '⏰ Rappel', description: 'Dis-moi quoi te rappeler et quand. Exemple : « demain 18 h, réunion »', color: '#fcd34d', footer: 'KyllBot Studio' },
+  },
 ];
+
+
+function commandPresetGrid(bot) {
+  return `<details class="command-presets" open>
+    <summary>${icon('spark')} Actions prêtes à l’emploi <span class="pill violet">${COMMAND_PRESETS.length}</span></summary>
+    <p class="hint">Un clic crée la commande sur le serveur actif. Tu pourras la modifier juste après.</p>
+    <div class="command-preset-grid">
+      ${COMMAND_PRESETS.map(
+        (preset) => `<button type="button" class="preset-chip" data-action="quick-command" data-id="${esc(bot.id)}" data-preset="${esc(preset.key)}" title="${esc(preset.description)}">+ /${esc(preset.name)}</button>`,
+      ).join('')}
+    </div>
+  </details>`;
+}
+
 
 const BOT_INVITE_PERMISSIONS = '1100454816983';
 
@@ -2714,12 +3019,37 @@ function builderFormValues() {
   const prompt = String(document.querySelector('[data-builder-prompt]')?.value || '').trim();
   const serverSelect = document.querySelector('[data-builder-server]');
   const guildId = serverSelect && !serverSelect.disabled ? String(serverSelect.value || '').trim() : '';
+  const serverName = String(document.querySelector('[data-builder-server-name]')?.value || '').trim();
   const options = {};
-  for (const key of ['roles', 'channels', 'permissions', 'commands', 'flows', 'automations']) {
-    options[key] = document.querySelector(`[data-builder-option="${key}"]`)?.checked !== false;
+  for (const key of BUILDER_OPTION_KEYS) {
+    const input = document.querySelector(`[data-builder-option="${key}"]`);
+    options[key] = input ? (input.type === 'checkbox' ? input.checked : input.value !== '0') : true;
   }
-  return { prompt, guildId, options };
+  const styles = {};
+  for (const key of ['roles', 'categories', 'channels', 'serverName']) {
+    styles[key] = String(document.querySelector(`[data-builder-style="${key}"]`)?.value || 'classic');
+  }
+  return { prompt, guildId, serverName, options, styles };
 }
+
+onAction('builder-options', (el) => {
+  const bot = state.ws.bots.find((entry) => entry.id === el.dataset.id);
+  if (!bot) return;
+  const draft = builderDraft(bot.id);
+  const options = { ...defaultBuilderOptions(), ...(draft.options || {}) };
+  openModal({
+    title: 'Choisir les éléments à construire',
+    subtitle: 'Plusieurs choix possibles. KyllBot préparera uniquement ce que tu coches.',
+    body: builderOptionsModalBody(options),
+    submitLabel: 'Appliquer les options',
+    wide: true,
+    onSubmit: (formData) => {
+      for (const key of BUILDER_OPTION_KEYS) draft.options[key] = formData.has(key);
+      render();
+      toast(`${builderEnabledCount(draft.options)} option(s) sélectionnée(s).`, 'success');
+    },
+  });
+});
 
 onAction('builder-example', (el) => {
   const textarea = document.querySelector('[data-builder-prompt]');
@@ -2744,6 +3074,7 @@ onAction('builder-preview', async (el) => {
   draft.prompt = values.prompt;
   draft.guildId = values.guildId;
   draft.options = values.options;
+  draft.styles = values.styles;
   draft.result = null;
   draft.syncError = null;
   draft.content = null;
@@ -2755,9 +3086,10 @@ onAction('builder-preview', async (el) => {
   try {
     const data = await api(`/api/bots/${bot.id}/server-builder/preview`, {
       method: 'POST',
-      body: JSON.stringify({ prompt: values.prompt, guildId: values.guildId }),
+      body: JSON.stringify({ prompt: values.prompt, guildId: values.guildId, styles: values.styles, serverName: values.serverName }),
     });
     draft.plan = data.plan;
+    if (draft.serverNameAuto !== false && data.plan?.guildName) draft.serverName = data.plan.guildName;
     render();
     toast('Aperçu généré. Vérifie la structure puis lance la construction.', 'success');
   } catch (error) {
@@ -2782,6 +3114,10 @@ onAction('builder-apply', (el) => {
     toast('Le prompt a changé : clique sur « Générer l’aperçu » avant de construire.', 'info');
     return;
   }
+  if (JSON.stringify(values.styles) !== JSON.stringify(draft.styles || {})) {
+    toast('Les styles ont changé : régénère l’aperçu avant de construire.', 'info');
+    return;
+  }
   const server = builderServers(bot).find((entry) => entry.id === values.guildId);
   if (!server) {
     toast('Choisis un serveur Discord valide.', 'error');
@@ -2793,14 +3129,19 @@ onAction('builder-apply', (el) => {
   }
   draft.guildId = values.guildId;
   draft.options = values.options;
+  draft.serverName = values.serverName;
+  const targetName = values.serverName || draft.plan.guildName || server.name;
+  const renameMessage = values.options.renameGuild
+    ? `Le serveur sera renommé « ${targetName} ».`
+    : 'Le nom actuel du serveur restera inchangé.';
   confirmDialog({
     title: `Construire « ${draft.plan.theme.label} » sur ${server.name} ?`,
-    message: `KyllBot va créer ${draft.plan.stats.roles} rôle(s), ${draft.plan.stats.categories} catégorie(s), ${draft.plan.stats.channels} salon(s), ${draft.plan.stats.commands} commande(s), ${draft.plan.stats.flows} flux et ${draft.plan.stats.automations} automatisation(s) sur « ${server.name} ». Les éléments qui existent déjà seront réutilisés. Tu pourras tout modifier ensuite sur Discord.`,
+    message: `KyllBot va créer ${draft.plan.stats.roles} rôle(s), ${draft.plan.stats.categories} catégorie(s), ${draft.plan.stats.channels} salon(s), ${draft.plan.stats.commands} commande(s), ${draft.plan.stats.flows} flux, ${draft.plan.stats.automations} automatisation(s), ${draft.plan.stats.panels || 0} panneaux interactifs et ${draft.plan.stats.buttons || 0} boutons sur « ${server.name} ». ${renameMessage} Les éléments qui existent déjà seront réutilisés. Tu pourras tout modifier ensuite sur Discord.`,
     confirmLabel: 'Construire',
     onConfirm: async () => {
       const data = await api(`/api/bots/${bot.id}/server-builder/apply`, {
         method: 'POST',
-        body: JSON.stringify({ prompt: draft.prompt, guildId: values.guildId, options: values.options }),
+        body: JSON.stringify({ prompt: draft.prompt, guildId: values.guildId, options: values.options, styles: values.styles, serverName: values.serverName }),
       });
       draft.plan = data.plan;
       draft.result = data.result;
@@ -2810,7 +3151,7 @@ onAction('builder-apply', (el) => {
       draft.commandSyncError = data.commandSyncError;
       await refresh();
       const contentCount = data.content
-        ? ` ${data.content.commands.created} commande(s), ${data.content.flows.created} flux et ${data.content.automations.created} automatisation(s) ajoutés.`
+        ? ` ${data.content.commands.created} commande(s), ${data.content.flows.created} flux, ${data.content.automations.created} automatisation(s) et ${data.content.panels?.created || 0} panneau(x) ajoutés.`
         : '';
       toast(
         data.result?.stopped
@@ -2868,7 +3209,7 @@ onAction('builder-delete-now', async (el) => {
   try {
     const data = await api(`/api/bots/${bot.id}/server-builder/delete`, {
       method: 'POST',
-      body: JSON.stringify({ prompt: draft.prompt, guildId: draft.guildId, confirmation: typed }),
+      body: JSON.stringify({ prompt: draft.prompt, guildId: draft.guildId, confirmation: typed, styles: draft.styles || defaultBuilderStyles() }),
     });
     draft.deleteResult = data;
     draft.deleteStep = null;
@@ -2902,6 +3243,40 @@ onAction('bot-tab', (el) => {
 
 onAction('go-bots', () => {
   window.location.hash = '#/bots';
+});
+
+onAction('quick-command', async (el) => {
+  const bot = state.ws.bots.find((entry) => entry.id === el.dataset.id);
+  const preset = COMMAND_PRESETS.find((entry) => entry.key === el.dataset.preset);
+  if (!bot || !preset) return;
+  const server = activeBotServer(bot);
+  if (!server) {
+    toast('Choisis d’abord un serveur Discord pour cette commande.', 'error');
+    return;
+  }
+  if (bot.commands.some((command) => command.name === preset.name && itemServerKey(bot, command) === server.id)) {
+    toast(`/${preset.name} existe déjà sur ce serveur.`, 'info');
+    return;
+  }
+  try {
+    const { command } = await api(`/api/bots/${bot.id}/commands`, {
+      method: 'POST',
+      body: JSON.stringify({
+        name: preset.name,
+        description: preset.description,
+        response: preset.response,
+        embed: preset.embed,
+        cooldown: 3,
+        enabled: true,
+        serverId: server.id,
+      }),
+    });
+    bot.commands.push(command);
+    await refresh();
+    toast(`/${command.name} ajoutée. Tu peux la modifier quand tu veux.`, 'success');
+  } catch (error) {
+    toast(error.message, 'error');
+  }
 });
 
 onAction('new-command', (el) => {
@@ -3303,7 +3678,21 @@ document.addEventListener('input', (event) => {
     if (button) button.disabled = event.target.value.trim().toLowerCase() !== expected;
     return;
   }
+  if (event.target.matches('[data-builder-server-name]')) {
+    const draft = BUILDER_DRAFTS.get(event.target.dataset.botId);
+    if (draft) {
+      draft.serverName = event.target.value;
+      draft.serverNameAuto = false;
+    }
+    return;
+  }
   if (!event.target.matches('[data-builder-prompt]')) return;
   const counter = document.querySelector('[data-builder-count]');
   if (counter) counter.textContent = `${event.target.value.length}/2000`;
+});
+
+document.addEventListener('change', (event) => {
+  if (!event.target.matches('[data-builder-style="serverName"]')) return;
+  const draft = BUILDER_DRAFTS.get(event.target.dataset.botId);
+  if (draft) draft.serverNameAuto = true;
 });

@@ -868,14 +868,6 @@ function flowEnsureLoaded(botId, flowId) {
   flowEditor.editBlockId = null;
   flowEditor.messageEditorBlockId = null;
   flowEditor.sideOpen = typeof window === 'undefined' ? true : window.innerWidth > 1100;
-  if (!flowEditor.flow.blocks.length) {
-    const start = flowNewBlock('message', 220, 160);
-    start.text = 'Bienvenue {{user.mention}} !';
-    start.channel = '#général';
-    flowEditor.flow.blocks.push(start);
-    flowEditor.flow.start = start.id;
-    flowEditor.dirty = true;
-  }
   return true;
 }
 
@@ -916,6 +908,7 @@ function viewFlowEditor(botId, flowId) {
       </div>
     </div>
     <div class="fh-actions">
+      <button class="btn btn-ghost btn-sm" data-action="flow-simple-wizard">${icon('spark')} Mode simple</button>
       <button class="btn btn-primary btn-sm" data-action="flow-save">${icon('save')} Enregistrer et quitter</button>
     </div>
   </div>
@@ -946,7 +939,8 @@ function viewFlowEditor(botId, flowId) {
                 <h3>Votre flux est vide</h3>
                 <p>Le déclencheur (commande, arrivée, réaction…) se règle dans « Palette &amp; réglages ». Ajoutez ensuite un bloc, reliez-le, puis testez.</p>
                 <div class="che-actions">
-                  <button class="btn btn-primary btn-sm" data-action="flow-quick-start">${icon('spark')} Créer un exemple</button>
+                  <button class="btn btn-primary btn-sm" data-action="flow-simple-wizard">${icon('spark')} Créer sans canvas</button>
+                  <button class="btn btn-ghost btn-sm" data-action="flow-quick-start">${icon('play')} Voir un exemple</button>
                   <button class="btn btn-ghost btn-sm" data-action="flow-add-menu">${icon('plus')} Ajouter un bloc</button>
                   <button class="btn btn-ghost btn-sm" data-action="flow-toggle-side">${icon('gear')} Déclencheur</button>
                 </div>
@@ -3343,6 +3337,85 @@ onAction('flow-add-node', (el) => {
   toast(`${FLOW_BLOCKS[block.type].label} ajouté${previous ? ' après le bloc' : ''}.`, 'info');
 });
 
+onAction('flow-simple-wizard', () => {
+  const flow = flowEditor.flow;
+  if (!flow) return;
+  const discord = flowDiscord();
+  const channels = (discord.channels || [])
+    .filter((channel) => channel.type !== 'voice')
+    .map((channel) => `#${channel.name}`);
+  const form = openModal({
+    title: 'Créer un flux simple',
+    subtitle: 'Trois choix, un message : pas besoin de comprendre le canvas 2D.',
+    submitLabel: 'Créer et enregistrer',
+    body: `
+      <div class="field"><label for="simpleTrigger">Quand le flux doit-il se lancer ?</label>
+        <select class="select" id="simpleTrigger" name="simpleTrigger">
+          <option value="slash">Quand quelqu’un tape une commande</option>
+          <option value="keyword">Quand un message contient un mot-clé</option>
+          <option value="join">Quand un membre arrive sur le serveur</option>
+        </select>
+      </div>
+      <div class="field" data-simple-slash><label for="simpleCommand">Nom de la commande</label>
+        <div class="input-prefix"><span>/</span><input class="input" id="simpleCommand" name="simpleCommand" value="aide" placeholder="aide"></div>
+      </div>
+      <div class="field" data-simple-keyword hidden><label for="simpleKeyword">Mot-clé à détecter</label>
+        <input class="input" id="simpleKeyword" name="simpleKeyword" value="bonjour" placeholder="bonjour">
+      </div>
+      <div class="field"><label for="simpleChannel">Salon où répondre</label>
+        <select class="select" id="simpleChannel" name="simpleChannel">
+          <option value="">Le salon du déclencheur</option>
+          ${channels.map((channel) => `<option value="${esc(channel)}">${esc(channel)}</option>`).join('')}
+        </select>
+        <div class="hint">Pour une arrivée, choisis par exemple #bienvenue.</div>
+      </div>
+      <div class="field"><label for="simpleMessage">Message envoyé</label>
+        <textarea class="textarea" id="simpleMessage" name="simpleMessage" rows="5">Bienvenue {{user.mention}} sur **{{server.name}}** !</textarea>
+        <div class="hint">Variables utiles : {{user.name}}, {{user.mention}}, {{server.name}}.</div>
+      </div>
+      <p class="hint">Ce mode crée un seul bloc Message. Tu pourras ensuite ajouter des conditions, des rôles ou des boutons dans le canvas.</p>
+      ${flow.blocks.length ? '<p class="hint" style="color:#fde68a">Attention : ce mode remplace les blocs actuels de ce flux par un seul message.</p>' : ''}
+    `,
+    onSubmit: async (formData) => {
+      const type = String(formData.get('simpleTrigger') || 'slash');
+      const message = String(formData.get('simpleMessage') || '').trim();
+      const channel = String(formData.get('simpleChannel') || '').trim();
+      if (!message) throw new Error('Écris un message à envoyer.');
+      const block = flowNewBlock('message', 180, 160);
+      block.text = message;
+      block.channel = channel;
+      flow.blocks = [block];
+      flow.start = block.id;
+      if (type === 'slash') {
+        const command = String(formData.get('simpleCommand') || 'aide')
+          .toLowerCase()
+          .replace(/[^a-z0-9_-]+/g, '-')
+          .replace(/^-+|-+$/g, '') || 'aide';
+        flow.trigger = { type: 'slash', command };
+        if (!flow.name || flow.name === 'Nouveau flux') flow.name = `Réponse /${command}`;
+      } else if (type === 'keyword') {
+        const keyword = String(formData.get('simpleKeyword') || 'bonjour').trim() || 'bonjour';
+        flow.trigger = { type: 'keyword', keyword, match: 'contains' };
+        if (!flow.name || flow.name === 'Nouveau flux') flow.name = `Réponse à « ${keyword} »`;
+      } else {
+        flow.trigger = { type: 'join' };
+        if (!flow.name || flow.name === 'Nouveau flux') flow.name = 'Bienvenue';
+      }
+      flowEditor.dirty = true;
+      await flowSave();
+    },
+  });
+  const trigger = form.querySelector('#simpleTrigger');
+  const slashField = form.querySelector('[data-simple-slash]');
+  const keywordField = form.querySelector('[data-simple-keyword]');
+  const sync = () => {
+    if (slashField) slashField.hidden = trigger.value !== 'slash';
+    if (keywordField) keywordField.hidden = trigger.value !== 'keyword';
+  };
+  trigger?.addEventListener('change', sync);
+  sync();
+});
+
 onAction('flow-quick-start', () => {
   const flow = flowEditor.flow;
   if (!flow || flow.blocks.length) return;
@@ -3802,12 +3875,12 @@ onAction('new-flow', (el) => {
         <div class="template-pick">
           ${FLOW_TEMPLATES.map(
             (template) => `<label class="tp-item">
-              <input type="radio" name="template" value="${template.value}" ${template.value === 'welcome' ? 'checked' : ''}>
+              <input type="radio" name="template" value="${template.value}" ${template.value === '' ? 'checked' : ''}>
               <span><b>${template.label}</b><em>${template.hint}</em></span>
             </label>`,
           ).join('')}
         </div>
-        <div class="hint">« Bienvenue » est sélectionné pour te montrer un exemple complet. Choisis « Flux vide » si tu veux tout construire toi-même.</div>
+        <div class="hint">« Flux vide » est sélectionné : tu arrives sur un canvas clair avec un guide et un mode simple. Choisis un modèle seulement si tu veux un exemple complet.</div>
       </div>`,
     onSubmit: async (formData) => {
       const { flow } = await api(`/api/bots/${botId}/flows`, {
