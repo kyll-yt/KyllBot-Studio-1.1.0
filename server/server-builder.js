@@ -600,11 +600,14 @@ const CUSTOM_STYLE_DEFAULTS = {
 function sanitizeBuilderCustomStyle(input = {}, previous = {}) {
   const base = { ...CUSTOM_STYLE_DEFAULTS, ...(previous && typeof previous === 'object' ? previous : {}) };
   const source = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
-  const text = (value, fallback, maxLength) =>
-    value === undefined ? String(fallback ?? '') : String(value ?? '').trim().slice(0, maxLength);
+  const text = (value, fallback, maxLength, trim = true) => {
+    if (value === undefined) return String(fallback ?? '');
+    const raw = String(value ?? '');
+    return (trim ? raw.trim() : raw).slice(0, maxLength);
+  };
   return {
     emoji: text(source.emoji, base.emoji, 8),
-    separator: text(source.separator, base.separator, 4),
+    separator: text(source.separator, base.separator, 4, false),
     suffix: text(source.suffix, base.suffix, 12),
     case: STYLE_CASES.has(String(source.case || '')) ? String(source.case) : (STYLE_CASES.has(String(base.case)) ? String(base.case) : 'normal'),
     keepEmoji: source.keepEmoji === undefined ? Boolean(base.keepEmoji) : Boolean(source.keepEmoji),

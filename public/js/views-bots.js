@@ -57,6 +57,288 @@ const BUILDER_CUSTOM_DEFAULTS = {
   keepEmoji: false,
 };
 
+const BUILDER_SEPARATOR_GROUPS = [
+  { label: '', options: [['', 'Aucun (collé)']] },
+  {
+    label: 'Classiques',
+    options: [
+      ['・', '・ Point médian'],
+      ['|', '| Barre verticale'],
+      ['-', '- Tiret'],
+      ['–', '– Tiret moyen'],
+      ['—', '— Tiret long'],
+      ['•', '• Puce'],
+      ['·', '· Point'],
+      ['_', '_ Underscore'],
+      ['~', '~ Tilde'],
+      ['+', '+ Plus'],
+      ['=', '= Égal'],
+      [':', ': Deux-points'],
+      [';', '; Point-virgule'],
+      [' ', 'Espace'],
+    ],
+  },
+  {
+    label: 'Flèches et chevrons',
+    options: [
+      ['→', '→ Flèche'],
+      ['⟶', '⟶ Flèche longue'],
+      ['⇒', '⇒ Double flèche'],
+      ['>', '> Chevron'],
+      ['»', '» Guillemet'],
+      ['›', '› Petit chevron'],
+      ['▸', '▸ Triangle'],
+      ['▹', '▹ Petit triangle'],
+      ['❯', '❯ Chevron plein'],
+      ['⌁', '⌁ Éclair'],
+    ],
+  },
+  {
+    label: 'Décoratifs',
+    options: [
+      ['✦', '✦ Étoile 4 branches'],
+      ['✧', '✧ Étoile fine'],
+      ['⋆', '⋆ Étoile'],
+      ['★', '★ Étoile pleine'],
+      ['☆', '☆ Étoile vide'],
+      ['◆', '◆ Losange'],
+      ['◇', '◇ Losange vide'],
+      ['❖', '❖ Losange décoré'],
+      ['◈', '◈ Losange double'],
+      ['〆', '〆 Symbole japonais'],
+      ['々', '々 Répétition'],
+      ['§', '§ Paragraphe'],
+      ['¤', '¤ Devise'],
+      ['×', '× Croix'],
+      ['÷', '÷ Division'],
+      ['¦', '¦ Barre brisée'],
+      ['‖', '‖ Double barre'],
+    ],
+  },
+];
+
+const BUILDER_SUFFIX_GROUPS = [
+  { label: '', options: [['', 'Aucun']] },
+  {
+    label: 'Étoiles',
+    options: [
+      ['✦', '✦ Étoile 4 branches'],
+      ['✧', '✧ Étoile fine'],
+      ['⋆', '⋆ Étoile'],
+      ['★', '★ Étoile pleine'],
+      ['☆', '☆ Étoile vide'],
+      ['✩', '✩ Étoile contour'],
+      ['✪', '✪ Étoile cerclée'],
+      ['✫', '✫ Étoile pleine'],
+      ['✬', '✬ Étoile'],
+      ['✭', '✭ Étoile'],
+      ['✮', '✮ Étoile'],
+      ['✯', '✯ Étoile'],
+      ['✰', '✰ Étoile'],
+      ['🌟', '🌟 Étoile brillante'],
+      ['⭐', '⭐ Étoile'],
+      ['💫', '💫 Étincelles'],
+    ],
+  },
+  {
+    label: 'Énergie',
+    options: [
+      ['⚡', '⚡ Éclair'],
+      ['🔥', '🔥 Feu'],
+      ['💥', '💥 Explosion'],
+      ['💢', '💢 Colère'],
+      ['✨', '✨ Étincelles'],
+      ['🌀', '🌀 Spirale'],
+      ['☄️', '☄️ Comète'],
+    ],
+  },
+  {
+    label: 'Cœurs',
+    options: [
+      ['♡', '♡ Cœur vide'],
+      ['♥', '♥ Cœur'],
+      ['❤', '❤ Cœur rouge'],
+      ['❤️', '❤️ Cœur rouge'],
+      ['💜', '💜 Cœur violet'],
+      ['💙', '💙 Cœur bleu'],
+      ['💚', '💚 Cœur vert'],
+      ['💛', '💛 Cœur jaune'],
+      ['🧡', '🧡 Cœur orange'],
+      ['🖤', '🖤 Cœur noir'],
+      ['🤍', '🤍 Cœur blanc'],
+      ['💖', '💖 Cœur scintillant'],
+      ['💗', '💗 Cœur grandissant'],
+      ['💓', '💓 Cœur battant'],
+      ['💞', '💞 Cœurs tournants'],
+      ['💕', '💕 Deux cœurs'],
+      ['❥', '❥ Cœur décoratif'],
+    ],
+  },
+  {
+    label: 'Gaming',
+    options: [
+      ['🎮', '🎮 Manette'],
+      ['🕹️', '🕹️ Joystick'],
+      ['👾', '👾 Alien'],
+      ['🎯', '🎯 Cible'],
+      ['🏆', '🏆 Trophée'],
+      ['🥇', '🥇 Médaille'],
+      ['⚔️', '⚔️ Épées'],
+      ['🛡️', '🛡️ Bouclier'],
+      ['🗡️', '🗡️ Épée'],
+      ['🏹', '🏹 Arc'],
+      ['💎', '💎 Diamant'],
+      ['🔮', '🔮 Boule de cristal'],
+      ['🚀', '🚀 Fusée'],
+      ['🛸', '🛸 Soucoupe'],
+    ],
+  },
+  {
+    label: 'Nature',
+    options: [
+      ['🌸', '🌸 Fleur'],
+      ['🌺', '🌺 Hibiscus'],
+      ['🌻', '🌻 Tournesol'],
+      ['🌹', '🌹 Rose'],
+      ['🌿', '🌿 Feuille'],
+      ['🍀', '🍀 Trèfle'],
+      ['☘️', '☘️ Trèfle'],
+      ['🍃', '🍃 Feuilles'],
+      ['🌙', '🌙 Lune'],
+      ['☾', '☾ Lune'],
+      ['☽', '☽ Lune'],
+      ['☀️', '☀️ Soleil'],
+      ['🌊', '🌊 Vague'],
+      ['❄️', '❄️ Flocon'],
+      ['🌌', '🌌 Galaxie'],
+      ['🪐', '🪐 Planète'],
+    ],
+  },
+  {
+    label: 'Études et business',
+    options: [
+      ['📚', '📚 Livres'],
+      ['✏️', '✏️ Crayon'],
+      ['🎓', '🎓 Diplôme'],
+      ['💡', '💡 Idée'],
+      ['📈', '📈 Graphique'],
+      ['💼', '💼 Travail'],
+      ['📊', '📊 Statistiques'],
+      ['🧠', '🧠 Cerveau'],
+      ['🖥️', '🖥️ Écran'],
+      ['⌨️', '⌨️ Clavier'],
+    ],
+  },
+  {
+    label: 'Symboles',
+    options: [
+      ['✔', '✔ Coche'],
+      ['✅', '✅ Validé'],
+      ['☑️', '☑️ Case cochée'],
+      ['❌', '❌ Croix'],
+      ['⚠️', '⚠️ Alerte'],
+      ['❗', '❗ Exclamation'],
+      ['❓', '❓ Question'],
+      ['💤', '💤 Sommeil'],
+      ['📌', '📌 Épingle'],
+      ['🔔', '🔔 Cloche'],
+      ['🔒', '🔒 Cadenas'],
+      ['🔓', '🔓 Cadenas ouvert'],
+      ['⚙️', '⚙️ Engrenage'],
+      ['🛠️', '🛠️ Outils'],
+      ['🧩', '🧩 Puzzle'],
+      ['🧪', '🧪 Fiole'],
+      ['🎵', '🎵 Musique'],
+      ['🎶', '🎶 Notes'],
+      ['📅', '📅 Calendrier'],
+      ['⌛', '⌛ Sablier'],
+      ['📎', '📎 Trombone'],
+      ['📢', '📢 Mégaphone'],
+      ['💬', '💬 Bulle'],
+      ['🏠', '🏠 Maison'],
+      ['🌍', '🌍 Monde'],
+      ['🎉', '🎉 Fête'],
+      ['🎁', '🎁 Cadeau'],
+    ],
+  },
+  {
+    label: 'Fun et animaux',
+    options: [
+      ['☕', '☕ Café'],
+      ['🍕', '🍕 Pizza'],
+      ['🍩', '🍩 Donut'],
+      ['🍓', '🍓 Fraise'],
+      ['🌈', '🌈 Arc-en-ciel'],
+      ['🌞', '🌞 Soleil'],
+      ['🪄', '🪄 Baguette'],
+      ['🎲', '🎲 Dé'],
+      ['🧸', '🧸 Nounours'],
+      ['🐾', '🐾 Pattes'],
+      ['🦊', '🦊 Renard'],
+      ['🐱', '🐱 Chat'],
+      ['🐶', '🐶 Chien'],
+      ['🐉', '🐉 Dragon'],
+      ['🦄', '🦄 Licorne'],
+      ['🦋', '🦋 Papillon'],
+      ['🐝', '🐝 Abeille'],
+      ['🐬', '🐬 Dauphin'],
+      ['🐙', '🐙 Pieuvre'],
+      ['🐢', '🐢 Tortue'],
+      ['🦖', '🦖 Dinosaure'],
+      ['🌵', '🌵 Cactus'],
+      ['🌴', '🌴 Palmier'],
+      ['🍄', '🍄 Champignon'],
+      ['🌱', '🌱 Pousse'],
+      ['🌷', '🌷 Tulipe'],
+      ['🌼', '🌼 Fleur'],
+      ['💐', '💐 Bouquet'],
+    ],
+  },
+  {
+    label: 'Formes',
+    options: [
+      ['◆', '◆ Losange'],
+      ['◇', '◇ Losange vide'],
+      ['❖', '❖ Losange décoré'],
+      ['◈', '◈ Losange double'],
+      ['▰', '▰ Bloc'],
+      ['▱', '▱ Bloc vide'],
+      ['▸', '▸ Triangle'],
+      ['▹', '▹ Petit triangle'],
+      ['•', '• Puce'],
+      ['·', '· Point'],
+      ['|', '| Barre'],
+      ['→', '→ Flèche'],
+      ['»', '» Guillemet'],
+      ['›', '› Chevron'],
+      ['☯', '☯ Yin yang'],
+      ['♾', '♾ Infini'],
+      ['∞', '∞ Infini'],
+      ['§', '§ Paragraphe'],
+      ['¤', '¤ Devise'],
+      ['×', '× Croix'],
+      ['÷', '÷ Division'],
+    ],
+  },
+];
+
+function builderChoiceOptions(groups, current) {
+  const value = String(current ?? '');
+  const known = new Set(groups.flatMap((group) => group.options.map(([option]) => option)));
+  const html = [];
+  if (!known.has(value)) {
+    html.push(`<option value="${esc(value)}" selected>${esc(value ? `${value} (valeur actuelle)` : 'Aucun')}</option>`);
+  }
+  for (const group of groups) {
+    if (group.label) html.push(`<optgroup label="${esc(group.label)}">`);
+    for (const [option, label] of group.options) {
+      html.push(`<option value="${esc(option)}" ${option === value ? 'selected' : ''}>${esc(label)}</option>`);
+    }
+    if (group.label) html.push('</optgroup>');
+  }
+  return html.join('');
+}
+
 function defaultBuilderCustomStyle() {
   return { ...BUILDER_CUSTOM_DEFAULTS };
 }
@@ -957,11 +1239,11 @@ function builderCustomStylePanel(styles) {
   const preview = custom.case === 'lower' ? example.toLocaleLowerCase('fr') : custom.case === 'upper' ? example.toLocaleUpperCase('fr') : example;
   return `<details class="builder-custom-style" ${usesCustom ? 'open' : ''}>
     <summary>${icon('spark')} Style libre <span class="pill violet">Avancé</span></summary>
-    <p class="hint">Choisis « Libre » dans un menu ci-dessus, puis compose ton propre style. Exemple : emoji ✨, séparateur ・, suffixe ✦.</p>
+    <p class="hint">Choisis « Libre » dans un menu ci-dessus, puis compose ton style : emoji, séparateur et suffixe se choisissent dans les listes.</p>
     <div class="builder-custom-grid">
       <label><span>Emoji</span><input class="input" data-builder-custom="emoji" maxlength="8" value="${esc(custom.emoji)}" placeholder="✨" autocomplete="off"></label>
-      <label><span>Séparateur</span><input class="input" data-builder-custom="separator" maxlength="4" value="${esc(custom.separator)}" placeholder="・" autocomplete="off"></label>
-      <label><span>Suffixe</span><input class="input" data-builder-custom="suffix" maxlength="12" value="${esc(custom.suffix)}" placeholder="✦" autocomplete="off"></label>
+      <label><span>Séparateur</span><select class="select" data-builder-custom="separator">${builderChoiceOptions(BUILDER_SEPARATOR_GROUPS, custom.separator)}</select></label>
+      <label><span>Suffixe</span><select class="select" data-builder-custom="suffix">${builderChoiceOptions(BUILDER_SUFFIX_GROUPS, custom.suffix)}</select></label>
       <label><span>Casse</span><select class="select" data-builder-custom="case">
         <option value="normal" ${custom.case === 'normal' ? 'selected' : ''}>Normale</option>
         <option value="lower" ${custom.case === 'lower' ? 'selected' : ''}>minuscules</option>
@@ -3076,8 +3358,8 @@ function builderFormValues() {
   const customInput = (key) => document.querySelector(`[data-builder-custom="${key}"]`);
   styles.custom = {
     emoji: String(customInput('emoji')?.value ?? BUILDER_CUSTOM_DEFAULTS.emoji).trim().slice(0, 8),
-    separator: String(customInput('separator')?.value ?? BUILDER_CUSTOM_DEFAULTS.separator).trim().slice(0, 4),
-    suffix: String(customInput('suffix')?.value ?? BUILDER_CUSTOM_DEFAULTS.suffix).trim().slice(0, 12),
+    separator: String(customInput('separator')?.value ?? BUILDER_CUSTOM_DEFAULTS.separator).slice(0, 4),
+    suffix: String(customInput('suffix')?.value ?? BUILDER_CUSTOM_DEFAULTS.suffix).slice(0, 12),
     case: ['normal', 'lower', 'upper'].includes(customInput('case')?.value) ? customInput('case').value : 'normal',
     keepEmoji: Boolean(customInput('keepEmoji')?.checked),
   };
@@ -3089,8 +3371,8 @@ function updateBuilderCustomPreview() {
   if (!preview) return;
   const input = (key) => document.querySelector(`[data-builder-custom="${key}"]`);
   const emoji = String(input('emoji')?.value || '').trim();
-  const separator = String(input('separator')?.value || '').trim();
-  const suffix = String(input('suffix')?.value || '').trim();
+  const separator = String(input('separator')?.value ?? '').slice(0, 4);
+  const suffix = String(input('suffix')?.value ?? '').slice(0, 12);
   const mode = input('case')?.value || 'normal';
   const raw = `${emoji ? `${emoji}${separator}` : separator}exemple${suffix}`;
   preview.textContent = mode === 'lower' ? raw.toLocaleLowerCase('fr') : mode === 'upper' ? raw.toLocaleUpperCase('fr') : raw;

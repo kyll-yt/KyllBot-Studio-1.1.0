@@ -3431,7 +3431,7 @@ body.pwa-standalone .sidebar-install { display: none; }
 .builder-custom-style .hint { margin: 7px 0 9px; }
 .builder-custom-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 0.9fr);
   gap: 8px;
   margin-bottom: 9px;
 }

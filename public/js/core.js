@@ -4,9 +4,19 @@
 /* état & utilitaires                                                  */
 /* ------------------------------------------------------------------ */
 
-const APP_VERSION = '1.1.6';
+const APP_VERSION = '1.1.7';
 
 const APP_CHANGELOG = [
+  {
+    version: '1.1.7',
+    date: '2026-11-21',
+    title: 'Sélecteurs de séparateur et de suffixe',
+    items: [
+      'Le style libre du constructeur propose maintenant des listes prêtes pour le séparateur et le suffixe : plus besoin de taper les symboles.',
+      'Les séparateurs sont classés en classiques, flèches et décoratifs. Les suffixes sont classés par thème : étoiles, énergie, cœurs, gaming, nature, études, symboles, fun et formes.',
+      'Les anciennes valeurs personnalisées restent affichées et utilisables, et le séparateur « Espace » est maintenant accepté.',
+    ],
+  },
   {
     version: '1.1.6',
     date: '2026-11-21',
