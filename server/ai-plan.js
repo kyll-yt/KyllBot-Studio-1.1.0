@@ -273,6 +273,10 @@ const SYSTEM = [
 
 function buildStructureMessages(prompt, base) {
   const budget = budgets(base);
+  const gameName = str(base.intent?.game, 60);
+  const gameLine = gameName
+    ? `\n- Jeu : ${gameName}. Crée des rôles, des salons et des catégories propres à ce jeu (modes, rangs, classes, agents, maps, ressources, sessions), pas seulement des salons génériques.`
+    : '';
 
   const user = `Construis la structure du serveur Discord demandé.
 
@@ -282,7 +286,7 @@ ${prompt}
 """
 
 CONTRAINTES :
-- Entre 5 et ${budget.roleBudget} rôles : un rôle fondateur/propriétaire avec la permission administrator, un rôle de modération, le rôle membre, un rôle Bot, puis TOUS les rôles du thème (grades dans l'ordre hiérarchique + spécialités/fonctions), y compris ceux cités dans la demande.
+- Entre 5 et ${budget.roleBudget} rôles : un rôle fondateur/propriétaire avec la permission administrator, un rôle de modération, le rôle membre, un rôle Bot, puis TOUS les rôles du thème (grades dans l'ordre hiérarchique + spécialités/fonctions), y compris ceux cités dans la demande.${gameLine}
 - Un seul rôle par fonction : pas de doublon du type "Admin" + "Administrateur" ou "Membre" + "Membres".
 - Entre 3 et ${Math.min(Math.max(budget.categoryBudget, 5), 5)} catégories, entre 3 et 5 salons par catégorie.
 - Entre 5 et ${Math.min(budget.commandBudget, 6)} commandes réellement utiles, réponse de 150 caractères maximum.
@@ -752,6 +756,126 @@ function padThinCategories(categories, baseCategories) {
       if (group >= 0) usedGroups.add(group);
     }
   }
+}
+
+function groupOwnerIndex(categories, group) {
+  const owners = categories
+    .map((category, index) => ({ category, index }))
+    .filter(({ category }) => (category.channels || []).some((channel) => channelGroup(channel.name) === group));
+  if (!owners.length) return -1;
+  const words = CHANNEL_GROUPS[group];
+  const named = owners.find(({ category }) => {
+    const parts = plainWords(category.name).split(' ').filter(Boolean);
+    return words.some((word) => word.length >= 4 && parts.some((part) => part === word || part.startsWith(word)));
+  });
+  return named ? named.index : -1;
+}
+
+function organiseChannels(categories) {
+  const groups = new Set();
+  for (const category of categories) {
+    for (const channel of category.channels) {
+      const group = channelGroup(channel.name);
+      if (group >= 0) groups.add(group);
+    }
+  }
+  const owners = new Map([...groups].map((group) => [group, groupOwnerIndex(categories, group)]));
+  categories.forEach((category, index) => {
+    const moved = [];
+    category.channels = category.channels.filter((channel) => {
+      const group = channelGroup(channel.name);
+      const owner = group >= 0 ? owners.get(group) : -1;
+      if (owner === undefined || owner < 0 || owner === index) return true;
+      moved.push(channel);
+      return false;
+    });
+    for (const channel of moved) {
+      categories[owners.get(channelGroup(channel.name))].channels.push(channel);
+    }
+  });
+
+  const seen = new Set();
+  for (const category of categories) {
+    category.channels = category.channels.filter((channel) => {
+      const key = singularName(channel.name);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }
+  return categories;
+}
+
+function mergePlan(base, ai) {
+  const plan = { ...base };
+  const rolesReplaced = ai.roles.length >= 4;
+  const categoriesReplaced = ai.categories.length >= 3;
+  const flowsReplaced = ai.flows.length >= 3;
+  const replacedStructure = rolesReplaced || categoriesReplaced;
+
+  if (rolesReplaced) plan.roles = ai.roles;
+  if (categoriesReplaced) plan.categories = ai.categories;
+  if (ai.commands.length >= 5) plan.commands = ai.commands;
+  if (flowsReplaced) plan.flows = ai.flows;
+  if (ai.guildName.length >= 2) plan.guildName = ai.guildName;
+  if (ai.summary.length >= 10) {
+    plan.summary = ai.summary;
+    if (plan.theme) plan.theme = { ...plan.theme, tagline: ai.summary };
+  }
+  if (!flowsReplaced && categoriesReplaced && base.theme?.label) {
+    const suffix = ` ・ ${base.theme.label}`;
+    plan.flows = (plan.flows || []).map((flow) => ({ ...flow, name: String(flow.name || '').split(suffix).join('') }));
+  }
+
+  const memberRole = [ai.memberRole, ...ai.roles.map((role) => role.name)]
+    .find((name) => name && ai.roles.some((role) => norm(role.name) === norm(name)))
+    || ai.roles.find((role) => !role.permissions.length)?.name
+    || '';
+  const supportCategory = ai.supportCategory
+    || ai.categories.find((category) => /support|ticket|aide|entraide/.test(norm(category.name)))?.name
+    || '';
+
+  if (replacedStructure) {
+    const baseMember = (base.roles || []).find((role) => !(role.permissions || []).length)?.name || '';
+    const baseSupport = (base.categories || []).find((category) => category.key === 'support')?.name || '';
+    const map = [
+      [baseMember, memberRole],
+      [baseSupport, supportCategory],
+      ...(base.roles || [])
+        .filter((role) => (role.permissions || []).length)
+        .map((role) => [role.name, ai.staffRoles[0] || role.name]),
+    ].filter(([from, to]) => from && to && from !== to);
+    if (map.length) {
+      plan.automations = remapStrings(base.automations || [], map);
+      plan.panels = remapStrings(base.panels || [], map);
+      plan.live = remapStrings(base.live || [], map);
+      if (!flowsReplaced) plan.flows = remapStrings(plan.flows || [], map);
+    }
+    if (categoriesReplaced) {
+      const fallback = fallbackChannel(plan.categories);
+      plan.panels = alignPanels(plan.panels || [], plan.categories);
+      plan.automations = resolveChannelRefs(plan.automations || [], plan.categories, fallback);
+      plan.live = resolveChannelRefs(plan.live || [], plan.categories, fallback);
+      plan.flows = resolveChannelRefs(plan.flows || [], plan.categories, generalChannel(plan.categories));
+    }
+  }
+
+  ensureRequestedItems(base, plan);
+  if (categoriesReplaced) {
+    const fallback = fallbackChannel(plan.categories);
+    plan.panels = alignPanels(plan.panels || [], plan.categories);
+    plan.automations = resolveChannelRefs(plan.automations || [], plan.categories, fallback);
+    plan.live = resolveChannelRefs(plan.live || [], plan.categories, fallback);
+    plan.flows = resolveChannelRefs(plan.flows || [], plan.categories, generalChannel(plan.categories));
+  }
+
+  plan.intent = {
+    ...(base.intent || {}),
+    generatedBy: 'ai',
+    aiModel: str(process.env.OPENAI_MODEL || (process.env.OPENAI_API_KEY ? 'openai' : 'free'), 60),
+    aiAt: new Date().toISOString(),
+  };
+  return recomputePlanStats(plan);
 }
 
 async function requestJSON(messages, maxTokens, label, { retryEmpty = false, timeout = 0 } = {}) {

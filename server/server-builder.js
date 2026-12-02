@@ -481,14 +481,377 @@ const STYLISH_THEME_CATEGORIES = {
 };
 
 const GAME_PRESETS = [
-  { match: /minecraft|redstone|skyblock|survie|build/, name: 'Minecraft', emoji: '⛏️', channels: ['minecraft', 'redstone', 'build', 'serveurs'], roles: [{ name: '⛏️ Builder', style: 'artist' }, { name: '⚔️ PvP', style: 'player' }] },
-  { match: /roblox/, name: 'Roblox', emoji: '🟥', channels: ['roblox', 'avatar', 'jeux-roblox', 'entraide'], roles: [{ name: '🟥 Robloxien', style: 'player' }] },
-  { match: /fortnite/, name: 'Fortnite', emoji: '🏗️', channels: ['fortnite', 'build', 'duos', 'tournois'], roles: [{ name: '🏗️ Builder', style: 'player' }] },
-  { match: /valorant/, name: 'Valorant', emoji: '🎯', channels: ['valorant', 'rank-up', 'équipes', 'clips'], roles: [{ name: '🎯 Radiant', style: 'player' }] },
-  { match: /gta|fivem/, name: 'GTA / FiveM', emoji: '🚗', channels: ['gta', 'fivem', 'serveurs', 'clips'], roles: [{ name: '🚗 Pilote', style: 'player' }] },
-  { match: /league of legends|\blol\b/, name: 'League of Legends', emoji: '⚔️', channels: ['lol', 'duo', 'ranked', 'clips'], roles: [{ name: '⚔️ Challenger', style: 'player' }] },
-  { match: /apex/, name: 'Apex Legends', emoji: '🪂', channels: ['apex', 'escouades', 'ranked', 'clips'], roles: [{ name: '🪂 Légende', style: 'player' }] },
-  { match: /pokemon|pokémon/, name: 'Pokémon', emoji: '⚡', channels: ['pokemon', 'échanges', 'combats', 'shiny'], roles: [{ name: '⚡ Dresseur', style: 'player' }] },
+  {
+    match: /minecraft|redstone|skyblock|survie|build/,
+    name: 'Minecraft',
+    emoji: '⛏️',
+    roles: [
+      { name: '⛏️ Builder', style: 'artist' },
+      { name: '🔴 Redstoneur', style: 'player' },
+      { name: '🧩 Moddeur', style: 'dev' },
+      { name: '⚔️ PvP', style: 'player' },
+      { name: '🌾 Farmeur', style: 'player' },
+      { name: '💨 Speedrunner', style: 'player' },
+    ],
+    categories: [
+      {
+        name: '⛏️ Minecraft',
+        channels: [
+          { name: 'discussion-minecraft', topic: 'Parle de ton monde, de tes farms et de tes découvertes.' },
+          { name: 'serveurs', topic: 'Présente ton serveur ou rejoins celui de la communauté.' },
+          { name: 'mods-datapacks', topic: 'Les mods, datapacks et shaders que tu utilises.' },
+        ],
+      },
+      {
+        name: '🧱 Build & Redstone',
+        channels: [
+          { name: 'builds', topic: 'Montre tes constructions et demande des conseils.' },
+          { name: 'redstone', topic: 'Circuits, fermes automatiques et astuces de redstone.' },
+          { name: 'schematics', topic: 'Partage tes schémas et tes fichiers de construction.' },
+        ],
+      },
+      {
+        name: '🎮 Sessions',
+        channels: [
+          { name: 'recherche-de-joueurs', topic: 'Trouve des joueurs pour jouer maintenant.' },
+          { name: 'smp', topic: 'Organisation du serveur survie multijoueur.' },
+          { name: 'speedrun', topic: 'Runs, records et routes de speedrun.' },
+        ],
+      },
+    ],
+  },
+  {
+    match: /roblox/,
+    name: 'Roblox',
+    emoji: '🟥',
+    roles: [
+      { name: '🟥 Robloxien', style: 'player' },
+      { name: '🛠️ Dev Roblox', style: 'dev' },
+      { name: '📜 Scripter Lua', style: 'dev' },
+      { name: '🎨 Designer UGC', style: 'artist' },
+    ],
+    categories: [
+      {
+        name: '🟥 Roblox',
+        channels: [
+          { name: 'discussion-roblox', topic: 'Tes jeux préférés, tes découvertes et tes avis.' },
+          { name: 'jeux-roblox', topic: 'Les expériences à tester entre membres.' },
+          { name: 'codes-promo', topic: 'Les codes et récompenses du moment.' },
+        ],
+      },
+      {
+        name: '🛠️ Création',
+        channels: [
+          { name: 'studio-roblox', topic: 'Aide sur Roblox Studio et tes projets.' },
+          { name: 'scripts-lua', topic: 'Scripts, erreurs et astuces Lua.' },
+          { name: 'showcase', topic: 'Montre tes créations et tes maps.' },
+        ],
+      },
+      {
+        name: '🎮 Sessions',
+        channels: [
+          { name: 'recherche-de-joueurs', topic: 'Trouve des joueurs pour une session.' },
+          { name: 'échanges', topic: 'Échanges d’items et de comptes dans les règles.' },
+          { name: 'clips', topic: 'Tes meilleurs moments en jeu.' },
+        ],
+      },
+    ],
+  },
+  {
+    match: /fortnite/,
+    name: 'Fortnite',
+    emoji: '🏗️',
+    roles: [
+      { name: '🏗️ Builder', style: 'player' },
+      { name: '🎯 Zéro Build', style: 'player' },
+      { name: '🏆 Compétiteur', style: 'player' },
+    ],
+    categories: [
+      {
+        name: '🏗️ Fortnite',
+        channels: [
+          { name: 'discussion-fortnite', topic: 'Saison en cours, skins et nouveautés.' },
+          { name: 'patch-notes', topic: 'Les mises à jour et leurs changements.' },
+          { name: 'clips', topic: 'Tes meilleurs clutchs et constructions.' },
+        ],
+      },
+      {
+        name: '🎮 Sessions',
+        channels: [
+          { name: 'duos', topic: 'Cherche un coéquipier pour jouer en duo.' },
+          { name: 'escouades', topic: 'Compose ton escouade pour la session.' },
+          { name: 'créatif', topic: 'Maps créatives, entraînement et 1v1.' },
+        ],
+      },
+      {
+        name: '🏆 Compétition',
+        channels: [
+          { name: 'tournois', topic: 'Tournois internes et inscriptions.' },
+          { name: 'classement', topic: 'Résultats et classement de la communauté.' },
+          { name: 'stratégies', topic: 'Rotations, builds et tactiques de fin de partie.' },
+        ],
+      },
+    ],
+  },
+  {
+    match: /valorant/,
+    name: 'Valorant',
+    emoji: '🎯',
+    roles: [
+      { name: '🎯 Dueliste', style: 'player' },
+      { name: '🛡️ Sentinelle', style: 'player' },
+      { name: '💨 Initiateur', style: 'player' },
+      { name: '🌫️ Contrôleur', style: 'player' },
+      { name: '🧠 Coach', style: 'teacher' },
+    ],
+    categories: [
+      {
+        name: '🎯 Valorant',
+        channels: [
+          { name: 'discussion-valorant', topic: 'Patchs, agents et meta actuelle.' },
+          { name: 'agents', topic: 'Guides et astuces par agent.' },
+          { name: 'maps', topic: 'Callouts, line-ups et stratégies par map.' },
+        ],
+      },
+      {
+        name: '🏆 Ranked',
+        channels: [
+          { name: 'recherche-equipe', topic: 'Trouve une équipe pour la ranked.' },
+          { name: 'rank-up', topic: 'Tes montées de rang et tes objectifs.' },
+          { name: 'vods', topic: 'Analyse de tes replays et conseils.' },
+        ],
+      },
+      {
+        name: '🎬 Clips',
+        channels: [
+          { name: 'clips', topic: 'Tes plus beaux clips et ace.' },
+          { name: 'highlights', topic: 'Les meilleurs moments de la semaine.' },
+        ],
+      },
+    ],
+  },
+  {
+    match: /gta|fivem/,
+    name: 'GTA / FiveM',
+    emoji: '🚗',
+    roles: [
+      { name: '🚗 Pilote', style: 'player' },
+      { name: '🚓 Policier RP', style: 'staff' },
+      { name: '🔧 Mécanicien', style: 'member' },
+      { name: '💼 Civil', style: 'member' },
+      { name: '🎭 Gang', style: 'member' },
+    ],
+    categories: [
+      {
+        name: '🚗 GTA & FiveM',
+        channels: [
+          { name: 'discussion-gta', topic: 'Actualités, mises à jour et discussions GTA.' },
+          { name: 'serveurs-fivem', topic: 'Les serveurs FiveM de la communauté.' },
+          { name: 'annonces-serveur', topic: 'Annonces officielles du serveur RP.', access: 'readonly' },
+        ],
+      },
+      {
+        name: '🎭 Roleplay',
+        channels: [
+          { name: 'personnages', topic: 'Présente ton personnage et son histoire.' },
+          { name: 'histoires-rp', topic: 'Récits, événements et intrigues du serveur.' },
+          { name: 'recrutement-rp', topic: 'Recrutements police, gang, entreprises.' },
+        ],
+      },
+      {
+        name: '🎬 Clips & Courses',
+        channels: [
+          { name: 'clips', topic: 'Tes meilleurs moments et poursuites.' },
+          { name: 'courses', topic: 'Organisation des courses et défis.' },
+          { name: 'tuning', topic: 'Tes véhicules, réglages et créations.' },
+        ],
+      },
+    ],
+  },
+  {
+    match: /league of legends|\blol\b/,
+    name: 'League of Legends',
+    emoji: '⚔️',
+    roles: [
+      { name: '⚔️ Top', style: 'player' },
+      { name: '🌲 Jungle', style: 'player' },
+      { name: '🔮 Mid', style: 'player' },
+      { name: '🏹 ADC', style: 'player' },
+      { name: '🛡️ Support', style: 'player' },
+      { name: '🧠 Coach', style: 'teacher' },
+    ],
+    categories: [
+      {
+        name: '⚔️ League of Legends',
+        channels: [
+          { name: 'discussion-lol', topic: 'Patchs, champions et meta.' },
+          { name: 'champions', topic: 'Builds et runes par champion.' },
+          { name: 'patch-notes', topic: 'Les notes de patch et leurs impacts.' },
+        ],
+      },
+      {
+        name: '🏆 Ranked',
+        channels: [
+          { name: 'duo', topic: 'Cherche un partenaire de duo.' },
+          { name: 'recherche-equipe', topic: 'Compose une équipe pour la flex.' },
+          { name: 'coaching', topic: 'Conseils et analyses de parties.' },
+        ],
+      },
+      {
+        name: '🎬 Clips',
+        channels: [
+          { name: 'clips', topic: 'Tes meilleurs outplays.' },
+          { name: 'montages', topic: 'Montages et edits de la communauté.' },
+        ],
+      },
+    ],
+  },
+  {
+    match: /apex/,
+    name: 'Apex Legends',
+    emoji: '🪂',
+    roles: [
+      { name: '💥 Assaut', style: 'player' },
+      { name: '🔭 Reconnaissance', style: 'player' },
+      { name: '🩹 Soutien', style: 'player' },
+      { name: '🌀 Contrôle', style: 'player' },
+    ],
+    categories: [
+      {
+        name: '🪂 Apex Legends',
+        channels: [
+          { name: 'discussion-apex', topic: 'Saisons, légendes et équilibrage.' },
+          { name: 'légendes', topic: 'Guides et astuces par légende.' },
+          { name: 'patch-notes', topic: 'Les changements de chaque saison.' },
+        ],
+      },
+      {
+        name: '🎮 Sessions',
+        channels: [
+          { name: 'escouades', topic: 'Trouve deux coéquipiers pour jouer.' },
+          { name: 'ranked', topic: 'Objectifs de rang et recherche d’équipe.' },
+          { name: 'entraînement', topic: 'Aim training, rotations et stratégies.' },
+        ],
+      },
+      {
+        name: '🎬 Clips',
+        channels: [
+          { name: 'clips', topic: 'Tes meilleurs moments.' },
+          { name: 'highlights', topic: 'Les actions de la semaine.' },
+        ],
+      },
+    ],
+  },
+  {
+    match: /pokemon|pokémon/,
+    name: 'Pokémon',
+    emoji: '⚡',
+    roles: [
+      { name: '⚡ Dresseur', style: 'player' },
+      { name: '💎 Shiny Hunter', style: 'player' },
+      { name: '🔄 Échangeur', style: 'member' },
+      { name: '⚔️ Combattant', style: 'player' },
+    ],
+    categories: [
+      {
+        name: '⚡ Pokémon',
+        channels: [
+          { name: 'discussion-pokemon', topic: 'Jeux, annonces et discussions Pokémon.' },
+          { name: 'team-building', topic: 'Compose et améliore tes équipes.' },
+          { name: 'actus', topic: 'Nouveautés, events et sorties.', access: 'readonly' },
+        ],
+      },
+      {
+        name: '🔄 Échanges',
+        channels: [
+          { name: 'échanges', topic: 'Propose et cherche des échanges.' },
+          { name: 'shiny', topic: 'Tes trouvailles shiny et tes recherches.' },
+          { name: 'recherche-pokemon', topic: 'Demande un Pokémon précis.' },
+        ],
+      },
+      {
+        name: '⚔️ Combats',
+        channels: [
+          { name: 'combats', topic: 'Défie les autres membres.' },
+          { name: 'tournois', topic: 'Tournois et inscriptions.' },
+          { name: 'stratégies', topic: 'Sets, natures et stratégies compétitives.' },
+        ],
+      },
+    ],
+  },
+  {
+    match: /rocket league|\brl\b/,
+    name: 'Rocket League',
+    emoji: '🚀',
+    roles: [
+      { name: '🚀 Attaquant', style: 'player' },
+      { name: '🛡️ Défenseur', style: 'player' },
+      { name: '🧤 Gardien', style: 'player' },
+      { name: '🧠 Coach', style: 'teacher' },
+    ],
+    categories: [
+      {
+        name: '🚀 Rocket League',
+        channels: [
+          { name: 'discussion-rl', topic: 'Saisons, voitures et gameplay.' },
+          { name: 'réglages', topic: 'Caméra, deadzone et réglages de contrôle.' },
+          { name: 'clips', topic: 'Tes plus beaux buts et saves.' },
+        ],
+      },
+      {
+        name: '🎮 Sessions',
+        channels: [
+          { name: 'recherche-equipe', topic: 'Trouve des coéquipiers pour jouer.' },
+          { name: 'ranked', topic: 'Objectifs de rang et montées.' },
+          { name: 'entraînement', topic: 'Pack d’entraînement et mécaniques.' },
+        ],
+      },
+      {
+        name: '🏆 Tournois',
+        channels: [
+          { name: 'tournois', topic: 'Tournois internes et inscriptions.' },
+          { name: 'classement', topic: 'Résultats et classement.' },
+        ],
+      },
+    ],
+  },
+  {
+    match: /counter-strike|\bcs2\b|\bcsgo\b/,
+    name: 'Counter-Strike 2',
+    emoji: '🔫',
+    roles: [
+      { name: '🎯 AWPer', style: 'player' },
+      { name: '💥 Entry', style: 'player' },
+      { name: '🛡️ Support', style: 'player' },
+      { name: '🧠 IGL', style: 'teacher' },
+      { name: '🥷 Lurker', style: 'player' },
+    ],
+    categories: [
+      {
+        name: '🔫 Counter-Strike 2',
+        channels: [
+          { name: 'discussion-cs2', topic: 'Patchs, meta et actualité compétitive.' },
+          { name: 'strats', topic: 'Stratégies, smokes et line-ups.' },
+          { name: 'clips', topic: 'Tes meilleurs rounds et clutchs.' },
+        ],
+      },
+      {
+        name: '🎮 Sessions',
+        channels: [
+          { name: 'recherche-equipe', topic: 'Compose une équipe pour le matchmaking.' },
+          { name: 'premier', topic: 'Objectifs de rang et recherche de mates.' },
+          { name: 'entraînement', topic: 'Aim, utilitaire et serveurs de pratique.' },
+        ],
+      },
+      {
+        name: '🏆 Compétition',
+        channels: [
+          { name: 'tournois', topic: 'Tournois internes et inscriptions.' },
+          { name: 'résultats', topic: 'Scores, brackets et classement.' },
+        ],
+      },
+    ],
+  },
 ];
 
 function normalize(value) {
@@ -1534,8 +1897,7 @@ function buildCategories(theme, game, explicitChannels, explicitCategories, vari
         { name: 'commandes-bot', type: 'text', topic: 'Utilise les commandes du bot ici.' },
       ],
     },
-    themedCategory,
-    ...extraCategories,
+    ...(game && theme.key === 'gaming' ? [] : [themedCategory, ...extraCategories]),
     {
       key: 'progression',
       name: variant('progression', '📈・Progression'),
@@ -1613,16 +1975,22 @@ function buildCategories(theme, game, explicitChannels, explicitCategories, vari
   ];
 
   if (game && theme.key === 'gaming') {
-    categories.push({
-      name: `${game.emoji}・${game.name}`,
+    const gameCategories = game.categories?.length
+      ? game.categories
+      : [{ name: `${game.emoji}・${game.name}`, channels: (game.channels || []).map((name) => ({ name })) }];
+    const built = gameCategories.map((entry, index) => ({
+      key: `game-${index}`,
+      name: entry.name,
       priority: 3,
       game: true,
-      channels: game.channels.map((name) => ({
-        name,
-        type: 'text',
-        topic: `Tout sur ${game.name} : sessions, astuces et partages.`,
-      })).concat([{ name: `🔊・Vocal ${game.name}`, type: 'voice' }]),
-    });
+      channels: entry.channels.map((channel) => ({
+        name: channel.name,
+        type: channel.type || 'text',
+        topic: channel.topic || `Tout sur ${game.name} : sessions, astuces et partages.`,
+        access: channel.access || '',
+      })),
+    }));
+    categories.splice(2, 0, ...built);
   }
 
   const knownChannels = new Set(
@@ -1665,21 +2033,33 @@ function buildCategories(theme, game, explicitChannels, explicitCategories, vari
   }
 
   const uniqueCategories = dedupeBy(categories, (category) => plainName(category.name));
+  const rank = (category) => {
+    if (category.game) return 0;
+    if (category.key === 'home') return 1;
+    if (category.custom) return 2;
+    if (category.key === 'general') return 4;
+    return category.priority ?? 5;
+  };
+  const order = uniqueCategories.map((category, index) => ({ category, index })).sort((a, b) => rank(a.category) - rank(b.category));
   const seenChannels = new Set();
+  const kept = new Map();
+  for (const { category, index } of order) {
+    const channels = (category.channels || []).filter((channel) => {
+      const key = `${channel.type}:${singularName(channel.name)}`;
+      if (seenChannels.has(key)) return false;
+      seenChannels.add(key);
+      return true;
+    });
+    kept.set(index, channels);
+  }
   let channelBudget = MAX_CHANNELS;
-  return uniqueCategories.slice(0, MAX_CATEGORIES).map((category) => {
-    const channels = (category.channels || [])
-      .filter((channel) => {
-        const key = `${channel.type}:${singularName(channel.name)}`;
-        if (seenChannels.has(key)) return false;
-        seenChannels.add(key);
-        return true;
-      })
-      .slice(0, channelBudget);
+  return uniqueCategories.slice(0, MAX_CATEGORIES).map((category, index) => {
+    const channels = (kept.get(index) || []).slice(0, channelBudget);
     channelBudget -= channels.length;
     return { ...category, channels: channels.map((channel) => decorateChannel(channel, theme.emoji)) };
   });
 }
+
 
 export function normalizePlanName(value) {
   return plainName(value);
@@ -2309,7 +2689,7 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', serverName = '', 
         .filter((name) => !explicitRoleNames.some((explicit) => singularName(explicit) === singularName(name)))
     : [];
   const catalogRoles = catalogNames.map((name) => makeRole(name, 'grade'));
-  const themeRoles = explicitRoleNames.length || catalogNames.length
+  const themeRoles = explicitRoleNames.length || catalogNames.length || game
     ? []
     : (theme.extraRoles || []).map((role) => makeRole(role.name, role.style));
   const gameRoles = (game?.roles || [])
@@ -2318,8 +2698,11 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', serverName = '', 
       return !key || !explicitCovers(key);
     })
     .map((role) => makeRole(role.name, role.style));
-  const requiredRoleNames = dedupeBy([...explicitRoleNames, ...catalogNames], (name) => singularName(name));
-  const roleBudget = Math.min(40, Math.max(ROLE_LIMITS[scale] || ROLE_LIMITS.standard, requiredRoleNames.length + 4));
+  const requiredRoleNames = dedupeBy(
+    [...explicitRoleNames, ...catalogNames, ...(game?.roles || []).map((role) => role.name)],
+    (name) => singularName(name),
+  );
+  const roleBudget = Math.min(40, Math.max(ROLE_LIMITS[scale] || ROLE_LIMITS.standard, requiredRoleNames.length + optionalRoles.length + 4));
   const roles = dedupeBy(
     [...essentialRoles, ...customRoles, ...catalogRoles, ...optionalRoles, ...themeRoles, ...gameRoles],
     (role) => singularName(role.name),
