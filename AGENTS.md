@@ -15,9 +15,26 @@
 
 ## Constructeur de serveur
 - `AI_BUILDER=auto|off` (auto par défaut) et `AI_BUILDER_TIMEOUT_MS`.
-- Deux appels LLM : structure (rôles, catégories, salons, commandes) puis flux.
+- Un seul appel LLM (structure + flux + commandes) : le fournisseur gratuit limite à 1 requête / 45 s.
 - Le plan IA est normalisé, fusionné avec le plan local (automations/panneaux réalignés sur les salons IA), puis `filterServerPlan` valide le tout.
+- `mergePlan` + `organiseChannels` dans `ai-plan.js` : ne jamais les supprimer, le plan IA échoue silencieusement sans eux.
+
+## Catalogue de jeux et cohérence
+- `GAME_PRESETS` (server-builder.js) : 14 jeux avec `roles`, `features`, `categories` (catégories + salons propres au jeu).
+- Un jeu reconnu remplace la catégorie gaming générique et gagne les doublons de salons.
+- `ROLE_NEEDS` + `NEED_TESTS` : un rôle qui exige un environnement absent du jeu est écarté (Pilote sans aviation, Plongeur sans mer, Démineur sans explosif, Maître-chien sans chien), sauf si la demande cite « tous les rôles » ou le domaine.
+- `WANTS_ALL_ROLES` désactive ce filtre.
+
+## Salons
+- Un seul salon par besoin : support/bugs/idées et logs/signalements/notes-staff sont les jeux requis (`CATEGORY_REQUIRED_CHANNELS`).
+- Pas de doublon sémantique : signaler/signalements, support/tickets, entraînement/exercices, rapports/débriefing.
+- `QUALITY_WORDS` évite de créer un salon à partir d'un adjectif (« des salons utiles » → pas de `#utiles`).
+
+## Déploiement
+- GitHub `kyll-yt/KyllBot-Studio-1.1.0` branche `main` → Render (auto-deploy), live : `https://kyllbot-studio-1-1-0.onrender.com`.
+- Vérifier après push : `curl https://kyllbot-studio-1-1-0.onrender.com/healthz` puis un `POST /api/bots/:id/server-builder/preview`.
 
 ## Conventions
 - Réponses API en français, JSON `{ ok: true }` ou `{ error }`.
 - Ne pas toucher à `data/` (tokens Discord chiffrés, éphémère sur Render).
+- Ne pas commiter `server.log` ni les scripts de test temporaires (`/tmp/*.mjs`).
