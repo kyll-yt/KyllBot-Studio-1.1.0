@@ -98,6 +98,8 @@ function cleanChannelName(value) {
 function cleanRoleName(value) {
   return String(value || '')
     .replace(/^@+/, '')
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/^[^:]{0,40}:\s*/, '')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 100);
@@ -359,7 +361,7 @@ function normalizeRole(role, index) {
   if (name.length < 2) return null;
   const words = norm(name).split(/[^a-z0-9]+/).filter(Boolean);
   if (!words.length || words.length > 3) return null;
-  if (words.every((word) => ROLE_STOPWORDS.has(word))) return null;
+  if (ROLE_STOPWORDS.has(words[0])) return null;
   if (words.some((word) => STRUCTURAL_WORDS.has(word))) return null;
   const permissions = Array.isArray(role?.permissions)
     ? uniqueBy(role.permissions.map((value) => str(value, 40)).filter((value) => PERMISSIONS.has(value)), (value) => value).slice(0, 10)
@@ -573,9 +575,11 @@ function generalChannel(categories) {
 
 function resolveChannelRefs(value, categories, fallback = '') {
   if (typeof value === 'string') {
-    if (!value.startsWith('#')) return value;
-    const name = channelBySlug(categories, value.slice(1)) || fallback;
-    return name ? `#${name}` : value;
+    if (!value.includes('#')) return value;
+    return value.replace(/#([\p{L}\p{N}_-]+)/gu, (match, slug) => {
+      const name = channelBySlug(categories, slug) || fallback;
+      return name ? `#${name}` : match;
+    });
   }
   if (Array.isArray(value)) return value.map((entry) => resolveChannelRefs(entry, categories, fallback));
   if (value && typeof value === 'object') {
