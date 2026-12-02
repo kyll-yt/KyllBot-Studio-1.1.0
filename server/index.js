@@ -1659,9 +1659,10 @@ app.post(
     const guildId = str(req.body?.guildId, 30);
     if (guildId && !/^\d{17,20}$/.test(guildId)) throw bad('Choisis un serveur Discord valide.');
     const styles = req.body?.styles && typeof req.body.styles === 'object' ? req.body.styles : {};
+    const styleSeed = str(req.body?.styleSeed, 80);
     const serverName = str(req.body?.serverName, 100);
     const options = builderOptionsFromBody(req.body);
-    const plan = filterServerPlan(buildServerPlan(prompt, { botName: bot.name, styles, serverName }), options);
+    const plan = filterServerPlan(buildServerPlan(prompt, { botName: bot.name, styles, serverName, styleSeed }), options);
     res.json({ plan, guildId });
   }),
 );
@@ -1680,8 +1681,9 @@ app.post(
 
     const options = builderOptionsFromBody(req.body);
     const styles = req.body?.styles && typeof req.body.styles === 'object' ? req.body.styles : {};
+    const styleSeed = str(req.body?.styleSeed, 80);
     const serverName = str(req.body?.serverName, 100);
-    const plan = filterServerPlan(buildServerPlan(prompt, { botName: bot.name, styles, serverName }), options);
+    const plan = filterServerPlan(buildServerPlan(prompt, { botName: bot.name, styles, serverName, styleSeed }), options);
     const result = await applyServerPlan(bot.id, guildId, plan, options);
 
     let sync = null;
@@ -1745,7 +1747,8 @@ app.post(
     if (!bot.tokenEnc) throw bad('Ajoute le token Discord du bot avant de supprimer la construction.');
 
     const styles = req.body?.styles && typeof req.body.styles === 'object' ? req.body.styles : {};
-    const plan = buildServerPlan(prompt, { botName: bot.name, styles });
+    const styleSeed = str(req.body?.styleSeed, 80);
+    const plan = buildServerPlan(prompt, { botName: bot.name, styles, styleSeed });
     const history = bot.builderHistory?.[guildId] || null;
     const targetServer = (bot.discord?.servers || []).find(
       (server) => server.guildId === guildId || server.id === guildId,

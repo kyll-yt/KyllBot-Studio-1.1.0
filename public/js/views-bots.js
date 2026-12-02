@@ -86,6 +86,15 @@ function defaultBuilderStyles() {
   return { roles: 'classic', categories: 'classic', channels: 'classic', serverName: 'classic' };
 }
 
+function randomBuilderSeed() {
+  try {
+    if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  } catch {
+    // Le navigateur peut bloquer crypto dans certains contextes.
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 function loadBuilderStored(botId) {
   try {
     const raw = localStorage.getItem(`${BUILDER_STORAGE_PREFIX}${botId}`);
@@ -107,6 +116,7 @@ function saveBuilderStored(botId, draft) {
         serverNameAuto: draft.serverNameAuto !== false,
         options: { ...defaultBuilderOptions(), ...(draft.options || {}) },
         styles: normalizeBuilderStyles(draft.styles || {}),
+        styleSeed: draft.styleSeed || '',
       }),
     );
   } catch {
@@ -131,6 +141,7 @@ function builderDraft(botId) {
       guildId: String(stored.guildId || ''),
       options: { ...defaultBuilderOptions(), ...(stored.options || {}) },
       styles: normalizeBuilderStyles(stored.styles || {}),
+      styleSeed: String(stored.styleSeed || '') || randomBuilderSeed(),
       serverName: String(stored.serverName || ''),
       serverNameAuto: stored.serverNameAuto !== false,
       plan: null,
@@ -961,8 +972,14 @@ function builderEnabledCount(options) {
   return BUILDER_OPTION_KEYS.filter((key) => options[key] !== false).length;
 }
 
-function builderStyleLabel(value) {
-  return BUILDER_STYLE_CHOICES.find((choice) => choice.value === value)?.label || 'Classique';
+function builderStyleLabel(styles, key) {
+  if (styles && typeof styles === 'object') {
+    const label = styles.labels?.[key];
+    if (label) return label;
+    const value = styles[key];
+    return BUILDER_STYLE_CHOICES.find((choice) => choice.value === value)?.label || 'Classique';
+  }
+  return BUILDER_STYLE_CHOICES.find((choice) => choice.value === styles)?.label || 'Classique';
 }
 
 function builderOptionsSummary(options) {
@@ -1111,7 +1128,7 @@ function builderIntentHtml(intent) {
 function builderPlanHtml(bot, plan, result, canBuild, syncError, content, contentError, commandSyncError, draft, server) {
   const accessLabel = { readonly: 'lecture seule', staff: 'staff' };
   const options = { ...defaultBuilderOptions(), ...(draft.options || {}) };
-  const styles = normalizeBuilderStyles(plan.styles || draft.styles || {});
+  const styles = plan.styles && typeof plan.styles === 'object' ? plan.styles : normalizeBuilderStyles(draft.styles || {});
   return `<div class="builder-plan" style="--builder-accent:${esc(plan.theme.accent)}">
     <div class="builder-plan-head">
       <span class="builder-plan-icon">${esc(plan.theme.emoji)}</span>
@@ -1129,10 +1146,10 @@ function builderPlanHtml(bot, plan, result, canBuild, syncError, content, conten
         <em class="${options.renameGuild ? 'on' : ''}">${options.renameGuild ? 'Sera renommé à la construction' : 'Nom actuel conservé'}</em>
       </div>
       <div class="builder-style-chips">
-        <span>Catégories <b>${esc(builderStyleLabel(styles.categories))}</b></span>
-        <span>Salons <b>${esc(builderStyleLabel(styles.channels))}</b></span>
-        <span>Rôles <b>${esc(builderStyleLabel(styles.roles))}</b></span>
-        <span>Nom <b>${esc(builderStyleLabel(styles.serverName))}</b></span>
+        <span>Catégories <b>${esc(builderStyleLabel(styles, 'categories'))}</b></span>
+        <span>Salons <b>${esc(builderStyleLabel(styles, 'channels'))}</b></span>
+        <span>Rôles <b>${esc(builderStyleLabel(styles, 'roles'))}</b></span>
+        <span>Nom <b>${esc(builderStyleLabel(styles, 'serverName'))}</b></span>
       </div>
     </div>
 
@@ -1280,7 +1297,7 @@ function viewBotBuilder(bot) {
   const selected = servers.find((server) => server.id === draft.guildId) || servers[0] || null;
   const plan = draft.plan;
   const options = { ...defaultBuilderOptions(), ...(draft.options || {}) };
-  const planStyles = normalizeBuilderStyles(plan?.styles || {});
+  const planStyles = plan?.styles && typeof plan.styles === 'object' ? plan.styles : normalizeBuilderStyles({});
   const canBuild = Boolean(bot.hasToken && servers.length);
   const prompt = draft.prompt || '';
   const selectedId = selected?.id || '';
@@ -1374,17 +1391,18 @@ function viewBotBuilder(bot) {
             <span class="builder-auto-style-ic">${icon('spark')}</span>
             <div>
               <b>Styles choisis par l’IA</b>
-              <p>KyllBot choisit automatiquement le rendu des catégories, des salons, des rôles et du nom selon ton idée. Aucun réglage manuel.</p>
+              <p>KyllBot choisit automatiquement une palette et une mise en forme parmi des milliers de combinaisons. Chaque nouvelle création change de style, sans réglage manuel.</p>
               ${
                 plan
                   ? `<div class="builder-auto-style-chips">
-                      <span>Catégories <b>${esc(builderStyleLabel(planStyles.categories))}</b></span>
-                      <span>Salons <b>${esc(builderStyleLabel(planStyles.channels))}</b></span>
-                      <span>Rôles <b>${esc(builderStyleLabel(planStyles.roles))}</b></span>
-                      <span>Nom <b>${esc(builderStyleLabel(planStyles.serverName))}</b></span>
+                      <span>Catégories <b>${esc(builderStyleLabel(planStyles, 'categories'))}</b></span>
+                      <span>Salons <b>${esc(builderStyleLabel(planStyles, 'channels'))}</b></span>
+                      <span>Rôles <b>${esc(builderStyleLabel(planStyles, 'roles'))}</b></span>
+                      <span>Nom <b>${esc(builderStyleLabel(planStyles, 'serverName'))}</b></span>
                     </div>`
                   : ''
               }
+              <button type="button" class="btn btn-ghost btn-sm" data-action="builder-reroll-style" data-id="${esc(bot.id)}">${icon('spark')} Changer de style</button>
             </div>
           </div>
 
@@ -3313,7 +3331,8 @@ onAction('bot-token-clear', (el) => {
 
 
 function builderFormValues() {
-  const prompt = String(document.querySelector('[data-builder-prompt]')?.value || '').trim();
+  const promptInput = document.querySelector('[data-builder-prompt]');
+  const prompt = String(promptInput?.value || '').trim();
   const serverSelect = document.querySelector('[data-builder-server]');
   const guildId = serverSelect && !serverSelect.disabled ? String(serverSelect.value || '').trim() : '';
   const serverName = String(document.querySelector('[data-builder-server-name]')?.value || '').trim();
@@ -3322,8 +3341,9 @@ function builderFormValues() {
     const input = document.querySelector(`[data-builder-option="${key}"]`);
     options[key] = input ? (input.type === 'checkbox' ? input.checked : input.value !== '0') : true;
   }
+  const draft = promptInput?.dataset.botId ? builderDraft(promptInput.dataset.botId) : null;
   const styles = defaultBuilderStyles();
-  return { prompt, guildId, serverName, options, styles };
+  return { prompt, guildId, serverName, options, styles, styleSeed: draft?.styleSeed || '' };
 }
 
 onAction('builder-options', (el) => {
@@ -3355,6 +3375,7 @@ function builderPreviewSignature(values) {
     serverName: values.serverName,
     options: values.options,
     styles: values.styles,
+    styleSeed: values.styleSeed,
   });
 }
 
@@ -3391,6 +3412,7 @@ async function runBuilderPreview(botId, { force = false } = {}) {
   draft.guildId = values.guildId;
   draft.options = values.options;
   draft.styles = values.styles;
+  draft.styleSeed = values.styleSeed || draft.styleSeed;
   draft.previewing = true;
   draft.previewError = '';
   saveBuilderStored(botId, draft);
@@ -3398,7 +3420,7 @@ async function runBuilderPreview(botId, { force = false } = {}) {
   try {
     const data = await api(`/api/bots/${botId}/server-builder/preview`, {
       method: 'POST',
-      body: JSON.stringify({ prompt: values.prompt, guildId: values.guildId, styles: values.styles, serverName: values.serverName, options: values.options }),
+      body: JSON.stringify({ prompt: values.prompt, guildId: values.guildId, styles: values.styles, styleSeed: values.styleSeed, serverName: values.serverName, options: values.options }),
     });
     if (seq !== BUILDER_PREVIEW_SEQ) return false;
     draft.plan = data.plan;
@@ -3489,6 +3511,18 @@ onAction('builder-reset', (el) => {
   render();
 });
 
+onAction('builder-reroll-style', (el) => {
+  const draft = builderDraft(el.dataset.id);
+  draft.styleSeed = randomBuilderSeed();
+  draft.plan = null;
+  draft.previewSignature = '';
+  draft.autoPreviewStarted = true;
+  saveBuilderStored(el.dataset.id, draft);
+  render();
+  scheduleBuilderPreview(el.dataset.id, { immediate: true });
+  toast('Nouveau style choisi : l’aperçu se régénère.', 'info');
+});
+
 onAction('builder-apply', (el) => {
   const bot = state.ws.bots.find((entry) => entry.id === el.dataset.id);
   if (!bot) return;
@@ -3526,7 +3560,7 @@ onAction('builder-apply', (el) => {
     onConfirm: async () => {
       const data = await api(`/api/bots/${bot.id}/server-builder/apply`, {
         method: 'POST',
-        body: JSON.stringify({ prompt: draft.prompt, guildId: values.guildId, options: values.options, styles: values.styles, serverName: values.serverName }),
+        body: JSON.stringify({ prompt: draft.prompt, guildId: values.guildId, options: values.options, styles: values.styles, styleSeed: values.styleSeed || draft.styleSeed, serverName: values.serverName }),
       });
       draft.plan = data.plan;
       draft.result = data.result;
@@ -3594,7 +3628,7 @@ onAction('builder-delete-now', async (el) => {
   try {
     const data = await api(`/api/bots/${bot.id}/server-builder/delete`, {
       method: 'POST',
-      body: JSON.stringify({ prompt: draft.prompt, guildId: draft.guildId, confirmation: typed, styles: draft.styles || defaultBuilderStyles() }),
+      body: JSON.stringify({ prompt: draft.prompt, guildId: draft.guildId, confirmation: typed, styles: draft.styles || defaultBuilderStyles(), styleSeed: draft.styleSeed || '' }),
     });
     draft.deleteResult = data;
     draft.deleteStep = null;

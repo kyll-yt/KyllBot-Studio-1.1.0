@@ -1824,6 +1824,7 @@ html.kb-intro-lock, html.kb-intro-lock body { overflow: hidden; }
   color:var(--muted); font-size:10.5px;
 }
 .builder-auto-style-chips b { display:inline; color:var(--text); font-size:10.5px; }
+.builder-auto-style .btn { margin-top:9px; }
 .builder-options-launch { display:grid; gap:8px; }
 .builder-options-btn {
   display:flex; align-items:center; gap:10px; width:100%; padding:11px 12px; text-align:left;
