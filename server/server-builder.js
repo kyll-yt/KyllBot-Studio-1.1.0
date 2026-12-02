@@ -461,6 +461,25 @@ function styleSeparator(value) {
   return String(value || '').replace(/^(\p{Extended_Pictographic}(?:\uFE0F)?)\s+/u, '$1・');
 }
 
+const LIST_STOPWORDS = new Set([
+  'un', 'une', 'des', 'de', 'du', 'la', 'le', 'les', 'et', 'ou', 'avec', 'pour', 'sans', 'dans', 'sur', 'par',
+  'au', 'aux', 'mon', 'ma', 'mes', 'ton', 'ta', 'tes', 'son', 'sa', 'ses', 'notre', 'nos', 'votre', 'vos',
+  'ce', 'cet', 'cette', 'ces', 'il', 'elle', 'on', 'nous', 'vous', 'ils', 'elles', 'qui', 'que', 'quoi',
+  'plus', 'tres', 'trop', 'aussi', 'puis', 'ensuite', 'chaque', 'tout', 'toute', 'tous', 'toutes',
+]);
+
+const STRUCTURAL_WORDS = new Set([
+  'salon', 'salons', 'role', 'roles', 'categorie', 'categories', 'commande', 'commandes',
+  'flux', 'automatisation', 'automatisations', 'panneau', 'panneaux', 'vocal', 'vocaux',
+]);
+
+function isLabelLike(entry) {
+  const words = normalize(entry).split(/[^a-z0-9]+/).filter(Boolean);
+  if (!words.length || words.length > 3) return false;
+  if (words.length === 1 && LIST_STOPWORDS.has(words[0])) return false;
+  return !words.some((word) => STRUCTURAL_WORDS.has(word));
+}
+
 function extractList(prompt, pattern) {
   const match = String(prompt || '').match(pattern);
   if (!match?.[1]) return [];
@@ -470,8 +489,8 @@ function extractList(prompt, pattern) {
     .filter(
       (entry) =>
         entry.length >= 2 &&
-        !/^(?:de|du|la|le|les|des?|un|une|avec|pour|sur|dans|mon|ma|mes|ton|ta|tes|de la)\s+/i.test(entry) &&
-        !/^(?:salon|salons|role|roles|rôle|rôles|catégorie|catégories|commande|commandes|flux|automatisation|automatisations|vocal|vocaux)$/i.test(entry),
+        isLabelLike(entry) &&
+        !/^(?:de|du|la|le|les|des?|un|une|avec|pour|sur|dans|mon|ma|mes|ton|ta|tes|de la)\s+/i.test(entry),
     );
 }
 
@@ -1957,6 +1976,112 @@ function buildAutomations(theme, memberRole, staffRoles, botName, supportCategor
   return automations.slice(0, MAX_AUTOMATIONS);
 }
 
+export const ROLE_ALIAS_GROUPS = {
+  owner: ['fondateur', 'fondatrice', 'owner', 'proprietaire', 'proprio', 'directeur', 'directrice'],
+  admin: ['administrateur', 'administratrice', 'admin', 'admins', 'gerant', 'gestionnaire'],
+  mod: ['moderateur', 'moderatrice', 'modo', 'modos', 'mod', 'mods', 'surveillant', 'surveillante'],
+  staff: ['support', 'staff', 'helper', 'helpers', 'soutien', 'assistance'],
+  teacher: ['professeur', 'professeurs', 'prof', 'profs', 'formateur', 'formatrice', 'mentor', 'mentors', 'tuteur', 'tuteurs'],
+  member: [
+    'membre', 'membres', 'member', 'members', 'joueur', 'joueuse', 'joueurs', 'joueuses',
+    'eleve', 'eleves', 'etudiant', 'etudiante', 'etudiants', 'etudiantes', 'client', 'clients',
+    'abonne', 'abonnes', 'fan', 'fans', 'invite', 'invites', 'guest', 'guests', 'visiteur', 'visiteurs',
+  ],
+  bot: ['bot', 'bots', 'robot', 'robots'],
+};
+
+export function roleKey(name) {
+  for (const word of plainName(name).split(/\s+/).filter(Boolean)) {
+    for (const [key, aliases] of Object.entries(ROLE_ALIAS_GROUPS)) {
+      if (aliases.includes(word)) return key;
+    }
+  }
+  return '';
+}
+
+const singularName = (value) => plainName(value).replace(/(?:s|x)$/, '');
+
+const CATEGORY_REQUIRED_CHANNELS = {
+  home: new Set(['annonces', 'regles', 'bienvenue', 'roles', 'verification']),
+  general: new Set(['general', 'presentations']),
+  staff: new Set(['logs', 'signalements', 'tickets']),
+  support: new Set(['support', 'signaler', 'bugs']),
+};
+
+const CATEGORY_OPTIONAL_CHANNELS = {
+  home: { faq: /faq|question/, boosters: /boost/ },
+  general: {
+    suggestions: /suggestion|idee/,
+    memes: /meme|humour/,
+    entraide: /entraide/,
+    'coups-de-coeur': /coup de coeur|recommandation/,
+    questions: /question/,
+    partage: /partage/,
+    clips: /clip/,
+    'hors-sujet': /hors sujet|detente/,
+    'commandes-bot': /commande/,
+  },
+  staff: {
+    'notes-staff': /notes?/,
+    candidatures: /candidature|recrutement/,
+    recrutement: /candidature|recrutement/,
+    'planning-staff': /planning/,
+  },
+  support: { idees: /idee|suggestion/, contact: /contact/ },
+};
+
+function trimCategoriesForRequest(categories, plainText, wantsVoice) {
+  const enabled = {
+    progression: /niveau|niveaux|\bxp\b|classement|progression|badge|recompense|statistique/.test(plainText),
+    events: /evenement|event|giveaway|concours|tournoi|sondage|calendrier/.test(plainText),
+    resources: /ressource|guide|lien|astuce|archive|tutoriel/.test(plainText),
+  };
+  return (categories || [])
+    .filter((category) => {
+      if (category.key === 'voice') return wantsVoice;
+      if (category.key in enabled) return enabled[category.key];
+      return true;
+    })
+    .map((category) => {
+      const required = CATEGORY_REQUIRED_CHANNELS[category.key];
+      if (!required) return category;
+      const optional = CATEGORY_OPTIONAL_CHANNELS[category.key] || {};
+      const channels = (category.channels || []).filter((channel) => {
+        const key = plainName(channel.name).replace(/\s+/g, '-');
+        if (required.has(key)) return true;
+        const pattern = optional[key];
+        return pattern ? pattern.test(plainText) : false;
+      });
+      return { ...category, channels };
+    })
+    .filter((category) => (category.channels || []).length);
+}
+
+function reconcileChannelRefs(plan) {
+  const channels = (plan.categories || []).flatMap((category) => (category.channels || []).map((channel) => channel.name));
+  const byPlain = new Map(channels.map((name) => [plainName(name), name]));
+  const fallback = byPlain.get('general') || channels.find((name) => plainName(name) === 'presentations') || channels[0] || '';
+  const fixText = (text) =>
+    text.replace(/#([\p{L}\p{N}_-]+)/gu, (match, name) => {
+      const target = byPlain.get(plainName(name));
+      if (target) return `#${target}`;
+      return fallback ? `#${fallback}` : match;
+    });
+  const fix = (value) => {
+    if (typeof value === 'string') return fixText(value);
+    if (Array.isArray(value)) return value.map(fix);
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, fix(entry)]));
+    }
+    return value;
+  };
+  return {
+    ...plan,
+    flows: fix(plan.flows || []),
+    automations: fix(plan.automations || []),
+  };
+}
+
 export function buildServerPlan(prompt, { botName = 'KyllBot', serverName = '', styles = {}, styleSeed = '' } = {}) {
   const text = String(prompt || '').trim();
   const game = detectGame(text);
@@ -2018,30 +2143,53 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', serverName = '', 
   const plainText = normalize(text);
   const wantsOwner = /\b(?:fondateur|owner|proprietaire|directeur|direction)\b/.test(plainText);
   const wantsGuest = /\b(?:invite|invites|guest|visiteur|public)\b/.test(plainText);
-  const wantsAnnouncements = /\b(?:annonce|annonces|news|actualite|actualites)\b/.test(plainText) || scale === 'full';
-  const wantsEvents = /\b(?:evenement|evenements|event|events|giveaway|concours|tournoi|tournois)\b/.test(plainText) || scale === 'full';
+  const wantsAnnouncements = /\b(?:annonce|annonces|news|actualite|actualites)\b/.test(plainText);
+  const wantsEvents = /\b(?:evenement|evenements|event|events|giveaway|concours|tournoi|tournois)\b/.test(plainText);
+
+  const explicitKeys = new Set(explicitRoleNames.map(roleKey).filter(Boolean));
+  const explicitCovers = (key) => explicitKeys.has(key);
+  const hasPlainExplicit = explicitRoleNames.some((name) => {
+    const key = roleKey(name);
+    return !key || key === 'member' || key === 'teacher';
+  });
   const baseRoles = [
-    ...(wantsOwner ? [makeRole('Fondateur', 'owner')] : []),
-    makeRole('Administrateur', 'admin'),
-    makeRole('Modérateur', 'mod'),
-    makeRole('Support', 'support'),
-    makeRole(theme.member, roleStyleFor(theme.member, 'member')),
-    ...(wantsAnnouncements ? [makeRole('Annonces', 'notifications')] : []),
+    ...(wantsOwner && !explicitCovers('owner') ? [makeRole('Fondateur', 'owner')] : []),
+    ...(explicitCovers('admin') ? [] : [makeRole('Administrateur', 'admin')]),
+    ...(explicitCovers('mod') ? [] : [makeRole('Modérateur', 'mod')]),
+    ...(explicitCovers('staff') ? [] : [makeRole('Support', 'support')]),
+    ...(explicitCovers('member') || hasPlainExplicit ? [] : [makeRole(theme.member, roleStyleFor(theme.member, 'member'))]),
+    ...(wantsAnnouncements && !explicitCovers('staff') ? [makeRole('Annonces', 'notifications')] : []),
     ...(wantsEvents ? [makeRole('Événements', 'events')] : []),
-    makeRole('Bot', 'bot'),
-    ...(wantsGuest ? [makeRole('Invité', 'guest')] : []),
+    ...(explicitCovers('bot') ? [] : [makeRole('Bot', 'bot')]),
+    ...(wantsGuest && !explicitCovers('member') ? [makeRole('Invité', 'guest')] : []),
   ];
-  const customRoles = explicitRoleNames.map((name) => makeRole(name, roleStyleFor(name)));
-  const themeRoles = (theme.extraRoles || []).map((role) => makeRole(role.name, role.style));
-  const gameRoles = game?.roles?.map((role) => makeRole(role.name, role.style)) || [];
+  const seenCustomKeys = new Set();
+  const customRoles = explicitRoleNames
+    .filter((name) => {
+      const key = roleKey(name);
+      if (!key) return true;
+      if (seenCustomKeys.has(key)) return false;
+      seenCustomKeys.add(key);
+      return true;
+    })
+    .map((name) => makeRole(name, roleStyleFor(name)));
+  const themeRoles = explicitRoleNames.length
+    ? []
+    : (theme.extraRoles || []).map((role) => makeRole(role.name, role.style));
+  const gameRoles = (game?.roles || [])
+    .filter((role) => {
+      const key = roleKey(role.name);
+      return !key || !explicitCovers(key);
+    })
+    .map((role) => makeRole(role.name, role.style));
   const roleBudget = ROLE_LIMITS[scale] || ROLE_LIMITS.standard;
-  const roles = dedupeBy([...baseRoles, ...customRoles, ...themeRoles, ...gameRoles], (role) => plainName(role.name)).slice(0, roleBudget);
+  const roles = dedupeBy([...baseRoles, ...customRoles, ...themeRoles, ...gameRoles], (role) => singularName(role.name)).slice(0, roleBudget);
 
   const variationRng = makeRng(hashString(`${styleSeed}|${text}|${theme.key}|${scale}|categories`));
   const rawCategories = limitPlanCategories(buildCategories(theme, game, explicitChannelNames, explicitCategories, variationRng), intent);
   const styled = applyPlanStyles({ roles, categories: rawCategories }, autoStyles);
   const styledRoles = styled.roles;
-  const categories = styled.categories;
+  const categories = trimCategoriesForRequest(styled.categories, plainText, wantsVoice);
   const cleanStyles = styled.styles || sanitizePlanStyles(autoStyles);
   const memberRole = styledRoles.find((role) => plainName(role.name) === plainName(theme.member))?.name
     || styledRoles.find((role) => !(role.permissions || []).length)?.name
@@ -2065,6 +2213,7 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', serverName = '', 
   const automations = buildAutomations(theme, memberRole, staffRoles, botName, supportCategory, homeCategory).slice(0, limits.automations);
   const panels = limitPlanPanels(buildPanels(theme, categories, memberRole, botName, styledRoles), limits.panels);
   const live = buildLiveSystems(theme);
+  const reconciled = reconcileChannelRefs({ categories, flows, automations });
   const guildName = cleanLabel(serverName, 100).length >= 2
     ? cleanLabel(serverName, 100)
     : suggestGuildName(botName, theme, cleanStyles.serverName, cleanStyles.custom, cleanStyles.recipes.serverName);
@@ -2087,8 +2236,8 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', serverName = '', 
     roles: styledRoles,
     categories,
     commands,
-    flows,
-    automations,
+    flows: reconciled.flows,
+    automations: reconciled.automations,
     panels,
     live,
   });

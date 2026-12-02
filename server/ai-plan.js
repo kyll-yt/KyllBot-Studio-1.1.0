@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { chatComplete } from './ai.js';
 import { sanitizeFlow } from './flows.js';
-import { buildServerPlan, recomputePlanStats } from './server-builder.js';
+import { buildServerPlan, recomputePlanStats, roleKey } from './server-builder.js';
 
 const CACHE_TTL = 20 * 60 * 1000;
 const CACHE_LIMIT = 200;
@@ -280,13 +280,17 @@ ${prompt}
 """
 
 CONTRAINTES :
-- Entre 5 et ${budget.roleBudget} rôles : obligatoirement un rôle fondateur/propriétaire avec la permission administrator, un rôle de modération, le rôle membre, un rôle Bot, puis les rôles propres à la communauté.
+- Entre 5 et ${budget.roleBudget} rôles : un rôle fondateur/propriétaire avec la permission administrator, un rôle de modération, le rôle membre, un rôle Bot, puis uniquement les rôles propres à la communauté.
+- Un seul rôle par fonction : pas de doublon du type "Admin" + "Administrateur" ou "Membre" + "Membres".
 - Entre 3 et ${Math.min(budget.categoryBudget, 4)} catégories, exactement 3 salons par catégorie.
 - Entre 5 et ${Math.min(budget.commandBudget, 6)} commandes réellement utiles, réponse de 150 caractères maximum.
 - Salons vocaux : ${budget.voice}. Éléments à exclure : ${budget.excluded}.
-- Reprends les rôles, salons et catégories explicitement cités dans la demande.
+- Reprends les rôles, salons et catégories explicitement cités dans la demande, avec leurs noms exacts.
+- Si la demande liste des rôles, n'en invente aucun autre en dehors de l'administrateur et du bot.
+- Pertinence obligatoire : chaque rôle et chaque salon doit servir un usage cité ou directement déduit de la demande. Interdit d'ajouter des salons génériques non demandés (memes, suggestions, giveaways, niveaux, classement, statistiques, coups-de-cœur) ou des rôles décoratifs.
+- Un nom de rôle fait 1 à 3 mots, jamais une phrase. Un nom de salon fait 1 à 3 mots en minuscules avec des tirets.
 - Noms : imite ce style, emoji + séparateur : "${budget.roleExample}", "${budget.categoryExample}", "${budget.channelExample}".
-- Les sujets (topic) font 70 caractères maximum et décrivent un usage réel.
+- Les sujets (topic) font 70 caractères maximum et décrivent un usage réel et spécifique.
 - Aucune permission inventée : utilise uniquement ${[...PERMISSIONS].join(', ')}.
 
 FORMAT EXACT :
@@ -339,9 +343,23 @@ Réponds maintenant avec le JSON complet, compact, sans commentaire.`;
   ];
 }
 
+const ROLE_STOPWORDS = new Set([
+  'un', 'une', 'des', 'de', 'du', 'la', 'le', 'les', 'et', 'ou', 'avec', 'pour', 'dans', 'sur', 'aux', 'au', 'par',
+  'mon', 'ma', 'mes', 'ton', 'ta', 'tes', 'ce', 'cette', 'ces', 'tout', 'tous', 'toutes', 'chaque',
+]);
+
+const STRUCTURAL_WORDS = new Set([
+  'salon', 'salons', 'categorie', 'categories', 'commande', 'commandes', 'flux', 'automatisation',
+  'automatisations', 'panneau', 'panneaux', 'role', 'roles',
+]);
+
 function normalizeRole(role, index) {
   const name = cleanRoleName(role?.name);
   if (name.length < 2) return null;
+  const words = norm(name).split(/[^a-z0-9]+/).filter(Boolean);
+  if (!words.length || words.length > 3) return null;
+  if (words.every((word) => ROLE_STOPWORDS.has(word))) return null;
+  if (words.some((word) => STRUCTURAL_WORDS.has(word))) return null;
   const permissions = Array.isArray(role?.permissions)
     ? uniqueBy(role.permissions.map((value) => str(value, 40)).filter((value) => PERMISSIONS.has(value)), (value) => value).slice(0, 10)
     : [];
@@ -357,7 +375,9 @@ function normalizeRole(role, index) {
 
 function normalizeChannel(channel, index) {
   const name = cleanChannelName(channel?.name);
-  if (name.length < 1) return null;
+  if (name.length < 1 || name.length > 40) return null;
+  const words = norm(name).split(/[^a-z0-9]+/).filter(Boolean);
+  if (!words.length || words.length > 4) return null;
   const type = CHANNEL_TYPES.has(channel?.type) ? channel.type : 'text';
   const access = ACCESS.has(channel?.access) ? channel.access : '';
   return {
@@ -440,7 +460,7 @@ function normalizeFlow(flow, index) {
 function normalizeAIPlan(raw, base) {
   const roles = uniqueBy(
     (Array.isArray(raw?.roles) ? raw.roles : []).map(normalizeRole).filter(Boolean),
-    (role) => norm(role.name),
+    (role) => roleKey(role.name) || norm(role.name),
   ).slice(0, Math.max(4, (base.roles || []).length));
 
   const categories = uniqueBy(
@@ -450,10 +470,18 @@ function normalizeAIPlan(raw, base) {
 
   const channelBudget = Math.max(6, (base.stats?.channels || 20));
   let channelCount = 0;
+  const seenChannels = new Set();
   const limitedCategories = categories
     .map((category) => {
       const room = Math.max(0, channelBudget - channelCount);
-      const channels = category.channels.slice(0, Math.min(room, 12));
+      const channels = category.channels
+        .filter((channel) => {
+          const key = `${channel.type}:${norm(channel.name)}`;
+          if (seenChannels.has(key)) return false;
+          seenChannels.add(key);
+          return true;
+        })
+        .slice(0, Math.min(room, 12));
       channelCount += channels.length;
       return { ...category, channels };
     })
