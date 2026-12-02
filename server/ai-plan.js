@@ -1,0 +1,671 @@
+import { createHash } from 'node:crypto';
+import { chatComplete } from './ai.js';
+import { sanitizeFlow } from './flows.js';
+import { buildServerPlan, recomputePlanStats } from './server-builder.js';
+
+const CACHE_TTL = 20 * 60 * 1000;
+const CACHE_LIMIT = 200;
+const FAILURE_TTL = 2 * 60 * 1000;
+const DEFAULT_TIMEOUT = 20000;
+
+const PERMISSIONS = new Set([
+  'administrator',
+  'manageChannels',
+  'manageRoles',
+  'manageMessages',
+  'manageThreads',
+  'kickMembers',
+  'banMembers',
+  'moderateMembers',
+  'manageNicknames',
+  'viewAuditLog',
+  'mentionEveryone',
+  'manageWebhooks',
+  'sendMessages',
+  'embedLinks',
+  'attachFiles',
+  'readMessageHistory',
+  'addReactions',
+  'useExternalEmojis',
+  'connect',
+  'speak',
+  'stream',
+  'muteMembers',
+  'deafenMembers',
+  'moveMembers',
+  'createInstantInvite',
+  'prioritySpeaker',
+]);
+
+const CHANNEL_TYPES = new Set(['text', 'voice', 'announcement', 'forum']);
+const ACCESS = new Set(['', 'readonly', 'staff']);
+const TRIGGERS = new Set(['join', 'leave', 'keyword', 'reaction', 'button', 'schedule', 'booster', 'botJoin', 'automation', 'dm', 'slash']);
+const BLOCK_TYPES = new Set(['message', 'dm', 'role', 'react', 'wait', 'typing', 'thread', 'log', 'poll', 'level']);
+
+const CACHE = new Map();
+const FAILURES = new Map();
+
+let providerDownUntil = 0;
+let providerFailures = 0;
+
+function providersDown() {
+  return Date.now() < providerDownUntil;
+}
+
+function noteProviderResult(ok) {
+  if (ok) {
+    providerFailures = 0;
+    providerDownUntil = 0;
+    return;
+  }
+  providerFailures += 1;
+  if (providerFailures >= 2) providerDownUntil = Date.now() + 2 * 60 * 1000;
+}
+
+const str = (value, max = 300) => String(value ?? '').trim().slice(0, max);
+
+function norm(value) {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+function slug(value, max = 32) {
+  return norm(value)
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/-{2,}/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, max);
+}
+
+function hexColor(value, fallback = '#7c5cff') {
+  const hex = String(value || '').replace('#', '').trim();
+  return /^[0-9a-f]{6}$/i.test(hex) ? `#${hex.toLowerCase()}` : fallback;
+}
+
+function cleanChannelName(value) {
+  return String(value || '')
+    .replace(/^#+/, '')
+    .replace(/[\\/:*?"<>|@`]/g, '')
+    .replace(/\s+/g, '-')
+    .toLowerCase()
+    .trim()
+    .slice(0, 100);
+}
+
+function cleanRoleName(value) {
+  return String(value || '')
+    .replace(/^@+/, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 100);
+}
+
+function uniqueBy(items, keyFn) {
+  const seen = new Set();
+  return items.filter((item) => {
+    const key = keyFn(item);
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function aiEnabled(flag) {
+  if (flag === false) return false;
+  const mode = norm(process.env.AI_BUILDER || 'auto');
+  return !['off', '0', 'false', 'local', 'disabled'].includes(mode);
+}
+
+function timeoutMs() {
+  const value = Number(process.env.AI_BUILDER_TIMEOUT_MS);
+  return Number.isFinite(value) && value >= 3000 ? Math.min(value, 60000) : DEFAULT_TIMEOUT;
+}
+
+function cacheKey(payload) {
+  return createHash('sha1').update(JSON.stringify(payload)).digest('hex');
+}
+
+function readCache(key) {
+  const entry = CACHE.get(key);
+  if (!entry || Date.now() - entry.at > CACHE_TTL) {
+    CACHE.delete(key);
+    return null;
+  }
+  return entry.plan;
+}
+
+function writeCache(key, plan) {
+  CACHE.set(key, { plan, at: Date.now() });
+  if (CACHE.size > CACHE_LIMIT) CACHE.delete(CACHE.keys().next().value);
+  return plan;
+}
+
+function recentFailure(key) {
+  const at = FAILURES.get(key);
+  if (!at) return false;
+  if (Date.now() - at > FAILURE_TTL) {
+    FAILURES.delete(key);
+    return false;
+  }
+  return true;
+}
+
+function markFailure(key) {
+  FAILURES.set(key, Date.now());
+  if (FAILURES.size > CACHE_LIMIT) FAILURES.delete(FAILURES.keys().next().value);
+}
+
+function balancedObject(text, start) {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let index = start; index < text.length; index += 1) {
+    const char = text[index];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === '\\') escaped = true;
+      else if (char === '"') inString = false;
+      continue;
+    }
+    if (char === '"') {
+      inString = true;
+      continue;
+    }
+    if (char === '{') depth += 1;
+    else if (char === '}') {
+      depth -= 1;
+      if (depth === 0) return text.slice(start, index + 1);
+    }
+  }
+  return null;
+}
+
+function extractJSON(text) {
+  const raw = String(text || '').replace(/```(?:json)?/gi, '').trim();
+  if (!raw) return null;
+  const candidates = [];
+  for (let index = 0; index < raw.length; index += 1) {
+    if (raw[index] !== '{') continue;
+    const candidate = balancedObject(raw, index);
+    if (candidate) candidates.push(candidate);
+    if (candidates.length >= 4) break;
+  }
+  for (const candidate of candidates) {
+    const parsed = parseObject(candidate);
+    if (parsed) return parsed;
+  }
+  return salvageJSON(raw);
+}
+
+function parseObject(body) {
+  for (const attempt of [body, body.replace(/,\s*([}\]])/g, '$1')]) {
+    try {
+      const parsed = JSON.parse(attempt);
+      if (parsed && typeof parsed === 'object') return parsed;
+    } catch {
+      // Try the repaired version or the next candidate.
+    }
+  }
+  return null;
+}
+
+function salvageJSON(raw) {
+  const start = raw.indexOf('{');
+  if (start === -1) return null;
+  const stack = [];
+  const cuts = [];
+  let inString = false;
+  let escaped = false;
+  for (let index = start; index < raw.length; index += 1) {
+    const char = raw[index];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === '\\') escaped = true;
+      else if (char === '"') inString = false;
+      continue;
+    }
+    if (char === '"') {
+      inString = true;
+      continue;
+    }
+    if (char === '{' || char === '[') stack.push(char);
+    else if (char === '}' || char === ']') stack.pop();
+    else if (char === ',') cuts.push({ at: index, stack: [...stack] });
+    if (stack.length === 0) break;
+  }
+  for (let index = cuts.length - 1; index >= Math.max(0, cuts.length - 120); index -= 1) {
+    const { at, stack: open } = cuts[index];
+    const closers = open
+      .slice()
+      .reverse()
+      .map((char) => (char === '{' ? '}' : ']'))
+      .join('');
+    const parsed = parseObject(`${raw.slice(start, at)}${closers}`);
+    if (parsed && (parsed.roles || parsed.categories || parsed.flows)) return parsed;
+  }
+  return null;
+}
+
+function budgets(base) {
+  return {
+    roleBudget: Math.max(5, (base.roles || []).length),
+    categoryBudget: Math.max(3, (base.categories || []).length),
+    commandBudget: Math.max(5, (base.commands || []).length),
+    flowBudget: Math.max(3, (base.flows || []).length),
+    excluded: (base.intent?.exclusions || []).map((entry) => entry.label).join(', ') || 'aucune',
+    voice: base.intent?.wantsVoice ? 'oui' : 'non',
+    roleExample: (base.roles || [])[0]?.name || '👑 Fondateur',
+    categoryExample: (base.categories || [])[0]?.name || '🚀・Accueil',
+    channelExample: (base.categories || [])[0]?.channels?.[0]?.name || '📢・annonces',
+  };
+}
+
+const SYSTEM = [
+  'Tu es un architecte de serveurs Discord et un expert en communautés.',
+  'Tu conçois des serveurs cohérents, utiles et bien nommés, jamais génériques.',
+  'Tu réponds UNIQUEMENT avec un objet JSON valide et compact, sur une seule ligne, sans texte autour ni balise de code.',
+  'Tu écris en français, avec des noms courts, clairs et sans doublon.',
+].join(' ');
+
+function buildStructureMessages(prompt, base) {
+  const budget = budgets(base);
+
+  const user = `Construis la structure du serveur Discord demandé.
+
+DEMANDE DE L'UTILISATEUR :
+"""
+${prompt}
+"""
+
+CONTRAINTES :
+- Entre 5 et ${budget.roleBudget} rôles : obligatoirement un rôle fondateur/propriétaire avec la permission administrator, un rôle de modération, le rôle membre, un rôle Bot, puis les rôles propres à la communauté.
+- Entre 3 et ${Math.min(budget.categoryBudget, 4)} catégories, exactement 3 salons par catégorie.
+- Entre 5 et ${Math.min(budget.commandBudget, 6)} commandes réellement utiles, réponse de 150 caractères maximum.
+- Salons vocaux : ${budget.voice}. Éléments à exclure : ${budget.excluded}.
+- Reprends les rôles, salons et catégories explicitement cités dans la demande.
+- Noms : imite ce style, emoji + séparateur : "${budget.roleExample}", "${budget.categoryExample}", "${budget.channelExample}".
+- Les sujets (topic) font 70 caractères maximum et décrivent un usage réel.
+- Aucune permission inventée : utilise uniquement ${[...PERMISSIONS].join(', ')}.
+
+FORMAT EXACT :
+{"guildName":"nom du serveur","summary":"une phrase","memberRole":"nom exact d'un rôle","staffRoles":["nom exact d'un rôle staff"],"supportCategory":"nom exact d'une catégorie","roles":[{"name":"👑 Fondateur","color":"#f5b942","permissions":["administrator"],"hoist":true,"mentionable":false}],"categories":[{"name":"🚀・Accueil","channels":[{"name":"annonces","type":"text","topic":"Annonces officielles","access":"readonly"}]}],"commands":[{"name":"accueil","description":"Affiche l'accueil","response":"Bienvenue {user} sur **{server}** !"}]}
+
+RÈGLES POUR LES SALONS :
+- type ∈ text, voice, announcement, forum.
+- access ∈ readonly (lecture seule), staff (staff uniquement), "" (public).
+- Le nom ne contient ni "#" ni espace.
+
+Réponds maintenant avec le JSON complet, compact, sans commentaire.`;
+
+  return [
+    { role: 'system', content: SYSTEM },
+    { role: 'user', content: user },
+  ];
+}
+
+function buildFlowsMessages(prompt, base, structure) {
+  const budget = budgets(base);
+  const channels = (structure.categories || []).flatMap((category) => category.channels.map((channel) => channel.name));
+  const roles = (structure.roles || []).map((role) => role.name);
+
+  const user = `Conçois les flux automatiques du serveur Discord décrit ci-dessous.
+
+DEMANDE DE L'UTILISATEUR :
+"""
+${prompt}
+"""
+
+SALONS DISPONIBLES (noms exacts) : ${channels.join(', ') || 'aucun'}
+RÔLES DISPONIBLES (noms exacts) : ${roles.join(', ') || 'aucun'}
+
+CONTRAINTES :
+- Entre 3 et ${budget.flowBudget} flux, chacun avec 3 à 5 blocs, utiles à cette communauté.
+- Utilise uniquement les salons et rôles listés ci-dessus.
+- trigger.type ∈ ${[...TRIGGERS].join(', ')}.
+- blocks[].type ∈ ${[...BLOCK_TYPES].join(', ')}.
+- Champs par bloc : message {channel, text} ; dm {text} ; role {action: add|remove, role} ; react {emoji} ; wait {seconds} ; typing {seconds} ; thread {name} ; log {text} ; poll {channel, question, options} ; level {amount}.
+- Textes de 250 caractères maximum. Variables : {user}, {server}, {{user.mention}}, {{user.name}}, {{server.name}}.
+
+FORMAT EXACT :
+{"flows":[{"name":"🚪 Arrivée","description":"Accueille les nouveaux membres","trigger":{"type":"join"},"blocks":[{"type":"message","channel":"#bienvenue","text":"Bienvenue {{user.mention}} !"},{"type":"role","action":"add","role":"Membre"},{"type":"dm","text":"Bienvenue sur {{server.name}} !"}]}]}
+
+Réponds maintenant avec le JSON complet, compact, sans commentaire.`;
+
+  return [
+    { role: 'system', content: SYSTEM },
+    { role: 'user', content: user },
+  ];
+}
+
+function normalizeRole(role, index) {
+  const name = cleanRoleName(role?.name);
+  if (name.length < 2) return null;
+  const permissions = Array.isArray(role?.permissions)
+    ? uniqueBy(role.permissions.map((value) => str(value, 40)).filter((value) => PERMISSIONS.has(value)), (value) => value).slice(0, 10)
+    : [];
+  const palette = ['#f5b942', '#e05c5c', '#4aa3ff', '#41c48b', '#b57cff', '#ff8a5c', '#5cc8d7'];
+  return {
+    name,
+    color: hexColor(role?.color, palette[index % palette.length]),
+    permissions,
+    hoist: Boolean(role?.hoist),
+    mentionable: Boolean(role?.mentionable),
+  };
+}
+
+function normalizeChannel(channel, index) {
+  const name = cleanChannelName(channel?.name);
+  if (name.length < 1) return null;
+  const type = CHANNEL_TYPES.has(channel?.type) ? channel.type : 'text';
+  const access = ACCESS.has(channel?.access) ? channel.access : '';
+  return {
+    name,
+    type,
+    topic: str(channel?.topic, 180),
+    access: type === 'voice' ? '' : access,
+    _index: index,
+  };
+}
+
+function normalizeCategory(category, index) {
+  const name = str(category?.name, 100) || `📁・catégorie-${index + 1}`;
+  const channels = uniqueBy(
+    (Array.isArray(category?.channels) ? category.channels : [])
+      .map((channel, position) => normalizeChannel(channel, position))
+      .filter(Boolean),
+    (channel) => `${channel.type}:${norm(channel.name)}`,
+  );
+  if (!channels.length) return null;
+  return {
+    key: slug(name, 30) || `categorie-${index + 1}`,
+    name,
+    priority: index + 1,
+    channels: channels.map(({ _index, ...channel }) => channel),
+  };
+}
+
+function normalizeCommand(command, base, index) {
+  const name = slug(command?.name, 32);
+  if (name.length < 2) return null;
+  const description = str(command?.description, 100) || `Commande ${name}`;
+  const response = str(command?.response, 1200);
+  if (!response) return null;
+  return {
+    name,
+    description,
+    response,
+    embed: {
+      title: `✨ ${description.slice(0, 90)}`,
+      description: '',
+      color: base.theme?.accent || '#7c5cff',
+      footer: `KyllBot Studio • ${base.theme?.label || 'KyllBot'}`,
+    },
+    cooldown: 3 + (index % 3),
+    variants: [],
+    variantMode: false,
+    enabled: true,
+  };
+}
+
+function normalizeFlow(flow, index) {
+  const name = str(flow?.name, 60);
+  if (name.length < 2) return null;
+  const blocks = Array.isArray(flow?.blocks) ? flow.blocks.filter((block) => BLOCK_TYPES.has(block?.type)) : [];
+  if (blocks.length < 2) return null;
+  const triggerType = TRIGGERS.has(flow?.trigger?.type) ? flow.trigger.type : 'join';
+  try {
+    const flowPlan = sanitizeFlow({
+      name,
+      description: str(flow?.description, 200),
+      trigger: { ...(flow?.trigger || {}), type: triggerType },
+      blocks,
+    });
+    if (!flowPlan.blocks || flowPlan.blocks.length < 2) return null;
+    return {
+      name: flowPlan.name,
+      description: flowPlan.description,
+      trigger: flowPlan.trigger,
+      blocks: flowPlan.blocks,
+      enabled: true,
+      variables: flowPlan.variables,
+      _index: index,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function normalizeAIPlan(raw, base) {
+  const roles = uniqueBy(
+    (Array.isArray(raw?.roles) ? raw.roles : []).map(normalizeRole).filter(Boolean),
+    (role) => norm(role.name),
+  ).slice(0, Math.max(4, (base.roles || []).length));
+
+  const categories = uniqueBy(
+    (Array.isArray(raw?.categories) ? raw.categories : []).map(normalizeCategory).filter(Boolean),
+    (category) => norm(category.name),
+  ).slice(0, Math.max(2, (base.categories || []).length));
+
+  const channelBudget = Math.max(6, (base.stats?.channels || 20));
+  let channelCount = 0;
+  const limitedCategories = categories
+    .map((category) => {
+      const room = Math.max(0, channelBudget - channelCount);
+      const channels = category.channels.slice(0, Math.min(room, 12));
+      channelCount += channels.length;
+      return { ...category, channels };
+    })
+    .filter((category) => category.channels.length);
+
+  const commands = uniqueBy(
+    (Array.isArray(raw?.commands) ? raw.commands : []).map((command, index) => normalizeCommand(command, base, index)).filter(Boolean),
+    (command) => command.name,
+  ).slice(0, Math.max(4, (base.commands || []).length));
+
+  const flows = uniqueBy(
+    (Array.isArray(raw?.flows) ? raw.flows : []).map(normalizeFlow).filter(Boolean),
+    (flow) => norm(flow.name),
+  )
+    .slice(0, Math.max(2, (base.flows || []).length))
+    .map(({ _index, ...flow }) => flow);
+
+  return {
+    guildName: str(raw?.guildName, 100),
+    summary: str(raw?.summary, 200),
+    memberRole: str(raw?.memberRole, 100),
+    staffRoles: (Array.isArray(raw?.staffRoles) ? raw.staffRoles : []).map((value) => str(value, 100)).filter(Boolean).slice(0, 4),
+    supportCategory: str(raw?.supportCategory, 100),
+    roles,
+    categories: limitedCategories,
+    commands,
+    flows,
+  };
+}
+
+function channelBySlug(categories, wanted) {
+  const target = slug(wanted, 60);
+  if (!target) return '';
+  const all = (categories || []).flatMap((category) => category.channels || []);
+  const exact = all.find((channel) => slug(channel.name, 60) === target);
+  if (exact) return exact.name;
+  const partial = all.find((channel) => {
+    const key = slug(channel.name, 60);
+    return key && (key.includes(target) || target.includes(key));
+  });
+  return partial ? partial.name : '';
+}
+
+function fallbackChannel(categories) {
+  const all = (categories || []).flatMap((category) => category.channels || []);
+  const staffCategory = (categories || []).find((category) =>
+    /staff|support|equipe|coulisses|admin|moderation|secret|ticket/.test(norm(category.name)),
+  );
+  const staffChannel = (staffCategory?.channels || []).find((channel) => channel.type !== 'voice');
+  return staffChannel?.name || all.find((channel) => channel.type !== 'voice')?.name || all[0]?.name || '';
+}
+
+function resolveChannelRefs(value, categories, fallback = '') {
+  if (typeof value === 'string') {
+    if (!value.startsWith('#')) return value;
+    const name = channelBySlug(categories, value.slice(1)) || fallback;
+    return name ? `#${name}` : value;
+  }
+  if (Array.isArray(value)) return value.map((entry) => resolveChannelRefs(entry, categories, fallback));
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, entry]) => [key, resolveChannelRefs(entry, categories, fallback)]),
+    );
+  }
+  return value;
+}
+
+function alignPanels(panels, categories) {
+  return (panels || [])
+    .map((panel) => {
+      const name = channelBySlug(categories, panel.channelName);
+      return name ? { ...panel, channelName: name } : null;
+    })
+    .filter(Boolean);
+}
+
+function remapStrings(value, map) {
+  if (typeof value === 'string') {
+    let next = value;
+    for (const [from, to] of map) {
+      if (from && to && from !== to) next = next.split(from).join(to);
+    }
+    return next;
+  }
+  if (Array.isArray(value)) return value.map((entry) => remapStrings(entry, map));
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, remapStrings(entry, map)]));
+  }
+  return value;
+}
+
+function mergePlan(base, ai) {
+  const plan = { ...base };
+  const rolesReplaced = ai.roles.length >= 4;
+  const categoriesReplaced = ai.categories.length >= 3;
+  const replacedStructure = rolesReplaced || categoriesReplaced;
+
+  if (rolesReplaced) plan.roles = ai.roles;
+  if (categoriesReplaced) plan.categories = ai.categories;
+  if (ai.commands.length >= 5) plan.commands = ai.commands;
+  if (ai.flows.length >= 3) plan.flows = ai.flows;
+  if (ai.guildName.length >= 2) plan.guildName = ai.guildName;
+  if (ai.summary.length >= 10) plan.summary = ai.summary;
+
+  const memberRole = [ai.memberRole, ...ai.roles.map((role) => role.name)]
+    .find((name) => name && ai.roles.some((role) => norm(role.name) === norm(name)))
+    || ai.roles.find((role) => !role.permissions.length)?.name
+    || '';
+  const supportCategory = ai.supportCategory
+    || ai.categories.find((category) => /support|ticket|aide|entraide/.test(norm(category.name)))?.name
+    || '';
+
+  if (replacedStructure) {
+    const baseMember = (base.roles || []).find((role) => !(role.permissions || []).length)?.name || '';
+    const baseSupport = (base.categories || []).find((category) => category.key === 'support')?.name || '';
+    const map = [
+      [baseMember, memberRole],
+      [baseSupport, supportCategory],
+      ...(base.roles || [])
+        .filter((role) => (role.permissions || []).length)
+        .map((role) => [role.name, ai.staffRoles[0] || role.name]),
+    ].filter(([from, to]) => from && to && from !== to);
+    if (map.length) {
+      plan.automations = remapStrings(base.automations || [], map);
+      plan.panels = remapStrings(base.panels || [], map);
+      plan.live = remapStrings(base.live || [], map);
+    }
+    if (categoriesReplaced) {
+      const fallback = fallbackChannel(plan.categories);
+      plan.panels = alignPanels(plan.panels || [], plan.categories);
+      plan.automations = resolveChannelRefs(plan.automations || [], plan.categories, fallback);
+      plan.live = resolveChannelRefs(plan.live || [], plan.categories, fallback);
+      plan.flows = resolveChannelRefs(plan.flows || [], plan.categories, '');
+    }
+  }
+
+  plan.intent = {
+    ...(base.intent || {}),
+    generatedBy: 'ai',
+    aiModel: str(process.env.OPENAI_MODEL || (process.env.OPENAI_API_KEY ? 'openai' : 'free'), 60),
+    aiAt: new Date().toISOString(),
+  };
+  return recomputePlanStats(plan);
+}
+
+async function requestJSON(messages, maxTokens, label) {
+  const limit = timeoutMs();
+  const debug = process.env.AI_PLAN_DEBUG === '1';
+  let text = await chatComplete({ messages, maxTokens, temperature: 0.5, json: true, timeoutMs: limit });
+  if (debug) {
+    console.error(`[ai-plan] ${label} raw:`, String(text || '').length, String(text || '').slice(-160));
+  }
+  let parsed = extractJSON(text);
+  if (parsed) return parsed;
+
+  const retry = await chatComplete({
+    messages: [
+      ...messages,
+      { role: 'assistant', content: str(text, 4000) || '{}' },
+      { role: 'user', content: 'Ton JSON est invalide, tronqué ou trop long. Renvoie uniquement le JSON complet et compact, sans texte ni balise de code.' },
+    ],
+    maxTokens,
+    temperature: 0.2,
+    json: true,
+    timeoutMs: limit,
+  });
+  if (debug) console.error(`[ai-plan] ${label} retry raw:`, String(retry || '').length, String(retry || '').slice(-160));
+  return extractJSON(retry);
+}
+
+export async function generateServerPlan(prompt, options = {}) {
+  const { botName = 'KyllBot', serverName = '', styles = {}, styleSeed = '', cacheKey: scope = '', useAI = true } = options;
+  const base = buildServerPlan(prompt, { botName, styles, serverName, styleSeed });
+  if (!aiEnabled(useAI)) return base;
+
+  const key = cacheKey({ scope, prompt, botName, serverName, styles, styleSeed });
+  const cached = readCache(key);
+  if (cached) return cached;
+  if (recentFailure(key) || providersDown()) return base;
+
+  try {
+    const structure = await requestJSON(buildStructureMessages(prompt, base), 2600, 'structure');
+    if (!structure) {
+      noteProviderResult(false);
+      markFailure(key);
+      return base;
+    }
+    const aiPlan = normalizeAIPlan(structure, base);
+    if (process.env.AI_PLAN_DEBUG === '1') {
+      console.error('[ai-plan] normalized:', {
+        keys: Object.keys(structure),
+        roles: aiPlan.roles.length,
+        categories: aiPlan.categories.length,
+        channels: aiPlan.categories.reduce((total, category) => total + category.channels.length, 0),
+        commands: aiPlan.commands.length,
+      });
+    }
+    if (aiPlan.roles.length < 4 && aiPlan.categories.length < 3) {
+      noteProviderResult(false);
+      markFailure(key);
+      return base;
+    }
+    noteProviderResult(true);
+
+    const flows = await requestJSON(buildFlowsMessages(prompt, base, aiPlan), 1600, 'flows');
+    const aiFlows = flows ? normalizeAIPlan({ flows: flows.flows }, base).flows : [];
+    if (process.env.AI_PLAN_DEBUG === '1') console.error('[ai-plan] flows:', aiFlows.length);
+
+    return writeCache(key, mergePlan(base, { ...aiPlan, flows: aiFlows }));
+  } catch {
+    noteProviderResult(false);
+    markFailure(key);
+    return base;
+  }
+}

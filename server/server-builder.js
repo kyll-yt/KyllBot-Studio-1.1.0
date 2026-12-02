@@ -590,7 +590,7 @@ function limitPlanPanels(panels, limit) {
     .slice(0, limit);
 }
 
-function recomputePlanStats(plan) {
+export function recomputePlanStats(plan) {
   const categories = plan.categories || [];
   const channels = categories.flatMap((category) => category.channels || []);
   plan.stats = {

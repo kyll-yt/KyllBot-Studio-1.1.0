@@ -215,4 +215,61 @@ function appendAIConversation(bot, entries) {
   return clean;
 }
 
-export { AI_LOG_LIMIT, aiHistoryKey, appendAIConversation, askAI, readAIHistory, rememberAIMessage };
+const OPENAI_DEFAULT_BASE = 'https://api.openai.com/v1';
+
+async function chatComplete({ messages, maxTokens = 600, temperature = 0.4, model = '', json = false, timeoutMs = 15000 } = {}) {
+  if (!Array.isArray(messages) || !messages.length) return null;
+  const limit = Math.min(Math.max(Number(maxTokens) || 600, 50), 8000);
+  const key = process.env.OPENAI_API_KEY;
+  const baseUrl = String(process.env.OPENAI_BASE_URL || OPENAI_DEFAULT_BASE).replace(/\/+$/, '');
+  const attempts = [];
+
+  if (key) {
+    attempts.push({
+      url: `${baseUrl}/chat/completions`,
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: {
+        model: model || process.env.OPENAI_MODEL || 'gpt-4o-mini',
+        messages,
+        max_tokens: limit,
+        temperature,
+        ...(json ? { response_format: { type: 'json_object' } } : {}),
+      },
+      timeout: Math.max(Number(timeoutMs) || 15000, 10000),
+    });
+  }
+
+  attempts.push(
+    {
+      url: 'https://text.pollinations.ai/openai',
+      headers: { 'Content-Type': 'application/json' },
+      body: { model: 'openai-fast', messages, max_tokens: limit, temperature },
+      timeout: Number(timeoutMs) || 15000,
+    },
+    {
+      url: 'https://api.llm7.io/v1/chat/completions',
+      headers: { 'Content-Type': 'application/json' },
+      body: { model: 'gpt-oss:20b', messages, max_tokens: limit, temperature },
+      timeout: Number(timeoutMs) || 15000,
+    },
+  );
+
+  for (const attempt of attempts) {
+    try {
+      const response = await fetch(attempt.url, {
+        method: 'POST',
+        headers: attempt.headers,
+        body: JSON.stringify(attempt.body),
+        signal: AbortSignal.timeout(attempt.timeout),
+      });
+      if (!response.ok) continue;
+      const text = aiResponseText(await response.json());
+      if (text) return text;
+    } catch {
+      // Try the next provider.
+    }
+  }
+  return null;
+}
+
+export { AI_LOG_LIMIT, aiHistoryKey, appendAIConversation, askAI, chatComplete, readAIHistory, rememberAIMessage };

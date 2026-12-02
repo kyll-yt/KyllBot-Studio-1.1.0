@@ -90,7 +90,8 @@ import {
   publicShop,
 } from './plans.js';
 import { sanitizeScheduledMessage, scheduledMessageLabel } from './scheduled.js';
-import { buildServerPlan, filterServerPlan } from './server-builder.js';
+import { generateServerPlan } from './ai-plan.js';
+import { filterServerPlan } from './server-builder.js';
 import {
   sanitizeSavedMessage,
   savedMessageHasEmbed,
@@ -1662,7 +1663,16 @@ app.post(
     const styleSeed = str(req.body?.styleSeed, 80);
     const serverName = str(req.body?.serverName, 100);
     const options = builderOptionsFromBody(req.body);
-    const plan = filterServerPlan(buildServerPlan(prompt, { botName: bot.name, styles, serverName, styleSeed }), options);
+    const plan = filterServerPlan(
+      await generateServerPlan(prompt, {
+        botName: bot.name,
+        styles,
+        serverName,
+        styleSeed,
+        cacheKey: `${req.user.id}:${bot.id}:preview`,
+      }),
+      options,
+    );
     res.json({ plan, guildId });
   }),
 );
@@ -1683,7 +1693,16 @@ app.post(
     const styles = req.body?.styles && typeof req.body.styles === 'object' ? req.body.styles : {};
     const styleSeed = str(req.body?.styleSeed, 80);
     const serverName = str(req.body?.serverName, 100);
-    const plan = filterServerPlan(buildServerPlan(prompt, { botName: bot.name, styles, serverName, styleSeed }), options);
+    const plan = filterServerPlan(
+      await generateServerPlan(prompt, {
+        botName: bot.name,
+        styles,
+        serverName,
+        styleSeed,
+        cacheKey: `${req.user.id}:${bot.id}:preview`,
+      }),
+      options,
+    );
     const result = await applyServerPlan(bot.id, guildId, plan, options);
 
     let sync = null;
@@ -1748,7 +1767,14 @@ app.post(
 
     const styles = req.body?.styles && typeof req.body.styles === 'object' ? req.body.styles : {};
     const styleSeed = str(req.body?.styleSeed, 80);
-    const plan = buildServerPlan(prompt, { botName: bot.name, styles, styleSeed });
+    const serverName = str(req.body?.serverName, 100);
+    const plan = await generateServerPlan(prompt, {
+      botName: bot.name,
+      styles,
+      serverName,
+      styleSeed,
+      cacheKey: `${req.user.id}:${bot.id}:preview`,
+    });
     const history = bot.builderHistory?.[guildId] || null;
     const targetServer = (bot.discord?.servers || []).find(
       (server) => server.guildId === guildId || server.id === guildId,
