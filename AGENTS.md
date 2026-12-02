@@ -30,6 +30,12 @@
 - Pas de doublon sémantique : signaler/signalements, support/tickets, entraînement/exercices, rapports/débriefing.
 - `QUALITY_WORDS` évite de créer un salon à partir d'un adjectif (« des salons utiles » → pas de `#utiles`).
 
+## 24/7 des bots
+- `startBotWatchdog()` (discord-runtime.js) : toutes les 60 s, relance les bots `tokenEnc` + `status !== 'offline'` qui ne sont pas `client.isReady()`, backoff 20 s → 10 min.
+- `startKeepAlive()` (index.js) : ping `KEEPALIVE_URL` ou `RENDER_EXTERNAL_URL` toutes les 10 min (empêche la veille Render).
+- `/healthz` renvoie `bots: {total, online, starting, error}`.
+- Un bot arrêté par l'utilisateur (`status: offline`) ne doit jamais être relancé par le watchdog.
+
 ## Déploiement
 - GitHub `kyll-yt/KyllBot-Studio-1.1.0` branche `main` → Render (auto-deploy), live : `https://kyllbot-studio-1-1-0.onrender.com`.
 - Vérifier après push : `curl https://kyllbot-studio-1-1-0.onrender.com/healthz` puis un `POST /api/bots/:id/server-builder/preview`.

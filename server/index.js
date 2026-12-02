@@ -60,6 +60,7 @@ import {
   sendTestMessage,
   shutdownBots,
   startBot,
+  startBotWatchdog,
   stopBot,
   syncBotCommands,
   syncDiscordMetadata,
@@ -272,7 +273,18 @@ function healthDetails() {
 
 app.get('/healthz', (req, res) => {
   res.set('Cache-Control', 'no-store');
-  res.json({ ok: true });
+  const bots = { total: 0, online: 0, starting: 0, error: 0 };
+  for (const ws of Object.values(db.workspaces || {})) {
+    for (const bot of ws.bots || []) {
+      if (!bot.tokenEnc || bot.status === 'offline') continue;
+      bots.total += 1;
+      const runtime = getBotRuntime(bot.id);
+      if (runtime.status === 'online') bots.online += 1;
+      else if (runtime.status === 'starting') bots.starting += 1;
+      else if (runtime.status === 'error') bots.error += 1;
+    }
+  }
+  res.json({ ok: true, bots });
 });
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -3138,6 +3150,20 @@ for (const workspace of Object.values(db.workspaces || {})) {
 }
 if (migratedAtBoot) persist();
 
+function startKeepAlive() {
+  if (process.env.KEEPALIVE === '0') return;
+  const base = String(process.env.KEEPALIVE_URL || process.env.RENDER_EXTERNAL_URL || '').trim();
+  if (!base) return;
+  const url = /\/healthz$/.test(base) ? base : `${base.replace(/\/+$/, '')}/healthz`;
+  const interval = Math.max(60000, Number(process.env.KEEPALIVE_MS || 10 * 60 * 1000));
+  const ping = () => {
+    fetch(url, { signal: AbortSignal.timeout(15000) }).catch(() => {});
+  };
+  setTimeout(ping, 30000).unref?.();
+  setInterval(ping, interval).unref?.();
+  console.log(`  Keep-alive : ${url} toutes les ${Math.round(interval / 60000)} min.`);
+}
+
 app.listen(PORT, '0.0.0.0', () => {
   try {
     fs.writeFileSync(PID_FILE, String(process.pid));
@@ -3153,6 +3179,8 @@ app.listen(PORT, '0.0.0.0', () => {
   }
   if (migrated) persist();
   autostartBots();
+  startBotWatchdog();
+  startKeepAlive();
   console.log('');
 });
 

@@ -44,6 +44,11 @@ shell avant `npm start` :
 | `MAIL_FROM` | Expéditeur des emails, ex. `KyllBot Studio <no-reply@kyllbot.studio>`. |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Identifiants OAuth Google. |
 | `COOKIE_SECURE=1` | Force le cookie de session en `Secure` (HTTPS). |
+| `KEEPALIVE_URL` | URL pingée toutes les 10 min pour éviter la mise en veille (détectée via `RENDER_EXTERNAL_URL` sur Render). |
+| `KEEPALIVE=0` | Désactive le keep-alive. |
+| `KEEPALIVE_MS` | Intervalle du keep-alive (défaut `600000`). |
+| `BOT_WATCHDOG=0` | Désactive la surveillance des connexions Discord. |
+| `BOT_WATCHDOG_MS` | Intervalle de la surveillance (défaut `60000`). |
 
 ### Google OAuth
 
@@ -103,8 +108,28 @@ L'API REST est sous `/api` : `auth`, `me`, `workspace`, `bots`, `commands`, `aut
 - Contrôle d'origine sur les requêtes sensibles et isolation des espaces par compte.
 - Tokens Discord chiffrés au repos avec AES-256-GCM ; ils ne sont jamais réaffichés en clair.
 
+## Garder le bot connecté 24/7
+
+Trois mécanismes sont en place :
+
+1. **Reconnexion automatique** : toutes les 60 s, le studio vérifie chaque bot censé être en ligne.
+   S'il est déconnecté, il le relance avec un délai croissant (20 s → 10 min max). Un bot arrêté
+   manuellement (`status: offline`) n'est jamais relancé.
+2. **Keep-alive HTTP** : l'application se ping elle-même toutes les 10 min (`KEEPALIVE_URL` ou
+   `RENDER_EXTERNAL_URL`), ce qui empêche la mise en veille de l'instance Render gratuite.
+3. **Redémarrage** : au démarrage, `autostartBots()` reconnecte tous les bots enregistrés.
+
+`GET /healthz` renvoie l'état : `{"ok":true,"bots":{"total":1,"online":1,"starting":0,"error":0}}`.
+
+**Limite de l'offre gratuite Render** : le keep-alive ne peut rien faire si l'instance est déjà
+endormie (le processus est arrêté, donc il ne ping plus). Ajoutez un moniteur externe gratuit
+(UptimeRobot, cron-job.org) sur `https://<ton-service>.onrender.com/healthz` toutes les 5 min :
+c'est lui qui réveille l'instance, le keep-alive interne la maintient ensuite éveillée.
+Pour un vrai 24/7 sans astuce, utilisez une instance Render payante ou un hébergement dédié.
+
 ## Limites connues
 
-- Stockage JSON mono-processus, adapté à la démo et aux petites instances.
+- Stockage JSON mono-processus, adapté à la démo et aux petites instances (Supabase recommandé en production).
+- Les bots tournent dans le processus web : si l'instance s'arrête (veille, quota, redéploiement), ils se déconnectent puis se reconnectent au redémarrage.
 - L'envoi réel des emails et la connexion Google nécessitent les clés décrites ci-dessus.
 - La facturation et les paiements sont simulés.

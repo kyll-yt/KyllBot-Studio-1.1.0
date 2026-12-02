@@ -180,6 +180,7 @@ function ensureRuntime(botId) {
       mode: null,
       intents: [],
       lastError: null,
+      lastErrorAt: null,
       warning: null,
       lastSyncAt: null,
       commandCount: 0,
@@ -219,6 +220,7 @@ export function getBotRuntime(botId) {
       mode: null,
       intents: [],
       lastError: null,
+      lastErrorAt: null,
       warning: null,
       lastSyncAt: null,
       commandCount: 0,
@@ -4803,6 +4805,7 @@ function attachHandlers(client, botId) {
   });
   client.on(Events.ShardDisconnect, (event) => {
     runtime.status = 'error';
+    runtime.lastErrorAt = Date.now();
     runtime.lastError = `Déconnecté de Discord (code ${event?.code || 'inconnu'}).`;
     log(runtime, 'warn', runtime.lastError);
   });
@@ -4816,6 +4819,7 @@ function attachHandlers(client, botId) {
     log(runtime, 'info', 'Connexion Discord rétablie.');
   });
   client.on(Events.Error, (error) => {
+    runtime.lastErrorAt = Date.now();
     runtime.lastError = error.message;
     log(runtime, 'error', error.message);
   });
@@ -4913,6 +4917,7 @@ export async function startBot(botId, { force = false } = {}) {
         continue;
       }
       runtime.status = 'error';
+      runtime.lastErrorAt = Date.now();
       runtime.lastError = error.message;
       log(runtime, 'error', `Connexion impossible : ${error.message}`);
       return getBotRuntime(botId);
@@ -5261,6 +5266,55 @@ async function processScheduledMessages() {
 setInterval(() => {
   processScheduledMessages().catch((error) => console.error('[scheduler]', error.message));
 }, 20000).unref();
+
+const WATCHDOG_INTERVAL_MS = Math.max(15000, Number(process.env.BOT_WATCHDOG_MS || 60000));
+const reconnectState = new Map();
+let watchdogTimer = null;
+
+function botsToKeepOnline() {
+  const list = [];
+  for (const ws of Object.values(db.workspaces || {})) {
+    for (const bot of ws.bots || []) {
+      if (bot.tokenEnc && bot.status !== 'offline') list.push(bot);
+    }
+  }
+  return list;
+}
+
+export async function runBotWatchdog() {
+  const now = Date.now();
+  for (const bot of botsToKeepOnline()) {
+    const runtime = runtimes.get(bot.id);
+    const client = runtime?.client;
+    const state = reconnectState.get(bot.id) || { attempts: 0, nextAt: 0, lastAttemptAt: 0 };
+    if (client && typeof client.isReady === 'function' && client.isReady()) {
+      reconnectState.delete(bot.id);
+      continue;
+    }
+    if (runtime?.status === 'starting' && now - state.lastAttemptAt < 90000) continue;
+    if (now < state.nextAt) continue;
+    state.attempts += 1;
+    state.lastAttemptAt = now;
+    state.nextAt = now + Math.min(10 * 60 * 1000, 20000 * 2 ** Math.min(state.attempts - 1, 5));
+    reconnectState.set(bot.id, state);
+    try {
+      if (client) await stopBot(bot.id);
+      await startBot(bot.id, { force: true });
+      console.log(`[Discord ${bot.id.slice(0, 8)}] reconnexion automatique (tentative ${state.attempts}).`);
+    } catch (error) {
+      console.error(`[Discord ${bot.id.slice(0, 8)}] reconnexion impossible : ${error.message}`);
+    }
+  }
+}
+
+export function startBotWatchdog() {
+  if (watchdogTimer || process.env.BOT_WATCHDOG === '0') return;
+  watchdogTimer = setInterval(() => {
+    runBotWatchdog().catch(() => {});
+  }, WATCHDOG_INTERVAL_MS);
+  watchdogTimer.unref?.();
+  console.log(`  Discord : surveillance des connexions active (toutes les ${Math.round(WATCHDOG_INTERVAL_MS / 1000)} s).`);
+}
 
 export function autostartBots() {
   if (process.env.DISCORD_AUTOSTART === '0') return;
