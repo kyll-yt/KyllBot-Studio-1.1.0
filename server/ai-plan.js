@@ -253,7 +253,7 @@ function salvageJSON(raw) {
 
 function budgets(base) {
   return {
-    roleBudget: Math.max(5, (base.roles || []).length, (base.intent?.explicitRoles || []).length + 4),
+    roleBudget: Math.max(5, (base.roles || []).length, (base.intent?.requiredRoles || []).length + 4),
     categoryBudget: Math.max(3, (base.categories || []).length),
     commandBudget: Math.max(5, (base.commands || []).length),
     flowBudget: Math.max(3, (base.flows || []).length),
@@ -283,13 +283,13 @@ ${prompt}
 """
 
 CONTRAINTES :
-- Entre 5 et ${budget.roleBudget} rôles (tous les grades cités doivent être présents) : un rôle fondateur/propriétaire avec la permission administrator, un rôle de modération, le rôle membre, un rôle Bot, puis uniquement les rôles propres à la communauté.
+- Entre 5 et ${budget.roleBudget} rôles : un rôle fondateur/propriétaire avec la permission administrator, un rôle de modération, le rôle membre, un rôle Bot, puis TOUS les rôles du thème (grades dans l'ordre hiérarchique + spécialités/fonctions), y compris ceux cités dans la demande.
 - Un seul rôle par fonction : pas de doublon du type "Admin" + "Administrateur" ou "Membre" + "Membres".
 - Entre 3 et ${Math.min(Math.max(budget.categoryBudget, 5), 5)} catégories, entre 3 et 5 salons par catégorie.
 - Entre 5 et ${Math.min(budget.commandBudget, 6)} commandes réellement utiles, réponse de 150 caractères maximum.
 - Salons vocaux : ${budget.voice}. Éléments à exclure : ${budget.excluded}.
 - Reprends les rôles, salons et catégories explicitement cités dans la demande, avec leurs noms exacts.
-- Si la demande liste des rôles, n'en invente aucun autre en dehors de l'administrateur et du bot.
+- Complète la hiérarchie : si le thème a des grades ou des fonctions (armée, police, école, entreprise, jeu…), liste TOUS les rôles pertinents de ce thème, du plus haut au plus bas, puis les spécialités. Ne t'arrête pas aux rôles cités.
 - Pertinence obligatoire : chaque rôle et chaque salon doit servir un usage cité ou directement déduit de la demande. Interdit d'ajouter des salons génériques non demandés (memes, suggestions, giveaways, niveaux, classement, statistiques, coups-de-cœur) ou des rôles décoratifs.
 - Un nom de rôle fait 1 à 3 mots, jamais une phrase. Un nom de salon fait 1 à 3 mots en minuscules avec des tirets.
 - Noms : imite ce style, emoji + séparateur : "${budget.roleExample}", "${budget.categoryExample}", "${budget.channelExample}".
@@ -464,7 +464,7 @@ function normalizeAIPlan(raw, base) {
   const roles = uniqueBy(
     (Array.isArray(raw?.roles) ? raw.roles : []).map(normalizeRole).filter(Boolean),
     (role) => roleKey(role.name) || norm(role.name),
-  ).slice(0, Math.max(4, (base.roles || []).length, (base.intent?.explicitRoles || []).length + 4));
+  ).slice(0, Math.max(4, (base.roles || []).length, (base.intent?.requiredRoles || []).length + 4));
 
   const categories = uniqueBy(
     (Array.isArray(raw?.categories) ? raw.categories : []).map(normalizeCategory).filter(Boolean),
@@ -619,6 +619,9 @@ function remapStrings(value, map) {
 
 const channelSlugOf = (value) => norm(value).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32);
 
+const MAX_PLAN_ROLES = 40;
+const ESSENTIAL_ROLE_TESTS = [/(^|\s)bot(\s|$)/, /support|ticket|aide/];
+
 const plainWords = (value) => norm(value).replace(/[^a-z0-9]+/g, ' ').trim();
 
 function sameRole(left, right) {
@@ -645,7 +648,8 @@ function pickCategoryForChannel(categories, name) {
 }
 
 function ensureRequestedItems(base, plan) {
-  const requestedRoles = (base.intent?.explicitRoles || []).filter((name) => cleanRoleName(name).length >= 2);
+  const requestedRoles = (base.intent?.requiredRoles || base.intent?.explicitRoles || [])
+    .filter((name) => cleanRoleName(name).length >= 2);
   if (requestedRoles.length) {
     const isRequested = (role) => requestedRoles.some((name) => sameRole(role.name, name));
     const resolved = requestedRoles.map(
@@ -653,10 +657,16 @@ function ensureRequestedItems(base, plan) {
         (plan.roles || []).find((role) => sameRole(role.name, name))
         || { name: cleanRoleName(name), color: '#41c48b', permissions: [], hoist: false, mentionable: true },
     );
-    const staff = (plan.roles || []).filter((role) => (role.permissions || []).length && !isRequested(role));
-    const others = (plan.roles || []).filter((role) => !(role.permissions || []).length && !isRequested(role));
-    const limit = ROLE_LIMITS[base.intent?.scale] || ROLE_LIMITS.standard;
-    plan.roles = [...staff, ...resolved, ...others].slice(0, Math.max(limit, staff.length + resolved.length));
+    const keepFirst = (role) => (role.permissions || []).length || ESSENTIAL_ROLE_TESTS.some((test) => test.test(plainWords(role.name)));
+    const staff = (plan.roles || []).filter((role) => keepFirst(role) && !isRequested(role));
+    const others = (plan.roles || []).filter((role) => !keepFirst(role) && !isRequested(role));
+    plan.roles = [...staff, ...resolved, ...others].slice(0, MAX_PLAN_ROLES);
+  }
+
+  for (const test of ESSENTIAL_ROLE_TESTS) {
+    if ((plan.roles || []).some((role) => test.test(plainWords(role.name)))) continue;
+    const source = (base.roles || []).find((role) => test.test(plainWords(role.name)));
+    if (source) plan.roles = [...(plan.roles || []), source];
   }
 
   const categories = (plan.categories || []).map((category) => ({ ...category, channels: [...(category.channels || [])] }));

@@ -51,6 +51,7 @@ const ROLE_STYLES = {
   notifications: { emoji: '📣', color: '#fbbf24', permissions: [], hoist: false },
   events: { emoji: '🎉', color: '#a78bfa', permissions: [], hoist: false },
   verified: { emoji: '✅', color: '#a3e635', permissions: [], hoist: false },
+  grade: { emoji: '🎖️', color: '#41c48b', permissions: [], hoist: false },
 };
 
 const THEMES = [
@@ -245,10 +246,21 @@ const THEMES = [
     accent: '#4b7f52',
     tagline: 'Une unité structurée : briefings, opérations, entraînement et recrutement.',
     keywords: ['gign', 'swat', 'commando', 'police', 'gendarmerie', 'militaire', 'armee', 'armée', 'soldat', 'soldats', 'regiment', 'régiment', 'brigade', 'legion', 'légion', 'troupe', 'troupes', 'forces speciales', 'forces spéciales', 'tactique', 'operateur', 'opérateur', 'intervention', 'grades'],
-    member: '🎖️ Opérateur',
+    member: '🎖️ Équipier',
+    roleCatalog: {
+      grades: [
+        'Général', 'Colonel', 'Lieutenant-colonel', 'Commandant', 'Capitaine', 'Lieutenant',
+        'Adjudant-chef', 'Adjudant', 'Sergent-chef', 'Sergent', 'Caporal-chef', 'Caporal',
+        'Équipier', 'Recrue',
+      ],
+      specialties: [
+        'Négociateur', 'Tireur d’élite', 'Démineur', 'Plongeur', 'Maître-chien',
+        'Médecin', 'Instructeur', 'Renseignement', 'Pilote', 'Opérateur radio',
+      ],
+    },
     extraRoles: [
-      { name: '⭐ Officier', style: 'owner' },
-      { name: '🎯 Tireur d’élite', style: 'player' },
+      { name: '🎖️ Officier', style: 'grade' },
+      { name: '🎯 Tireur d’élite', style: 'grade' },
     ],
     category: {
       name: '🎖️ Opérations',
@@ -2233,6 +2245,9 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', serverName = '', 
     ...(wantsEvents && !explicitRoleNames.length ? [makeRole('Événements', 'events')] : []),
     ...(wantsGuest && !explicitCovers('member') ? [makeRole('Invité', 'guest')] : []),
   ];
+  const catalogLookup = new Set(
+    theme.roleCatalog ? [...theme.roleCatalog.grades, ...theme.roleCatalog.specialties].map((name) => singularName(name)) : [],
+  );
   const seenCustomKeys = new Set();
   const customRoles = explicitRoleNames
     .filter((name) => {
@@ -2242,8 +2257,13 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', serverName = '', 
       seenCustomKeys.add(key);
       return true;
     })
-    .map((name) => makeRole(name, roleStyleFor(name)));
-  const themeRoles = explicitRoleNames.length
+    .map((name) => makeRole(name, catalogLookup.has(singularName(name)) ? 'grade' : roleStyleFor(name)));
+  const catalogNames = theme.roleCatalog && scale !== 'mini'
+    ? [...theme.roleCatalog.grades, ...theme.roleCatalog.specialties]
+        .filter((name) => !explicitRoleNames.some((explicit) => singularName(explicit) === singularName(name)))
+    : [];
+  const catalogRoles = catalogNames.map((name) => makeRole(name, 'grade'));
+  const themeRoles = explicitRoleNames.length || catalogNames.length
     ? []
     : (theme.extraRoles || []).map((role) => makeRole(role.name, role.style));
   const gameRoles = (game?.roles || [])
@@ -2252,8 +2272,13 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', serverName = '', 
       return !key || !explicitCovers(key);
     })
     .map((role) => makeRole(role.name, role.style));
-  const roleBudget = Math.min(20, Math.max(ROLE_LIMITS[scale] || ROLE_LIMITS.standard, explicitRoleNames.length + 4));
-  const roles = dedupeBy([...essentialRoles, ...customRoles, ...optionalRoles, ...themeRoles, ...gameRoles], (role) => singularName(role.name)).slice(0, roleBudget);
+  const requiredRoleNames = dedupeBy([...explicitRoleNames, ...catalogNames], (name) => singularName(name));
+  const roleBudget = Math.min(40, Math.max(ROLE_LIMITS[scale] || ROLE_LIMITS.standard, requiredRoleNames.length + 4));
+  const roles = dedupeBy(
+    [...essentialRoles, ...customRoles, ...catalogRoles, ...optionalRoles, ...themeRoles, ...gameRoles],
+    (role) => singularName(role.name),
+  ).slice(0, roleBudget);
+  intent.requiredRoles = requiredRoleNames.slice(0, 40);
 
   const variationRng = makeRng(hashString(`${styleSeed}|${text}|${theme.key}|${scale}|categories`));
   const rawCategories = limitPlanCategories(buildCategories(theme, game, explicitChannelNames, explicitCategories, variationRng), intent);
