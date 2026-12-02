@@ -1806,10 +1806,24 @@ html.kb-intro-lock, html.kb-intro-lock body { overflow: hidden; }
 
 .builder-name-hint { margin-top:-4px; color:var(--muted-2); font-size:10.5px; line-height:1.5; }
 .builder-name-hint b { color:var(--text); font-weight:700; }
-.builder-style-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
-.builder-style-field { display:grid; gap:5px; min-width:0; }
-.builder-style-field > span { color:var(--muted); font-size:10px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; }
-.builder-style-field .select { width:100%; min-width:0; font-size:11.5px; }
+.builder-auto-style {
+  display:flex; align-items:flex-start; gap:10px; margin:12px 0;
+  padding:11px 12px; border:1px solid rgba(124,92,255,.28); border-radius:13px;
+  background:linear-gradient(135deg, rgba(124,92,255,.14), rgba(34,211,238,.06));
+}
+.builder-auto-style-ic {
+  display:grid; place-items:center; flex:0 0 30px; width:30px; height:30px;
+  border-radius:9px; background:rgba(124,92,255,.2); color:var(--violet, #7c5cff);
+}
+.builder-auto-style > div { min-width:0; }
+.builder-auto-style b { display:block; color:var(--text); font-size:12.5px; }
+.builder-auto-style p { margin:3px 0 0; color:var(--muted); font-size:11px; line-height:1.5; }
+.builder-auto-style-chips { display:flex; flex-wrap:wrap; gap:5px; margin-top:8px; }
+.builder-auto-style-chips span {
+  padding:3px 7px; border-radius:999px; background:rgba(255,255,255,.06);
+  color:var(--muted); font-size:10.5px;
+}
+.builder-auto-style-chips b { display:inline; color:var(--text); font-size:10.5px; }
 .builder-options-launch { display:grid; gap:8px; }
 .builder-options-btn {
   display:flex; align-items:center; gap:10px; width:100%; padding:11px 12px; text-align:left;
@@ -1877,7 +1891,7 @@ html.kb-intro-lock, html.kb-intro-lock body { overflow: hidden; }
 .builder-result-ok { color:#bef264 !important; }
 
 @media (max-width: 700px) {
-  .builder-style-grid, .builder-option-grid, .builder-live-grid { grid-template-columns:1fr; }
+  .builder-option-grid, .builder-live-grid { grid-template-columns:1fr; }
   .builder-plan-head { flex-wrap:wrap; }
   .builder-live-badge { margin-left:0; }
   .builder-options-btn { align-items:flex-start; }

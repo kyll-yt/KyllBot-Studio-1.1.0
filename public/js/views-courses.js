@@ -272,13 +272,16 @@ function viewLearners() {
         <h3>${learners.length} apprenant(s)</h3>
         <div class="ph-actions"><span class="pill violet">${state.stats.certificates} certificat(s) délivré(s)</span></div>
       </div>
+      <div class="panel-body" style="padding-bottom:0">
+        <p class="hint" style="margin:0 0 12px">Seules les personnes qui ont un vrai compte KyllBot apparaissent ici. La corbeille retire la personne et sa progression de ce studio.</p>
+      </div>
       ${
         learners.length
           ? `<div class="table-wrap"><table class="table">
               <thead><tr><th>Apprenant</th><th>Formation</th><th>Progression</th><th>Score</th><th>Dernière activité</th><th></th></tr></thead>
               <tbody>${rows}</tbody>
             </table></div>`
-          : emptyState('Aucun apprenant', 'Inscrivez votre premier apprenant pour suivre sa progression.', 'Inscrire un apprenant', 'new-learner')
+          : emptyState('Aucun apprenant réel', 'Inscris une personne qui possède déjà un compte KyllBot pour suivre sa progression.', 'Inscrire un apprenant', 'new-learner')
       }
     </div>`;
 }
@@ -588,7 +591,7 @@ onAction('new-learner', () => {
         <div class="field"><label for="nlEmail">Email</label><input class="input" id="nlEmail" name="email" type="email" placeholder="apprenant@exemple.com" required></div>
       </div>
       <div class="field"><label for="nlCourse">Formation</label><select class="select" id="nlCourse" name="courseId">${options}</select></div>
-      <p class="hint">Si cet email correspond à un compte KyllBot, l’apprenant sera lié automatiquement et signalé « Compte lié ».</p>
+      <p class="hint">La personne doit déjà avoir un compte KyllBot avec cet email. Sinon, demande-lui de créer son compte d’abord : tu pourras ensuite l’inscrire.</p>
     `,
     onSubmit: async (formData) => {
       const { learner } = await api('/api/learners', {
@@ -596,10 +599,7 @@ onAction('new-learner', () => {
         body: JSON.stringify({ name: formData.get('name'), email: formData.get('email'), courseId: formData.get('courseId') }),
       });
       await refresh();
-      toast(
-        learner.hasAccount ? 'Compte trouvé : apprenant lié.' : 'Aucun compte trouvé : apprenant ajouté en attente.',
-        learner.hasAccount ? 'success' : 'info',
-      );
+      toast(`Compte trouvé : ${learner.name} est inscrit et lié à son compte.`, 'success');
     },
   });
 });

@@ -32,18 +32,18 @@ export const PLANS = {
     'Essentiel',
     300,
     'Pour animer une communauté active.',
-    { bots: 15, courses: 30, learners: 2000, members: 15, commandsPerBot: 150, apiKeys: 8 },
+    { bots: 20, courses: 40, learners: 3000, members: 20, commandsPerBot: 200, apiKeys: 10 },
     [
       'Tout le plan Gratuit, sans carte bancaire',
       '300 crédits offerts chaque mois',
-      '15 bots Discord',
-      '30 formations et 2 000 apprenants',
-      '150 commandes par bot · 15 membres d’équipe',
+      '20 bots Discord',
+      '40 formations et 3 000 apprenants',
+      '200 commandes par bot · 20 membres d’équipe',
       'AutoMod avancé et bouclier anti-bots',
       'Automatisations illimitées et panneaux interactifs',
       'Certificats automatiques',
       'Exports CSV / JSON et webhooks simples',
-      'Récompense quotidienne incluse · support sous 72 h',
+      'Récompense quotidienne incluse (+15) · support sous 72 h',
     ],
     ['Marque blanche', 'Webhooks illimités', 'Support prioritaire'],
   ),
@@ -51,18 +51,18 @@ export const PLANS = {
     'Pro',
     600,
     'Pour les créateurs et les équipes qui montent en puissance.',
-    { bots: 40, courses: 150, learners: 10000, members: 50, commandsPerBot: 300, apiKeys: 20 },
+    { bots: 60, courses: 200, learners: 15000, members: 75, commandsPerBot: 400, apiKeys: 30 },
     [
       'Tout le plan Essentiel, sans carte bancaire',
       '600 crédits offerts chaque mois',
-      '40 bots Discord',
-      '150 formations et 10 000 apprenants',
-      '300 commandes par bot · 50 membres d’équipe',
+      '60 bots Discord',
+      '200 formations et 15 000 apprenants',
+      '400 commandes par bot · 75 membres d’équipe',
       'Certificats et exports avancés',
       'Webhooks illimités et API',
       'Marque blanche et priorité de connexion',
       'Journalisation avancée des automatisations',
-      'Récompense quotidienne incluse · support sous 24 h',
+      'Récompense quotidienne incluse (+30) · support sous 24 h',
     ],
     ['SLA 4 h', 'Gestion multi-espaces'],
   ),
@@ -70,17 +70,17 @@ export const PLANS = {
     'Studio',
     1200,
     'Pour les studios et les organisations sans limite.',
-    { bots: 999, courses: 999, learners: 999999, members: 200, commandsPerBot: 500, apiKeys: 25 },
+    { bots: 999, courses: 999, learners: 999999, members: 300, commandsPerBot: 600, apiKeys: 50 },
     [
       'Bots et formations illimités',
       '1 200 crédits offerts chaque mois',
       'Apprenants illimités',
-      '500 commandes par bot · 200 membres d’équipe',
+      '600 commandes par bot · 300 membres d’équipe',
       'Tout le plan Pro',
       'Marque blanche et exports planifiés',
       'SLA 4 h et support dédié',
       'Onboarding, audit de sécurité et facturation centralisée',
-      'Récompense quotidienne incluse',
+      'Récompense quotidienne incluse (+60)',
     ],
   ),
 };
@@ -245,9 +245,15 @@ export function publicPlans(ws) {
   }));
 }
 
-export const DAILY_BASE = 25;
+export const DAILY_BASE = 30;
 export const DAILY_STEP = 10;
 export const DAILY_MAX = 100;
+export const DAILY_PLAN_BONUS = {
+  Gratuit: 0,
+  Essentiel: 15,
+  Pro: 30,
+  Studio: 60,
+};
 
 const REWARD_TIME_ZONE = process.env.APP_TIMEZONE || 'Europe/Paris';
 
@@ -272,16 +278,20 @@ export function dailyRewardStatus(ws) {
   const yesterday = dayKey(new Date(Date.now() - 864e5));
   const streak = Number(reward.streak) || 0;
   const nextStreak = claimedToday ? streak : lastDay === yesterday ? streak + 1 : 1;
-  const amount = Math.min(DAILY_MAX, DAILY_BASE + Math.min(nextStreak, 7) * DAILY_STEP);
+  const plan = normalizePlanName(ws.plan);
+  const bonus = DAILY_PLAN_BONUS[plan] || 0;
+  const amount = Math.min(DAILY_MAX + bonus, DAILY_BASE + Math.min(nextStreak, 7) * DAILY_STEP + bonus);
   const schedule = Array.from({ length: 7 }, (_, index) => ({
     day: index + 1,
-    amount: Math.min(DAILY_MAX, DAILY_BASE + (index + 1) * DAILY_STEP),
+    amount: Math.min(DAILY_MAX + bonus, DAILY_BASE + (index + 1) * DAILY_STEP + bonus),
   }));
   return {
     claimedToday,
     streak,
     nextStreak,
     amount,
+    bonus,
+    plan,
     schedule,
     lastClaimAt: reward.lastClaimAt || null,
     totalClaimed: Number(reward.totalClaimed) || 0,

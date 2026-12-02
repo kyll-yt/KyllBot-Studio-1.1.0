@@ -807,6 +807,7 @@ async function bootstrap() {
   render();
 
   window.addEventListener('hashchange', () => {
+    closeModal();
     state.route = parseHash();
     state.search = '';
     const search = document.getElementById('globalSearch');

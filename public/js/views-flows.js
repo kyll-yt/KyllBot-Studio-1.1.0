@@ -807,6 +807,7 @@ function viewBotFlows(bot) {
       <h3>Flux · ${esc(serverName)}</h3>
       <div class="ph-actions">
         <span class="pill violet">${active} actif(s)</span>
+        <button class="btn btn-ghost btn-sm" data-action="new-simple-flow" data-id="${esc(bot.id)}">${icon('spark')} Flux simple</button>
         <button class="btn btn-primary btn-sm" data-action="new-flow" data-id="${esc(bot.id)}">${icon('plus')} Nouveau flux</button>
       </div>
     </div>
@@ -842,7 +843,10 @@ function viewBotFlows(bot) {
               <div class="ic">${icon('flow')}</div>
               <h3>Aucun flux sur ${esc(serverName)}</h3>
               <p>Un flux part d’un déclencheur puis enchaîne des blocs reliés entre eux.</p>
-              <button class="btn btn-primary" data-action="new-flow" data-id="${esc(bot.id)}">Créer un premier flux</button>
+              <div class="form-row">
+                <button class="btn btn-primary" data-action="new-simple-flow" data-id="${esc(bot.id)}">${icon('spark')} Créer un flux simple</button>
+                <button class="btn btn-ghost" data-action="new-flow" data-id="${esc(bot.id)}">Créer un premier flux</button>
+              </div>
             </div>`
       }
     </div>
@@ -1224,7 +1228,7 @@ function flowBlockRows(block) {
   switch (block.type) {
     case 'message':
       return flowSummaryRows([
-        ['Salon', block.channel || '#général'],
+        ['Salon', block.channel || 'Salon du déclencheur'],
         ['Message', block.text],
         ['Mode', block.dm ? 'message privé' : block.ephemeral ? 'éphémère' : 'normal'],
         ['Boutons', `${Array.isArray(block.buttons) ? block.buttons.length : 0}`],
@@ -1250,7 +1254,7 @@ function flowBlockRows(block) {
         ['Variantes', `${variants.length} texte(s)`],
         ['Sorties', `${variants.filter((variant) => variant.next).length}/${variants.length}`],
         ['Aperçu', variants[0]?.text],
-        ['Salon', block.channel || '#général'],
+        ['Salon', block.channel || 'Salon du déclencheur'],
         ['Mode', block.dm ? 'message privé' : block.ephemeral ? 'éphémère' : block.embed ? 'embed' : 'message'],
       ]);
     case 'role':
@@ -1319,7 +1323,7 @@ function flowBlockRows(block) {
     case 'log':
       return flowSummaryRows([['Journal', block.text]]);
     case 'reply':
-      return flowSummaryRows([['Salon', block.channel || '#général'], ['Réponse', block.text], ['Mention', block.ping ? 'oui' : 'non']]);
+      return flowSummaryRows([['Salon', block.channel || 'Salon du déclencheur'], ['Réponse', block.text], ['Mention', block.ping ? 'oui' : 'non']]);
     case 'edit':
       return flowSummaryRows([['Message', block.messageRef || 'dernier'], ['Nouveau texte', block.text]]);
     case 'thread':
@@ -3337,7 +3341,7 @@ onAction('flow-add-node', (el) => {
   toast(`${FLOW_BLOCKS[block.type].label} ajouté${previous ? ' après le bloc' : ''}.`, 'info');
 });
 
-onAction('flow-simple-wizard', () => {
+function openSimpleFlowWizard() {
   const flow = flowEditor.flow;
   if (!flow) return;
   const discord = flowDiscord();
@@ -3414,7 +3418,9 @@ onAction('flow-simple-wizard', () => {
   };
   trigger?.addEventListener('change', sync);
   sync();
-});
+}
+
+onAction('flow-simple-wizard', openSimpleFlowWizard);
 
 onAction('flow-quick-start', () => {
   const flow = flowEditor.flow;
@@ -3860,6 +3866,26 @@ onAction('flow-bank-theme', (el) => {
   toast(`${added.length} variante(s) ajoutée(s).`, 'info');
 });
 
+onAction('new-simple-flow', async (el) => {
+  const botId = el.dataset.id;
+  const bot = state.ws.bots.find((entry) => entry.id === botId);
+  if (!bot) return;
+  const server = activeBotServer(bot);
+  try {
+    const { flow } = await api(`/api/bots/${botId}/flows`, {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Nouveau flux', template: '', serverId: server?.id || '' }),
+    });
+    bot.flows = [...(bot.flows || []), flow];
+    window.location.hash = `#/bots/${botId}/flows/${flow.id}`;
+    setTimeout(() => {
+      if (flowEnsureLoaded(botId, flow.id)) openSimpleFlowWizard();
+    }, 250);
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+});
+
 onAction('new-flow', (el) => {
   const botId = el.dataset.id;
   const bot = state.ws.bots.find((entry) => entry.id === botId);
@@ -3873,21 +3899,27 @@ onAction('new-flow', (el) => {
       <div class="field"><label for="nfName">Nom du flux</label><input class="input" id="nfName" name="name" value="Nouveau flux" required></div>
       <div class="field"><label>Modèle</label>
         <div class="template-pick">
+          <label class="tp-item">
+            <input type="radio" name="template" value="__simple" checked>
+            <span><b>✨ Flux simple (recommandé)</b><em>Trois choix + un message, sans canvas 2D.</em></span>
+          </label>
           ${FLOW_TEMPLATES.map(
             (template) => `<label class="tp-item">
-              <input type="radio" name="template" value="${template.value}" ${template.value === '' ? 'checked' : ''}>
+              <input type="radio" name="template" value="${template.value}">
               <span><b>${template.label}</b><em>${template.hint}</em></span>
             </label>`,
           ).join('')}
         </div>
-        <div class="hint">« Flux vide » est sélectionné : tu arrives sur un canvas clair avec un guide et un mode simple. Choisis un modèle seulement si tu veux un exemple complet.</div>
+        <div class="hint">Le mode simple est sélectionné par défaut : tu réponds à trois questions et le flux est prêt. Choisis un autre modèle seulement si tu veux un exemple complet sur le canvas.</div>
       </div>`,
     onSubmit: async (formData) => {
+      const template = String(formData.get('template') || '');
+      const simple = template === '__simple';
       const { flow } = await api(`/api/bots/${botId}/flows`, {
         method: 'POST',
         body: JSON.stringify({
           name: String(formData.get('name') || '').trim(),
-          template: String(formData.get('template') || ''),
+          template: simple ? '' : template,
           serverId: server?.id || '',
         }),
       });
@@ -3895,6 +3927,11 @@ onAction('new-flow', (el) => {
       bot.flows = [...(bot.flows || []), flow];
       closeModal();
       window.location.hash = `#/bots/${botId}/flows/${flow.id}`;
+      if (simple) {
+        setTimeout(() => {
+          if (flowEnsureLoaded(botId, flow.id)) openSimpleFlowWizard();
+        }, 250);
+      }
     },
   });
 });

@@ -284,7 +284,7 @@ const str = (value, max = 200) => String(value ?? '').trim().slice(0, max);
 const describeFlowTrigger = (trigger) => describeTrigger(trigger);
 
 const SCHEMA_VERSION = 4;
-const FAKE_EMAIL = /(?:^demo@|^demo[-+]|@example\.(?:com|org|net)$)/i;
+const FAKE_EMAIL = /(?:^demo@|^demo\+|@example\.(?:com|org|net)$)/i;
 const FAKE_NAME = /Emma Petit|Lucas Moreau|Sarah Benali|Hugo Lefèvre|Inès Garnier|Nathan Roy|Léa Martin|Noah Bernard|Alex Démo|Apprenant\s+[A-Z]|Étudiant\s+[A-Z]|^(?:test|demo|démo)\b/i;
 const TEST_ACTIVITY =
   /test API|Bot de test|Formation de test|Inconnu|a traité [\d\s]+ commandes|certificats ont été générés|panneau de tickets a été désactivé|Le module « Prévenir » a été ajouté/i;
@@ -397,23 +397,33 @@ function migrateWorkspace(ws) {
       }
     }
   }
-  if (previousSchema < 4) {
-    const learners = (ws.learners || []).filter((learner) => !FAKE_EMAIL.test(learner.email) && !FAKE_NAME.test(learner.name || ''));
+  {
+    const owner = findUserById(ws.ownerId);
+    const ownerEmail = String(owner?.email || '').toLowerCase();
+    const isRealPerson = (person) => {
+      const email = String(person.email || '').toLowerCase();
+      if (ownerEmail && email === ownerEmail) return true;
+      return !FAKE_EMAIL.test(email) && !FAKE_NAME.test(person.name || '');
+    };
+    const learners = (ws.learners || []).filter(isRealPerson);
     if (learners.length !== (ws.learners || []).length) {
       ws.learners = learners;
       changed = true;
     }
-    const team = (ws.team || []).filter((member) => !FAKE_EMAIL.test(member.email) && !FAKE_NAME.test(member.name || ''));
+    const team = (ws.team || []).filter(isRealPerson);
     if (team.length !== (ws.team || []).length) {
       ws.team = team;
       changed = true;
     }
     const teamNames = new Set((ws.team || []).map((member) => String(member.name || '').toLowerCase()));
+    const learnerNames = new Set((ws.learners || []).map((learner) => String(learner.name || '').toLowerCase()));
     const activity = (ws.activity || []).filter((entry) => {
       const message = String(entry.message || '');
       if (FAKE_NAME.test(message) || TEST_ACTIVITY.test(message)) return false;
       const added = message.match(/([\p{L}][\p{L}-]+) a été ajouté à l.équipe/iu);
-      return !added || teamNames.has(added[1].toLowerCase());
+      if (added && !teamNames.has(added[1].toLowerCase())) return false;
+      const enrolled = message.match(/^(.+?) a été inscrit à /i);
+      return !enrolled || learnerNames.has(enrolled[1].trim().toLowerCase());
     });
     if (activity.length !== (ws.activity || []).length) {
       ws.activity = activity;
@@ -1686,6 +1696,21 @@ app.post(
       (server) => server.guildId === guildId || server.id === guildId,
     ) || null;
     const content = applyBuilderContent(ws, bot, targetServer, plan, options);
+    if (targetServer && options.panels !== false && content.panels?.names?.length) {
+      content.panels.sent = 0;
+      content.panels.failed = [];
+      for (const panelName of content.panels.names) {
+        const saved = (bot.savedMessages || []).find((message) => savedMessageLabel(message) === panelName);
+        if (!saved) continue;
+        try {
+          await sendSavedMessageNow(bot.id, saved.id);
+          content.panels.sent += 1;
+        } catch (error) {
+          content.panels.failed.push({ name: panelName, message: error.message });
+        }
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      }
+    }
     rememberBuilderHistory(bot, guildId, plan, result, content);
     let commandSync = null;
     let commandSyncError = null;
@@ -1697,7 +1722,7 @@ app.post(
       }
     }
 
-    const counts = `${result.roles.created} rôle(s), ${result.categories.created} catégorie(s), ${result.channels.created} salon(s), ${content.commands.created} commande(s), ${content.flows.created} flux, ${content.automations.created} automatisation(s) et ${content.panels.created} panneau(x)`;
+    const counts = `${result.roles.created} rôle(s), ${result.categories.created} catégorie(s), ${result.channels.created} salon(s), ${content.commands.created} commande(s), ${content.flows.created} flux, ${content.automations.created} automatisation(s) et ${content.panels.created} panneau(x) dont ${content.panels.sent || 0} envoyé(s)`;
     pushActivity(ws, 'bot', `KyllBot a construit ${counts} sur « ${result.guildName || 'un serveur'} »`);
     recordEvent(ws, 'bot.server-builder', { botId: bot.id, guildId, counts: result, content });
     persist();
@@ -2659,6 +2684,9 @@ app.post(
     assertLimit(ws, 'learners', ws.learners.length, req.user);
     const course = findOr404(ws.courses, req.body?.courseId, 'Formation');
     const account = findUserByEmail(email);
+    if (!account) {
+      throw bad('Aucun compte KyllBot avec cet email. La personne doit d’abord créer son compte, puis tu pourras l’inscrire.');
+    }
     const learner = {
       id: newId(),
       name,

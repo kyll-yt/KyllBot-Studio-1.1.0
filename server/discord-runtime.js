@@ -521,16 +521,16 @@ export async function applyServerPlan(botId, guildId, plan, options = {}) {
   const categoryByKey = new Map(
     channels.filter((channel) => channel.type === 4).map((channel) => [normalizePlanName(channel.name), channel]),
   );
-  const channelKeys = new Set(
-    channels.map((channel) => `${channel.type}:${channel.parent_id || 'root'}:${normalizePlanName(channel.name)}`),
-  );
+  const channelKeyFor = (channel) => `${channel.type}:${channel.parent_id || 'root'}:${normalizePlanName(channel.name)}`;
+  const channelByKey = new Map(channels.map((channel) => [channelKeyFor(channel), channel]));
+  const channelKeys = new Set(channelByKey.keys());
   const result = {
     guildId: targetGuildId,
     guildName: guild.name,
     guildRenamed: null,
-    roles: { created: 0, reused: 0 },
+    roles: { created: 0, reused: 0, updated: 0 },
     categories: { created: 0, reused: 0 },
-    channels: { created: 0, reused: 0, skipped: 0 },
+    channels: { created: 0, reused: 0, updated: 0, skipped: 0 },
     created: { roles: [], categories: [], channels: [] },
     errors: [],
     stopped: null,
@@ -556,8 +556,19 @@ export async function applyServerPlan(botId, guildId, plan, options = {}) {
       const key = normalizePlanName(role.name);
       const existing = roleByKey.get(key);
       if (existing) {
+        if (applyPermissions && role.permissions?.length) {
+          try {
+            await discordRequest(token, `/guilds/${targetGuildId}/roles/${existing.id}`, {
+              method: 'PATCH',
+              body: { permissions: builderPermissionBits(role.permissions) },
+            });
+            result.roles.updated += 1;
+          } catch (error) {
+            errors.push({ type: 'role', name: role.name, message: `Permissions non appliquées : ${error.message}` });
+          }
+        }
         result.roles.reused += 1;
-        createdRoles.push({ id: existing.id, name: existing.name, permissions: [] });
+        createdRoles.push({ id: existing.id, name: existing.name, permissions: role.permissions || [] });
         continue;
       }
       try {
@@ -634,7 +645,22 @@ export async function applyServerPlan(botId, guildId, plan, options = {}) {
           continue;
         }
         const channelKey = `${type}:${categoryId}:${normalizePlanName(channelName)}`;
-        if (channelKeys.has(channelKey)) {
+        const existingChannel = channelByKey.get(channelKey);
+        if (existingChannel) {
+          if (applyPermissions && channel.access) {
+            const overwrites = builderOverwrites(channel.access, targetGuildId, staffRoleIds);
+            if (overwrites) {
+              try {
+                await discordRequest(token, `/channels/${existingChannel.id}`, {
+                  method: 'PATCH',
+                  body: { permission_overwrites: overwrites },
+                });
+                result.channels.updated += 1;
+              } catch (error) {
+                errors.push({ type: 'channel', name: channel.name, message: `Permissions non appliquées : ${error.message}` });
+              }
+            }
+          }
           result.channels.reused += 1;
           continue;
         }
@@ -652,6 +678,7 @@ export async function applyServerPlan(botId, guildId, plan, options = {}) {
           const created = await builderCreate(token, `/guilds/${targetGuildId}/channels`, payload);
           channelKeys.add(channelKey);
           if (created?.id) {
+            channelByKey.set(channelKey, created);
             result.created.channels.push({ id: created.id, name: created.name });
             result.channels.created += 1;
           } else result.channels.skipped += 1;

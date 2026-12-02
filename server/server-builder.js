@@ -1,6 +1,5 @@
 import { flowTemplate, sanitizeFlow } from './flows.js';
 
-const MAX_ROLES = 18;
 const MAX_CATEGORIES = 16;
 const MAX_CHANNELS = 70;
 const MAX_COMMANDS = 24;
@@ -8,10 +7,12 @@ const MAX_FLOWS = 16;
 const MAX_AUTOMATIONS = 16;
 
 const SCALE_LIMITS = {
-  mini: { maxPriority: 4, categories: 6, channelsPerCategory: 3, channels: 20, commands: 12, flows: 3, automations: 4, panels: 3 },
-  standard: { maxPriority: 9, categories: 9, channelsPerCategory: 5, channels: 38, commands: 18, flows: 5, automations: 6, panels: 5 },
-  full: { maxPriority: 99, categories: 12, channelsPerCategory: 99, channels: 70, commands: 24, flows: 8, automations: 10, panels: 6 },
+  mini: { maxPriority: 4, categories: 6, channelsPerCategory: 3, channels: 20, commands: 7, flows: 3, automations: 4, panels: 3 },
+  standard: { maxPriority: 9, categories: 9, channelsPerCategory: 5, channels: 38, commands: 10, flows: 5, automations: 6, panels: 5 },
+  full: { maxPriority: 99, categories: 12, channelsPerCategory: 99, channels: 70, commands: 14, flows: 8, automations: 10, panels: 6 },
 };
+
+const ROLE_LIMITS = { mini: 6, standard: 9, full: 13 };
 
 const SCALE_LABELS = {
   mini: 'Compact',
@@ -655,10 +656,11 @@ function buildPlanQuality(plan, options = {}) {
     textUnavailable ? 'Le support a besoin de salons texte.' : hasCategory('support') || panels.some((panel) => panel.key === 'support') ? 'Un espace support et un panneau de tickets sont prévus.' : 'Ajoute une catégorie Support et un panneau de tickets.',
     textUnavailable,
   );
+  const commandTarget = plan.intent?.scale === 'mini' ? 6 : 8;
   add(
     'Commandes utiles',
-    commands.length >= 8,
-    options.commands === false ? 'Les commandes sont désactivées dans les options.' : commands.length >= 8 ? `${commands.length} commandes couvrent l’accueil, l’aide et l’animation.` : 'Ajoute au moins 8 commandes pour couvrir les besoins de base.',
+    commands.length >= commandTarget,
+    options.commands === false ? 'Les commandes sont désactivées dans les options.' : commands.length >= commandTarget ? `${commands.length} commandes couvrent l’essentiel sans surcharger le serveur.` : `Ajoute au moins ${commandTarget} commandes pour couvrir les besoins de base.`,
     options.commands === false,
   );
   add(
@@ -867,6 +869,23 @@ function sanitizePlanStyles(input = {}) {
   };
 }
 
+// L'IA du constructeur choisit un des quatre styles cohérents avec le thème.
+// Aucun sélecteur manuel n'est nécessaire : le prompt suffit.
+function chooseAutoStyles(theme, intent = {}) {
+  const key = theme?.key || 'community';
+  const scale = intent.scale || 'standard';
+  const isPro = ['business', 'study'].includes(key);
+  const isFun = ['creative', 'roleplay', 'gaming', 'anime', 'chill'].includes(key);
+  const base = scale === 'mini' ? 'minimal' : isPro ? 'pro' : isFun ? 'fun' : 'classic';
+  return {
+    roles: base,
+    categories: base,
+    channels: base,
+    serverName: base,
+    custom: { ...CUSTOM_STYLE_DEFAULTS },
+  };
+}
+
 function styleCase(value, mode) {
   if (mode === 'lower') return value.toLocaleLowerCase('fr');
   if (mode === 'upper') return value.toLocaleUpperCase('fr');
@@ -915,7 +934,7 @@ function styleChannelName(value, style, fallback = '✨', custom = {}) {
   const slug = channelSlug(stripNameEmoji(value));
   if (style === 'minimal' || style === 'pro') return slug;
   if (style === 'custom') return customStyleName(slug, custom, value).slice(0, 100);
-  const emoji = leadingNameEmoji(value) || fallback;
+  const emoji = leadingNameEmoji(value) || CHANNEL_EMOJIS[slug] || fallback;
   if (style === 'fun') return `✦${emoji}・${slug}`.slice(0, 100);
   return `${emoji}・${slug}`.slice(0, 100);
 }
@@ -953,7 +972,26 @@ function channelNameInPlan(categories, slug) {
   return channelSlug(slug);
 }
 
-function buildPanels(theme, categories, memberRole, botName) {
+function buildPanels(theme, categories, memberRole, botName, roles = []) {
+  const roleNames = new Set(roles.map((role) => plainName(role.name)));
+  const hasRole = (name) => roleNames.has(plainName(name));
+  const roleBullets = [
+    hasRole('Annonces') ? '• **Annonces** : reçois les nouveautés' : '',
+    hasRole('Événements') ? '• **Événements** : sois prévenu des animations' : '',
+    hasRole('Bot') ? '• **Bot** : accède aux commandes du bot' : '',
+    hasRole('Invité') ? '• **Invité** : découvre le serveur tranquillement' : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+  const roleButtons = [
+    hasRole('Annonces')
+      ? { label: 'Annonces', emoji: '📣', style: 'primary', response: 'Le rôle Annonces t’est réservé. Un membre du staff peut te l’ajouter depuis le panneau.' }
+      : null,
+    hasRole('Événements')
+      ? { label: 'Événements', emoji: '🎉', style: 'secondary', response: 'Le rôle Événements te permet de ne rien rater des animations du serveur.' }
+      : null,
+    { label: 'Retirer mes rôles', emoji: '🧹', style: 'danger', response: 'Demande à l’équipe de retirer tes rôles, ou utilise le panneau de rôles du serveur.' },
+  ].filter(Boolean);
   return [
     {
       key: 'accueil',
@@ -992,15 +1030,11 @@ function buildPanels(theme, categories, memberRole, botName) {
       channelName: channelNameInPlan(categories, 'rôles'),
       embed: {
         title: '🎭 Personnalise ton profil',
-        description: `Choisis les rôles qui te correspondent.\n\n• **Annonces** : reçois les nouveautés\n• **Événements** : sois prévenu des animations\n• **Bot** : accède aux commandes du bot\n• **Invité** : découvre le serveur tranquillement\n\nClique sur les boutons ou réagis aux messages pour recevoir tes rôles.`,
+        description: `Choisis les rôles qui te correspondent.\n\n${roleBullets || '• **Membre** : accède aux salons de la communauté'}\n\nClique sur les boutons ou réagis aux messages pour recevoir tes rôles.`,
         color: theme.accent,
         footer: 'KyllBot Studio • Rôles à la carte',
       },
-      buttons: [
-        { label: 'Annonces', emoji: '📣', style: 'primary', response: 'Le rôle Annonces t’est réservé. Un membre du staff peut te l’ajouter depuis le panneau.' },
-        { label: 'Événements', emoji: '🎉', style: 'secondary', response: 'Le rôle Événements te permet de ne rien rater des animations du serveur.' },
-        { label: 'Retirer mes rôles', emoji: '🧹', style: 'danger', response: 'Demande à l’équipe de retirer tes rôles, ou utilise le panneau de rôles du serveur.' },
-      ],
+      buttons: roleButtons,
     },
     {
       key: 'presentation',
@@ -1074,9 +1108,9 @@ function buildCategories(theme, game, explicitChannels, explicitCategories) {
         { name: 'annonces', type: 'text', topic: 'Les annonces importantes du serveur.', access: 'readonly' },
         { name: 'règles', type: 'text', topic: 'Les règles à lire avant de participer.', access: 'readonly' },
         { name: 'bienvenue', type: 'text', topic: 'Souhaite la bienvenue aux nouveaux membres.', access: 'readonly' },
+        { name: 'rôles', type: 'text', topic: 'Choisis tes rôles et personnalise ton profil.', access: 'readonly' },
         { name: 'vérification', type: 'text', topic: 'Valide ton arrivée et débloque le serveur.', access: 'readonly' },
         { name: 'faq', type: 'text', topic: 'Les questions fréquentes et les réponses utiles.', access: 'readonly' },
-        { name: 'rôles', type: 'text', topic: 'Choisis tes rôles et personnalise ton profil.', access: 'readonly' },
         { name: 'boosters', type: 'text', topic: 'Merci aux membres qui boostent le serveur.', access: 'readonly' },
       ],
     },
@@ -1317,7 +1351,7 @@ const THEME_COMMANDS = {
   ],
 };
 
-function buildCommands(theme, botName, memberRole) {
+function buildCommands(theme, botName, memberRole, scale = 'standard') {
   const universal = [
     planCommand(theme, botName, 'accueil', 'Affiche le message d’accueil et les infos clés', `Bienvenue {user} sur **{server}** ! Tu as maintenant le rôle ${memberRole}. Lis les règles, présente-toi et rejoins la conversation.`),
     planCommand(theme, botName, 'carte-du-serveur', 'Découvre les salons, les rôles et l’ambiance du serveur', `Voici la carte de **{server}** : accueil, quartier général, salons du thème, progression, événements et support. Tout est pensé pour que tu trouves ta place.`, { cooldown: 5 }),
@@ -1349,7 +1383,13 @@ function buildCommands(theme, botName, memberRole) {
   const themed = (THEME_COMMANDS[theme.key] || THEME_COMMANDS.community).map(([name, description, response]) =>
     planCommand(theme, botName, name, description, response),
   );
-  return [...universal.slice(0, 6), ...themed, ...universal.slice(6)].slice(0, MAX_COMMANDS);
+  const essentialNames = ['accueil', 'aide', 'regles', 'support', 'profil', 'sondage'];
+  const essential = essentialNames
+    .map((name) => universal.find((command) => command.name === name))
+    .filter(Boolean);
+  const rest = universal.filter((command) => !essential.includes(command));
+  const themedCount = scale === 'mini' ? 1 : scale === 'full' ? 4 : 2;
+  return [...essential, ...themed.slice(0, themedCount), ...rest].slice(0, MAX_COMMANDS);
 }
 
 function replaceFlowStrings(value, replacements) {
@@ -1623,7 +1663,7 @@ function buildAutomations(theme, memberRole, staffRoles, botName, supportCategor
   return automations.slice(0, MAX_AUTOMATIONS);
 }
 
-export function buildServerPlan(prompt, { botName = 'KyllBot', styles = {}, serverName = '' } = {}) {
+export function buildServerPlan(prompt, { botName = 'KyllBot', serverName = '' } = {}) {
   const text = String(prompt || '').trim();
   const game = detectGame(text);
   const theme = game ? THEMES.find((entry) => entry.key === 'gaming') || pickTheme(text) : pickTheme(text);
@@ -1656,6 +1696,7 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', styles = {}, serv
   const exclusions = detectExclusions(text);
   const excludedKeys = new Set(exclusions.map((entry) => entry.key));
   const wantsVoice = !excludedKeys.has('voice') && /\b(?:vocal|vocaux|voix|voice)\b/.test(normalize(text));
+  const autoStyles = chooseAutoStyles(theme, { scale });
   const intent = {
     scale,
     scaleLabel: SCALE_LABELS[scale],
@@ -1663,6 +1704,12 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', styles = {}, serv
     game: game?.name || '',
     wantsVoice,
     exclusions,
+    styles: {
+      roles: autoStyles.roles,
+      categories: autoStyles.categories,
+      channels: autoStyles.channels,
+      serverName: autoStyles.serverName,
+    },
     detected: {
       roles: explicitRoleNames.length,
       channels: explicitChannelNames.length,
@@ -1673,28 +1720,36 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', styles = {}, serv
   };
   const limits = SCALE_LIMITS[scale] || SCALE_LIMITS.standard;
 
+  const plainText = normalize(text);
+  const wantsOwner = /\b(?:fondateur|owner|proprietaire|directeur|direction)\b/.test(plainText);
+  const wantsGuest = /\b(?:invite|invites|guest|visiteur|public)\b/.test(plainText);
+  const wantsAnnouncements = /\b(?:annonce|annonces|news|actualite|actualites)\b/.test(plainText) || scale === 'full';
+  const wantsEvents = /\b(?:evenement|evenements|event|events|giveaway|concours|tournoi|tournois)\b/.test(plainText) || scale === 'full';
   const baseRoles = [
-    makeRole('Fondateur', 'owner'),
+    ...(wantsOwner ? [makeRole('Fondateur', 'owner')] : []),
     makeRole('Administrateur', 'admin'),
     makeRole('Modérateur', 'mod'),
     makeRole('Support', 'support'),
     makeRole(theme.member, roleStyleFor(theme.member, 'member')),
-    makeRole('Invité', 'guest'),
-    makeRole('Annonces', 'notifications'),
-    makeRole('Événements', 'events'),
+    ...(wantsAnnouncements ? [makeRole('Annonces', 'notifications')] : []),
+    ...(wantsEvents ? [makeRole('Événements', 'events')] : []),
     makeRole('Bot', 'bot'),
+    ...(wantsGuest ? [makeRole('Invité', 'guest')] : []),
   ];
   const customRoles = explicitRoleNames.map((name) => makeRole(name, roleStyleFor(name)));
   const themeRoles = (theme.extraRoles || []).map((role) => makeRole(role.name, role.style));
   const gameRoles = game?.roles?.map((role) => makeRole(role.name, role.style)) || [];
-  const roles = dedupeBy([...baseRoles, ...customRoles, ...themeRoles, ...gameRoles], (role) => plainName(role.name)).slice(0, MAX_ROLES);
+  const roleBudget = ROLE_LIMITS[scale] || ROLE_LIMITS.standard;
+  const roles = dedupeBy([...baseRoles, ...customRoles, ...themeRoles, ...gameRoles], (role) => plainName(role.name)).slice(0, roleBudget);
 
   const rawCategories = limitPlanCategories(buildCategories(theme, game, explicitChannelNames, explicitCategories), intent);
-  const styled = applyPlanStyles({ roles, categories: rawCategories }, styles);
+  const styled = applyPlanStyles({ roles, categories: rawCategories }, autoStyles);
   const styledRoles = styled.roles;
   const categories = styled.categories;
-  const cleanStyles = styled.styles || sanitizePlanStyles(styles);
-  const memberRole = styledRoles.find((role) => plainName(role.name) === plainName(theme.member))?.name || styledRoles[4]?.name || 'Membre';
+  const cleanStyles = styled.styles || sanitizePlanStyles(autoStyles);
+  const memberRole = styledRoles.find((role) => plainName(role.name) === plainName(theme.member))?.name
+    || styledRoles.find((role) => !(role.permissions || []).length)?.name
+    || 'Membre';
   const staffRoles = styledRoles
     .filter((role) => plainName(role.name) !== 'bot')
     .filter((role) =>
@@ -1705,11 +1760,11 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', styles = {}, serv
     .map((role) => role.name)
     .slice(0, 4);
   const supportCategory = categories.find((category) => plainName(category.name) === 'support')?.name || 'Support';
-  const commands = buildCommands(theme, botName, memberRole).slice(0, limits.commands);
+  const commands = buildCommands(theme, botName, memberRole, scale).slice(0, limits.commands);
   const botRole = styledRoles.find((role) => plainName(role.name) === 'bot')?.name || '🤖 Bot';
   const flows = buildFlows(theme, memberRole, staffRoles, supportCategory, botName, botRole).slice(0, limits.flows);
   const automations = buildAutomations(theme, memberRole, staffRoles, botName, supportCategory).slice(0, limits.automations);
-  const panels = limitPlanPanels(buildPanels(theme, categories, memberRole, botName), limits.panels);
+  const panels = limitPlanPanels(buildPanels(theme, categories, memberRole, botName, styledRoles), limits.panels);
   const live = buildLiveSystems(theme);
   const guildName = cleanLabel(serverName, 100).length >= 2
     ? cleanLabel(serverName, 100)

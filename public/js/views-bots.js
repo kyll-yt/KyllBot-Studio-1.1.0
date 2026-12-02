@@ -25,17 +25,17 @@ const BUILDER_OPTION_GROUPS = [
       ['categories', 'Catégories', 'Accueil, quartier général, ressources, staff, support…'],
       ['textChannels', 'Salons texte', 'Discussions, aide, annonces, ressources et suivi.'],
       ['voiceChannels', 'Salons vocaux', 'Sessions, chill, musique, stream et détente.'],
-      ['permissions', 'Permissions', 'Accès lecture seule et staff sur les bons salons.'],
+      ['permissions', 'Permissions', 'Rôles et salons configurés automatiquement.'],
     ],
   },
   {
     title: 'Contenu & automatisations',
     hint: 'Tout ce qui fait vivre le serveur.',
     options: [
-      ['commands', 'Commandes prêtes', 'Commandes utiles pour les membres, le staff et les animations.'],
+      ['commands', 'Commandes prêtes', 'Seulement les commandes utiles, sans surcharger le bot.'],
       ['flows', 'Flux automatiques', 'Bienvenue, vérification, tickets, anti-raid et service.'],
       ['automations', 'Automatisations', 'Niveaux, logs, anti-spam, anti-bots et réparation.'],
-      ['panels', 'Panneaux interactifs', 'Accueil, règles, rôles, support et annonces.'],
+      ['panels', 'Panneaux interactifs', 'Créés puis envoyés automatiquement dans les bons salons.'],
     ],
   },
   {
@@ -54,307 +54,16 @@ const BUILDER_STYLE_CHOICES = [
   { value: 'minimal', label: 'Minimal', hint: 'Sans emoji, très propre' },
   { value: 'fun', label: 'Fun', hint: 'Emoji + touche ✦' },
   { value: 'pro', label: 'Pro', hint: 'Sobre, sans emoji' },
-  { value: 'custom', label: 'Libre', hint: 'Ton emoji, ton séparateur, ton suffixe' },
 ];
-const BUILDER_CUSTOM_DEFAULTS = {
-  emoji: '✨',
-  separator: '・',
-  suffix: '',
-  case: 'normal',
-  keepEmoji: false,
-};
-
-const BUILDER_SEPARATOR_GROUPS = [
-  { label: '', options: [['', 'Aucun (collé)']] },
-  {
-    label: 'Classiques',
-    options: [
-      ['・', '・ Point médian'],
-      ['|', '| Barre verticale'],
-      ['-', '- Tiret'],
-      ['–', '– Tiret moyen'],
-      ['—', '— Tiret long'],
-      ['•', '• Puce'],
-      ['·', '· Point'],
-      ['_', '_ Underscore'],
-      ['~', '~ Tilde'],
-      ['+', '+ Plus'],
-      ['=', '= Égal'],
-      [':', ': Deux-points'],
-      [';', '; Point-virgule'],
-      [' ', 'Espace'],
-    ],
-  },
-  {
-    label: 'Flèches et chevrons',
-    options: [
-      ['→', '→ Flèche'],
-      ['⟶', '⟶ Flèche longue'],
-      ['⇒', '⇒ Double flèche'],
-      ['>', '> Chevron'],
-      ['»', '» Guillemet'],
-      ['›', '› Petit chevron'],
-      ['▸', '▸ Triangle'],
-      ['▹', '▹ Petit triangle'],
-      ['❯', '❯ Chevron plein'],
-      ['⌁', '⌁ Éclair'],
-    ],
-  },
-  {
-    label: 'Décoratifs',
-    options: [
-      ['✦', '✦ Étoile 4 branches'],
-      ['✧', '✧ Étoile fine'],
-      ['⋆', '⋆ Étoile'],
-      ['★', '★ Étoile pleine'],
-      ['☆', '☆ Étoile vide'],
-      ['◆', '◆ Losange'],
-      ['◇', '◇ Losange vide'],
-      ['❖', '❖ Losange décoré'],
-      ['◈', '◈ Losange double'],
-      ['〆', '〆 Symbole japonais'],
-      ['々', '々 Répétition'],
-      ['§', '§ Paragraphe'],
-      ['¤', '¤ Devise'],
-      ['×', '× Croix'],
-      ['÷', '÷ Division'],
-      ['¦', '¦ Barre brisée'],
-      ['‖', '‖ Double barre'],
-    ],
-  },
-];
-
-const BUILDER_SUFFIX_GROUPS = [
-  { label: '', options: [['', 'Aucun']] },
-  {
-    label: 'Étoiles',
-    options: [
-      ['✦', '✦ Étoile 4 branches'],
-      ['✧', '✧ Étoile fine'],
-      ['⋆', '⋆ Étoile'],
-      ['★', '★ Étoile pleine'],
-      ['☆', '☆ Étoile vide'],
-      ['✩', '✩ Étoile contour'],
-      ['✪', '✪ Étoile cerclée'],
-      ['✫', '✫ Étoile pleine'],
-      ['✬', '✬ Étoile'],
-      ['✭', '✭ Étoile'],
-      ['✮', '✮ Étoile'],
-      ['✯', '✯ Étoile'],
-      ['✰', '✰ Étoile'],
-      ['🌟', '🌟 Étoile brillante'],
-      ['⭐', '⭐ Étoile'],
-      ['💫', '💫 Étincelles'],
-    ],
-  },
-  {
-    label: 'Énergie',
-    options: [
-      ['⚡', '⚡ Éclair'],
-      ['🔥', '🔥 Feu'],
-      ['💥', '💥 Explosion'],
-      ['💢', '💢 Colère'],
-      ['✨', '✨ Étincelles'],
-      ['🌀', '🌀 Spirale'],
-      ['☄️', '☄️ Comète'],
-    ],
-  },
-  {
-    label: 'Cœurs',
-    options: [
-      ['♡', '♡ Cœur vide'],
-      ['♥', '♥ Cœur'],
-      ['❤', '❤ Cœur rouge'],
-      ['❤️', '❤️ Cœur rouge'],
-      ['💜', '💜 Cœur violet'],
-      ['💙', '💙 Cœur bleu'],
-      ['💚', '💚 Cœur vert'],
-      ['💛', '💛 Cœur jaune'],
-      ['🧡', '🧡 Cœur orange'],
-      ['🖤', '🖤 Cœur noir'],
-      ['🤍', '🤍 Cœur blanc'],
-      ['💖', '💖 Cœur scintillant'],
-      ['💗', '💗 Cœur grandissant'],
-      ['💓', '💓 Cœur battant'],
-      ['💞', '💞 Cœurs tournants'],
-      ['💕', '💕 Deux cœurs'],
-      ['❥', '❥ Cœur décoratif'],
-    ],
-  },
-  {
-    label: 'Gaming',
-    options: [
-      ['🎮', '🎮 Manette'],
-      ['🕹️', '🕹️ Joystick'],
-      ['👾', '👾 Alien'],
-      ['🎯', '🎯 Cible'],
-      ['🏆', '🏆 Trophée'],
-      ['🥇', '🥇 Médaille'],
-      ['⚔️', '⚔️ Épées'],
-      ['🛡️', '🛡️ Bouclier'],
-      ['🗡️', '🗡️ Épée'],
-      ['🏹', '🏹 Arc'],
-      ['💎', '💎 Diamant'],
-      ['🔮', '🔮 Boule de cristal'],
-      ['🚀', '🚀 Fusée'],
-      ['🛸', '🛸 Soucoupe'],
-    ],
-  },
-  {
-    label: 'Nature',
-    options: [
-      ['🌸', '🌸 Fleur'],
-      ['🌺', '🌺 Hibiscus'],
-      ['🌻', '🌻 Tournesol'],
-      ['🌹', '🌹 Rose'],
-      ['🌿', '🌿 Feuille'],
-      ['🍀', '🍀 Trèfle'],
-      ['☘️', '☘️ Trèfle'],
-      ['🍃', '🍃 Feuilles'],
-      ['🌙', '🌙 Lune'],
-      ['☾', '☾ Lune'],
-      ['☽', '☽ Lune'],
-      ['☀️', '☀️ Soleil'],
-      ['🌊', '🌊 Vague'],
-      ['❄️', '❄️ Flocon'],
-      ['🌌', '🌌 Galaxie'],
-      ['🪐', '🪐 Planète'],
-    ],
-  },
-  {
-    label: 'Études et business',
-    options: [
-      ['📚', '📚 Livres'],
-      ['✏️', '✏️ Crayon'],
-      ['🎓', '🎓 Diplôme'],
-      ['💡', '💡 Idée'],
-      ['📈', '📈 Graphique'],
-      ['💼', '💼 Travail'],
-      ['📊', '📊 Statistiques'],
-      ['🧠', '🧠 Cerveau'],
-      ['🖥️', '🖥️ Écran'],
-      ['⌨️', '⌨️ Clavier'],
-    ],
-  },
-  {
-    label: 'Symboles',
-    options: [
-      ['✔', '✔ Coche'],
-      ['✅', '✅ Validé'],
-      ['☑️', '☑️ Case cochée'],
-      ['❌', '❌ Croix'],
-      ['⚠️', '⚠️ Alerte'],
-      ['❗', '❗ Exclamation'],
-      ['❓', '❓ Question'],
-      ['💤', '💤 Sommeil'],
-      ['📌', '📌 Épingle'],
-      ['🔔', '🔔 Cloche'],
-      ['🔒', '🔒 Cadenas'],
-      ['🔓', '🔓 Cadenas ouvert'],
-      ['⚙️', '⚙️ Engrenage'],
-      ['🛠️', '🛠️ Outils'],
-      ['🧩', '🧩 Puzzle'],
-      ['🧪', '🧪 Fiole'],
-      ['🎵', '🎵 Musique'],
-      ['🎶', '🎶 Notes'],
-      ['📅', '📅 Calendrier'],
-      ['⌛', '⌛ Sablier'],
-      ['📎', '📎 Trombone'],
-      ['📢', '📢 Mégaphone'],
-      ['💬', '💬 Bulle'],
-      ['🏠', '🏠 Maison'],
-      ['🌍', '🌍 Monde'],
-      ['🎉', '🎉 Fête'],
-      ['🎁', '🎁 Cadeau'],
-    ],
-  },
-  {
-    label: 'Fun et animaux',
-    options: [
-      ['☕', '☕ Café'],
-      ['🍕', '🍕 Pizza'],
-      ['🍩', '🍩 Donut'],
-      ['🍓', '🍓 Fraise'],
-      ['🌈', '🌈 Arc-en-ciel'],
-      ['🌞', '🌞 Soleil'],
-      ['🪄', '🪄 Baguette'],
-      ['🎲', '🎲 Dé'],
-      ['🧸', '🧸 Nounours'],
-      ['🐾', '🐾 Pattes'],
-      ['🦊', '🦊 Renard'],
-      ['🐱', '🐱 Chat'],
-      ['🐶', '🐶 Chien'],
-      ['🐉', '🐉 Dragon'],
-      ['🦄', '🦄 Licorne'],
-      ['🦋', '🦋 Papillon'],
-      ['🐝', '🐝 Abeille'],
-      ['🐬', '🐬 Dauphin'],
-      ['🐙', '🐙 Pieuvre'],
-      ['🐢', '🐢 Tortue'],
-      ['🦖', '🦖 Dinosaure'],
-      ['🌵', '🌵 Cactus'],
-      ['🌴', '🌴 Palmier'],
-      ['🍄', '🍄 Champignon'],
-      ['🌱', '🌱 Pousse'],
-      ['🌷', '🌷 Tulipe'],
-      ['🌼', '🌼 Fleur'],
-      ['💐', '💐 Bouquet'],
-    ],
-  },
-  {
-    label: 'Formes',
-    options: [
-      ['◆', '◆ Losange'],
-      ['◇', '◇ Losange vide'],
-      ['❖', '❖ Losange décoré'],
-      ['◈', '◈ Losange double'],
-      ['▰', '▰ Bloc'],
-      ['▱', '▱ Bloc vide'],
-      ['▸', '▸ Triangle'],
-      ['▹', '▹ Petit triangle'],
-      ['•', '• Puce'],
-      ['·', '· Point'],
-      ['|', '| Barre'],
-      ['→', '→ Flèche'],
-      ['»', '» Guillemet'],
-      ['›', '› Chevron'],
-      ['☯', '☯ Yin yang'],
-      ['♾', '♾ Infini'],
-      ['∞', '∞ Infini'],
-      ['§', '§ Paragraphe'],
-      ['¤', '¤ Devise'],
-      ['×', '× Croix'],
-      ['÷', '÷ Division'],
-    ],
-  },
-];
-
-function builderChoiceOptions(groups, current) {
-  const value = String(current ?? '');
-  const known = new Set(groups.flatMap((group) => group.options.map(([option]) => option)));
-  const html = [];
-  if (!known.has(value)) {
-    html.push(`<option value="${esc(value)}" selected>${esc(value ? `${value} (valeur actuelle)` : 'Aucun')}</option>`);
-  }
-  for (const group of groups) {
-    if (group.label) html.push(`<optgroup label="${esc(group.label)}">`);
-    for (const [option, label] of group.options) {
-      html.push(`<option value="${esc(option)}" ${option === value ? 'selected' : ''}>${esc(label)}</option>`);
-    }
-    if (group.label) html.push('</optgroup>');
-  }
-  return html.join('');
-}
-
-function defaultBuilderCustomStyle() {
-  return { ...BUILDER_CUSTOM_DEFAULTS };
-}
-
 function normalizeBuilderStyles(input) {
+  const source = input && typeof input === 'object' ? input : {};
+  const allowed = new Set(['classic', 'minimal', 'fun', 'pro']);
+  const pick = (value) => (allowed.has(String(value || '')) ? String(value) : 'classic');
   return {
-    ...defaultBuilderStyles(),
-    ...(input || {}),
-    custom: { ...BUILDER_CUSTOM_DEFAULTS, ...(input?.custom || {}) },
+    roles: pick(source.roles),
+    categories: pick(source.categories),
+    channels: pick(source.channels),
+    serverName: pick(source.serverName),
   };
 }
 
@@ -374,7 +83,7 @@ function defaultBuilderOptions() {
 }
 
 function defaultBuilderStyles() {
-  return { roles: 'classic', categories: 'classic', channels: 'classic', serverName: 'classic', custom: defaultBuilderCustomStyle() };
+  return { roles: 'classic', categories: 'classic', channels: 'classic', serverName: 'classic' };
 }
 
 function loadBuilderStored(botId) {
@@ -556,7 +265,7 @@ function dailyRewardCard() {
           reward.claimedToday
             ? `Déjà récupérée aujourd’hui · série de ${reward.streak} jour(s)`
             : `Récupérez ${reward.amount} crédits aujourd’hui · série de ${reward.nextStreak} jour(s)`
-        }</p>
+        }${reward.bonus ? ` · bonus plan ${reward.plan} +${reward.bonus}` : ''}</p>
       </div>
       <div class="reward-days">
         ${schedule
@@ -568,9 +277,12 @@ function dailyRewardCard() {
           .join('')}
       </div>
     </div>
-    <button class="btn btn-primary" data-action="claim-reward" ${reward.claimedToday ? 'disabled' : ''}>
-      ${reward.claimedToday ? 'Revenez demain' : `Réclamer +${reward.amount}`}
-    </button>
+    <div class="reward-actions">
+      <button class="btn btn-primary" data-action="claim-reward" ${reward.claimedToday ? 'disabled' : ''}>
+        ${reward.claimedToday ? 'Revenez demain' : `Réclamer +${reward.amount}`}
+      </button>
+      <a class="btn btn-ghost" href="#/billing">Boutique</a>
+    </div>
   </div>`;
 }
 
@@ -1280,44 +992,12 @@ function builderOptionsModalBody(options) {
     ).join('')}`;
 }
 
-function builderCustomStylePanel(styles) {
-  const custom = { ...BUILDER_CUSTOM_DEFAULTS, ...(styles.custom || {}) };
-  const usesCustom = ['roles', 'categories', 'channels', 'serverName'].some((key) => styles[key] === 'custom');
-  const example = `${custom.emoji ? `${custom.emoji}${custom.separator}` : custom.separator}exemple${custom.suffix}`;
-  const preview = custom.case === 'lower' ? example.toLocaleLowerCase('fr') : custom.case === 'upper' ? example.toLocaleUpperCase('fr') : example;
-  return `<details class="builder-custom-style" ${usesCustom ? 'open' : ''}>
-    <summary>${icon('spark')} Style libre <span class="pill violet">Avancé</span></summary>
-    <p class="hint">Choisis « Libre » dans un menu ci-dessus, puis compose ton style : emoji, séparateur et suffixe se choisissent dans les listes.</p>
-    <div class="builder-custom-grid">
-      <label><span>Emoji</span><input class="input" data-builder-custom="emoji" maxlength="8" value="${esc(custom.emoji)}" placeholder="✨" autocomplete="off"></label>
-      <label><span>Séparateur</span><select class="select" data-builder-custom="separator">${builderChoiceOptions(BUILDER_SEPARATOR_GROUPS, custom.separator)}</select></label>
-      <label><span>Suffixe</span><select class="select" data-builder-custom="suffix">${builderChoiceOptions(BUILDER_SUFFIX_GROUPS, custom.suffix)}</select></label>
-      <label><span>Casse</span><select class="select" data-builder-custom="case">
-        <option value="normal" ${custom.case === 'normal' ? 'selected' : ''}>Normale</option>
-        <option value="lower" ${custom.case === 'lower' ? 'selected' : ''}>minuscules</option>
-        <option value="upper" ${custom.case === 'upper' ? 'selected' : ''}>MAJUSCULES</option>
-      </select></label>
-    </div>
-    <label class="check-row"><input type="checkbox" data-builder-custom="keepEmoji" ${custom.keepEmoji ? 'checked' : ''}> Garder les emojis déjà présents dans les noms</label>
-    <div class="builder-custom-preview">Aperçu : <b data-builder-custom-preview>${esc(preview)}</b></div>
-  </details>`;
-}
-
-function builderStyleSelect(key, label, styles, botId) {
-  const value = styles[key] || 'classic';
-  return `<label class="builder-style-field">
-    <span>${esc(label)}</span>
-    <select class="select" data-builder-style="${esc(key)}" data-bot-id="${esc(botId)}">
-      ${BUILDER_STYLE_CHOICES.map(
-        (choice) => `<option value="${esc(choice.value)}" ${choice.value === value ? 'selected' : ''}>${esc(choice.label)} — ${esc(choice.hint)}</option>`,
-      ).join('')}
-    </select>
-  </label>`;
-}
-
 function builderResultHtml(result, syncError, content, contentError, commandSyncError) {
   if (!result && !syncError && !content && !contentError && !commandSyncError) return '';
   const problems = [...(result?.errors || [])];
+  for (const failure of content?.panels?.failed || []) {
+    problems.push({ type: 'panel', name: failure.name, message: failure.message });
+  }
   if (syncError) problems.push({ type: 'sync', name: 'Synchronisation', message: syncError });
   if (contentError) problems.push({ type: 'content', name: 'Contenu du bot', message: contentError });
   if (commandSyncError) problems.push({ type: 'commands', name: 'Commandes Discord', message: commandSyncError });
@@ -1325,8 +1005,9 @@ function builderResultHtml(result, syncError, content, contentError, commandSync
   const skippedContent = content
     ? (content.commands?.skipped || 0) + (content.flows?.skipped || 0) + (content.panels?.skipped || 0)
     : 0;
+  const sentPanels = content?.panels?.sent || 0;
   const contentSummary = content
-    ? `${content.commands.created} commande(s), ${content.flows.created} flux, ${content.automations.created} automatisation(s) et ${content.panels?.created || 0} panneau(x) ajoutés au bot.${skippedContent ? ` ${skippedContent} doublon(s) ignoré(s).` : ''}`
+    ? `${content.commands.created} commande(s), ${content.flows.created} flux, ${content.automations.created} automatisation(s) et ${content.panels?.created || 0} panneau(x) ajoutés au bot${sentPanels ? `, dont ${sentPanels} envoyé(s) automatiquement dans Discord` : ''}.${skippedContent ? ` ${skippedContent} doublon(s) ignoré(s).` : ''}`
     : '';
   const summary = result
     ? `${result.roles.created} rôle(s) créé(s), ${result.categories.created} catégorie(s) et ${result.channels.created} salon(s). ${result.roles.reused + result.categories.reused + result.channels.reused} élément(s) existaient déjà. ${contentSummary}`
@@ -1599,7 +1280,7 @@ function viewBotBuilder(bot) {
   const selected = servers.find((server) => server.id === draft.guildId) || servers[0] || null;
   const plan = draft.plan;
   const options = { ...defaultBuilderOptions(), ...(draft.options || {}) };
-  const styles = normalizeBuilderStyles(draft.styles || {});
+  const planStyles = normalizeBuilderStyles(plan?.styles || {});
   const canBuild = Boolean(bot.hasToken && servers.length);
   const prompt = draft.prompt || '';
   const selectedId = selected?.id || '';
@@ -1689,13 +1370,23 @@ function viewBotBuilder(bot) {
           <input class="input" id="builderServerName" data-builder-server-name data-bot-id="${esc(bot.id)}" value="${esc(draft.serverName || '')}" placeholder="${esc(selected?.name || 'Mon serveur')}" maxlength="100" autocomplete="off" spellcheck="false">
           <p class="builder-name-hint">Laisse vide pour garder le nom actuel. Nom proposé : <b>${esc(plan?.guildName || 'généré selon ton thème et ton style')}</b>.</p>
 
-          <div class="builder-style-grid">
-            ${builderStyleSelect('categories', 'Style des catégories', styles, bot.id)}
-            ${builderStyleSelect('channels', 'Style des salons', styles, bot.id)}
-            ${builderStyleSelect('roles', 'Style des rôles', styles, bot.id)}
-            ${builderStyleSelect('serverName', 'Style du nom', styles, bot.id)}
+          <div class="builder-auto-style">
+            <span class="builder-auto-style-ic">${icon('spark')}</span>
+            <div>
+              <b>Styles choisis par l’IA</b>
+              <p>KyllBot choisit automatiquement le rendu des catégories, des salons, des rôles et du nom selon ton idée. Aucun réglage manuel.</p>
+              ${
+                plan
+                  ? `<div class="builder-auto-style-chips">
+                      <span>Catégories <b>${esc(builderStyleLabel(planStyles.categories))}</b></span>
+                      <span>Salons <b>${esc(builderStyleLabel(planStyles.channels))}</b></span>
+                      <span>Rôles <b>${esc(builderStyleLabel(planStyles.roles))}</b></span>
+                      <span>Nom <b>${esc(builderStyleLabel(planStyles.serverName))}</b></span>
+                    </div>`
+                  : ''
+              }
+            </div>
           </div>
-          ${builderCustomStylePanel(styles)}
 
           <div class="builder-options-launch">
             <button type="button" class="builder-options-btn" data-action="builder-options" data-id="${esc(bot.id)}">
@@ -2641,9 +2332,12 @@ function newBotModal() {
         </ol>
       </div>
       <div class="field">
-        <label for="nbToken">Token du bot Discord <span class="muted-small">(optionnel, mais recommandé)</span></label>
-        <input class="input" id="nbToken" name="token" type="password" placeholder="Collez le token depuis le portail développeur Discord" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
-        <div class="hint">Le token est vérifié auprès de Discord, chiffré (AES-256-GCM) et n’est jamais réaffiché. S’il est refusé, le bot est quand même créé : tu pourras le corriger ensuite.</div>
+        <label for="nbToken">Token du bot Discord <span class="muted-small">(fortement recommandé)</span></label>
+        <div class="form-row">
+          <input class="input" id="nbToken" name="token" type="password" placeholder="Collez le token depuis le portail développeur Discord" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+          <button type="button" class="btn btn-ghost btn-sm" data-token-toggle="nbToken">Afficher</button>
+        </div>
+        <div class="hint">Le token est le mot de passe du bot : il est vérifié auprès de Discord, chiffré (AES-256-GCM) et n’est jamais réaffiché. S’il est refusé, le bot est quand même créé : tu pourras le corriger ensuite.</div>
       </div>
       <div class="field"><label for="nbDesc">Description</label><textarea class="textarea" id="nbDesc" name="description" placeholder="Ce que fait votre bot, en une phrase."></textarea></div>
       <div class="form-row">
@@ -2842,17 +2536,6 @@ const COMMAND_PRESETS = [
     embed: { title: '🚨 Signalement', description: 'Décris le problème et mentionne le membre concerné.', color: '#f87171', footer: 'Staff' },
   },
   {
-    key: '8ball',
-    label: 'Boule 8',
-    name: '8ball',
-    description: 'Répond à une question au hasard',
-    response: '🎱 Ma réponse : **Oui, absolument !**',
-    cooldown: 4,
-    variantMode: true,
-    variants: ['🎱 Oui, absolument !', '🎱 Non, pas maintenant.', '🎱 Peut-être… demande encore plus tard.', '🎱 C’est certain.', '🎱 Les astres disent non.', '🎱 Très bonne idée !'],
-    embed: { title: '', description: '', color: '#7c5cff', footer: 'KyllBot Studio' },
-  },
-  {
     key: 'coinflip',
     label: 'Pile ou face',
     name: 'pileouface',
@@ -2927,13 +2610,45 @@ const COMMAND_PRESETS = [
     response: '⏰ Rappel enregistré pour **{user}**.',
     embed: { title: '⏰ Rappel', description: 'Dis-moi quoi te rappeler et quand. Exemple : « demain 18 h, réunion »', color: '#fcd34d', footer: 'KyllBot Studio' },
   },
+  {
+    key: 'support',
+    label: 'Support',
+    name: 'support',
+    description: 'Guide vers le support',
+    response: 'Besoin d’aide ? Ouvre un ticket dans #support, un membre de l’équipe arrive.',
+    embed: { title: '🎫 Support', description: 'Décris ton problème, joins une capture et indique l’heure.', color: '#a3e635', footer: 'KyllBot Studio' },
+  },
+  {
+    key: 'daily',
+    label: 'Récompense quotidienne',
+    name: 'quotidien',
+    description: 'Rappelle la récompense quotidienne',
+    response: '🎁 {user}, ta récompense quotidienne t’attend ! Reviens chaque jour pour gagner des crédits.',
+    embed: { title: '🎁 Récompense quotidienne', description: 'Ouvre le tableau de bord pour réclamer tes crédits et débloquer des avantages.', color: '#fbbf24', footer: 'KyllBot Studio' },
+  },
+  {
+    key: 'eightball',
+    label: 'Boule de cristal',
+    name: 'boule',
+    description: 'Pose une question fermée',
+    response: '🎱 La boule réfléchit…',
+    embed: { title: '', description: '', color: '#7c5cff', footer: 'KyllBot Studio' },
+    cooldown: 4,
+    variantMode: true,
+    variants: ['🎱 Oui, absolument !', '🎱 Non, pas maintenant.', '🎱 Peut-être… demande plus tard.', '🎱 C’est certain.', '🎱 Les astres disent non.', '🎱 Très bonne idée !'],
+  },
 ];
+
+const COMMAND_PRESET_PACK = ['welcome', 'rules', 'help', 'ticket', 'rank'];
 
 
 function commandPresetGrid(bot) {
   return `<details class="command-presets" open>
     <summary>${icon('spark')} Actions prêtes à l’emploi <span class="pill violet">${COMMAND_PRESETS.length}</span></summary>
-    <p class="hint">Un clic crée la commande sur le serveur actif. Tu pourras la modifier juste après.</p>
+    <div class="command-preset-actions">
+      <p class="hint">Un clic crée la commande sur le serveur actif. Tu pourras la modifier juste après.</p>
+      <button type="button" class="btn btn-ghost btn-sm" data-action="quick-command-pack" data-id="${esc(bot.id)}">${icon('plus')} Ajouter le pack essentiel</button>
+    </div>
     <div class="command-preset-grid">
       ${COMMAND_PRESETS.map(
         (preset) => `<button type="button" class="preset-chip" data-action="quick-command" data-id="${esc(bot.id)}" data-preset="${esc(preset.key)}" title="${esc(preset.description)}">+ /${esc(preset.name)}</button>`,
@@ -3561,7 +3276,10 @@ onAction('bot-token', (el) => {
     body: `
       <div class="field">
         <label for="botToken">Token du bot</label>
-        <input class="input" id="botToken" name="token" type="password" placeholder="Collez le token Discord" autocomplete="off" required>
+        <div class="form-row">
+          <input class="input" id="botToken" name="token" type="password" placeholder="Collez le token Discord" autocomplete="off" required>
+          <button type="button" class="btn btn-ghost btn-sm" data-token-toggle="botToken">Afficher</button>
+        </div>
         <div class="hint">Portail développeur Discord → votre application → Bot → Reset Token. Ne partagez jamais ce token.</div>
       </div>
       <div class="field"><label class="check-row"><input type="checkbox" checked disabled> <span>Le bot se connecte réellement et synchronise ses commandes après l’enregistrement</span></label></div>
@@ -3604,42 +3322,9 @@ function builderFormValues() {
     const input = document.querySelector(`[data-builder-option="${key}"]`);
     options[key] = input ? (input.type === 'checkbox' ? input.checked : input.value !== '0') : true;
   }
-  const styles = {};
-  for (const key of ['roles', 'categories', 'channels', 'serverName']) {
-    styles[key] = String(document.querySelector(`[data-builder-style="${key}"]`)?.value || 'classic');
-  }
-  const customInput = (key) => document.querySelector(`[data-builder-custom="${key}"]`);
-  styles.custom = {
-    emoji: String(customInput('emoji')?.value ?? BUILDER_CUSTOM_DEFAULTS.emoji).trim().slice(0, 8),
-    separator: String(customInput('separator')?.value ?? BUILDER_CUSTOM_DEFAULTS.separator).slice(0, 4),
-    suffix: String(customInput('suffix')?.value ?? BUILDER_CUSTOM_DEFAULTS.suffix).slice(0, 12),
-    case: ['normal', 'lower', 'upper'].includes(customInput('case')?.value) ? customInput('case').value : 'normal',
-    keepEmoji: Boolean(customInput('keepEmoji')?.checked),
-  };
+  const styles = defaultBuilderStyles();
   return { prompt, guildId, serverName, options, styles };
 }
-
-function updateBuilderCustomPreview() {
-  const preview = document.querySelector('[data-builder-custom-preview]');
-  if (!preview) return;
-  const input = (key) => document.querySelector(`[data-builder-custom="${key}"]`);
-  const emoji = String(input('emoji')?.value || '').trim();
-  const separator = String(input('separator')?.value ?? '').slice(0, 4);
-  const suffix = String(input('suffix')?.value ?? '').slice(0, 12);
-  const mode = input('case')?.value || 'normal';
-  const raw = `${emoji ? `${emoji}${separator}` : separator}exemple${suffix}`;
-  preview.textContent = mode === 'lower' ? raw.toLocaleLowerCase('fr') : mode === 'upper' ? raw.toLocaleUpperCase('fr') : raw;
-}
-
-document.addEventListener('input', (event) => {
-  if (event.target.closest('[data-builder-custom]')) updateBuilderCustomPreview();
-});
-document.addEventListener('change', (event) => {
-  if (event.target.closest('[data-builder-custom]')) updateBuilderCustomPreview();
-  const styleSelect = event.target.closest('[data-builder-style]');
-  const customPanel = document.querySelector('.builder-custom-style');
-  if (styleSelect?.value === 'custom' && customPanel) customPanel.open = true;
-});
 
 onAction('builder-options', (el) => {
   const bot = state.ws.bots.find((entry) => entry.id === el.dataset.id);
@@ -3673,6 +3358,25 @@ function builderPreviewSignature(values) {
   });
 }
 
+function renderBuilderPreservingFocus() {
+  const active = document.activeElement;
+  const selector = active?.matches?.('[data-builder-prompt]')
+    ? '[data-builder-prompt]'
+    : active?.matches?.('[data-builder-server-name]')
+      ? '[data-builder-server-name]'
+      : '';
+  const start = selector === '[data-builder-prompt]' ? active.selectionStart : null;
+  const end = selector === '[data-builder-prompt]' ? active.selectionEnd : null;
+  const scrollY = window.scrollY;
+  render();
+  if (!selector) return;
+  const next = document.querySelector(selector);
+  if (!next) return;
+  next.focus({ preventScroll: true });
+  if (start != null) next.setSelectionRange(start, end);
+  if (Math.abs(window.scrollY - scrollY) > 2) window.scrollTo({ top: scrollY });
+}
+
 async function runBuilderPreview(botId, { force = false } = {}) {
   const promptInput = document.querySelector('[data-builder-prompt]');
   if (!promptInput || promptInput.dataset.botId !== botId) return false;
@@ -3690,7 +3394,7 @@ async function runBuilderPreview(botId, { force = false } = {}) {
   draft.previewing = true;
   draft.previewError = '';
   saveBuilderStored(botId, draft);
-  render();
+  renderBuilderPreservingFocus();
   try {
     const data = await api(`/api/bots/${botId}/server-builder/preview`, {
       method: 'POST',
@@ -3716,7 +3420,7 @@ async function runBuilderPreview(botId, { force = false } = {}) {
   } finally {
     if (seq === BUILDER_PREVIEW_SEQ) {
       draft.previewing = false;
-      render();
+      renderBuilderPreservingFocus();
     }
   }
 }
@@ -3738,7 +3442,7 @@ function scheduleBuilderPreview(botId, { immediate = false } = {}) {
     }
     void runBuilderPreview(botId);
   };
-  BUILDER_PREVIEW_TIMERS.set(botId, setTimeout(run, immediate ? 80 : 450));
+  BUILDER_PREVIEW_TIMERS.set(botId, setTimeout(run, immediate ? 80 : 1200));
 }
 
 onAction('builder-example', (el) => {
@@ -3969,6 +3673,45 @@ onAction('quick-command', async (el) => {
   } catch (error) {
     toast(error.message, 'error');
   }
+});
+
+onAction('quick-command-pack', async (el) => {
+  const bot = state.ws.bots.find((entry) => entry.id === el.dataset.id);
+  if (!bot) return;
+  const server = activeBotServer(bot);
+  if (!server) {
+    toast('Choisis d’abord un serveur Discord pour ces commandes.', 'error');
+    return;
+  }
+  const existing = new Set((bot.commands || []).filter((command) => itemServerKey(bot, command) === server.id).map((command) => command.name));
+  const presets = COMMAND_PRESET_PACK.map((key) => COMMAND_PRESETS.find((preset) => preset.key === key)).filter(Boolean);
+  let added = 0;
+  for (const preset of presets) {
+    if (existing.has(preset.name)) continue;
+    try {
+      const { command } = await api(`/api/bots/${bot.id}/commands`, {
+        method: 'POST',
+        body: JSON.stringify({
+          name: preset.name,
+          description: preset.description,
+          response: preset.response,
+          embed: preset.embed,
+          cooldown: preset.cooldown || 3,
+          enabled: true,
+          variants: preset.variants || [],
+          variantMode: Boolean(preset.variantMode),
+          serverId: server.id,
+        }),
+      });
+      bot.commands.push(command);
+      existing.add(command.name);
+      added += 1;
+    } catch (error) {
+      toast(`/${preset.name} : ${error.message}`, 'error');
+    }
+  }
+  await refresh();
+  toast(added ? `${added} commande(s) essentielle(s) ajoutée(s).` : 'Le pack essentiel est déjà installé.', added ? 'success' : 'info');
 });
 
 onAction('new-command', (el) => {
@@ -4396,23 +4139,6 @@ document.addEventListener('input', (event) => {
 });
 
 document.addEventListener('change', (event) => {
-  const styleSelect = event.target.closest('[data-builder-style]');
-  if (styleSelect) {
-    const botId = styleSelect.dataset.botId;
-    const draft = BUILDER_DRAFTS.get(botId);
-    if (draft) {
-      if (styleSelect.dataset.builderStyle === 'serverName') {
-        draft.serverNameAuto = true;
-        draft.serverName = '';
-        const serverNameInput = document.querySelector('[data-builder-server-name]');
-        if (serverNameInput) serverNameInput.value = '';
-      }
-      draft.autoPreviewStarted = true;
-      saveBuilderStored(botId, draft);
-      scheduleBuilderPreview(botId);
-    }
-    return;
-  }
   const serverSelect = event.target.closest('[data-builder-server]');
   if (serverSelect) {
     const botId = serverSelect.dataset.botId;
@@ -4424,4 +4150,14 @@ document.addEventListener('change', (event) => {
       scheduleBuilderPreview(botId);
     }
   }
+});
+
+document.addEventListener('click', (event) => {
+  const toggle = event.target.closest('[data-token-toggle]');
+  if (!toggle) return;
+  const input = document.getElementById(toggle.dataset.tokenToggle);
+  if (!input) return;
+  const show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
+  toggle.textContent = show ? 'Masquer' : 'Afficher';
 });
