@@ -59,7 +59,7 @@ function noteProviderResult(ok) {
     return;
   }
   providerFailures += 1;
-  if (providerFailures >= 2) providerDownUntil = Date.now() + 2 * 60 * 1000;
+  if (providerFailures >= 2) providerDownUntil = Date.now() + 45 * 1000;
 }
 
 const str = (value, max = 300) => String(value ?? '').trim().slice(0, max);
