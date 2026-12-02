@@ -813,6 +813,13 @@ function mergePlan(base, ai) {
   }
 
   ensureRequestedItems(base, plan);
+  if (categoriesReplaced) {
+    const fallback = fallbackChannel(plan.categories);
+    plan.panels = alignPanels(plan.panels || [], plan.categories);
+    plan.automations = resolveChannelRefs(plan.automations || [], plan.categories, fallback);
+    plan.live = resolveChannelRefs(plan.live || [], plan.categories, fallback);
+    plan.flows = resolveChannelRefs(plan.flows || [], plan.categories, generalChannel(plan.categories));
+  }
 
   plan.intent = {
     ...(base.intent || {}),
