@@ -1104,6 +1104,14 @@ const LIST_STOPWORDS = new Set([
   'plus', 'tres', 'trop', 'aussi', 'puis', 'ensuite', 'chaque', 'tout', 'toute', 'tous', 'toutes',
 ]);
 
+const QUALITY_WORDS = new Set([
+  'utile', 'utiles', 'inutile', 'inutiles', 'necessaire', 'necessaires', 'sympa', 'sympas', 'cool', 'cools',
+  'bon', 'bons', 'bonne', 'bonnes', 'bien', 'top', 'super', 'genial', 'geniaux', 'beau', 'beaux', 'belle', 'belles',
+  'propre', 'propres', 'clair', 'clairs', 'simple', 'simples', 'petit', 'petits', 'petite', 'petites',
+  'grand', 'grands', 'grande', 'grandes', 'agreable', 'agreables', 'joli', 'jolis', 'jolie', 'jolies',
+  'fun', 'meilleur', 'meilleurs', 'meilleure', 'meilleures', 'original', 'originaux', 'unique', 'uniques',
+]);
+
 const STRUCTURAL_WORDS = new Set([
   'salon', 'salons', 'role', 'roles', 'categorie', 'categories', 'commande', 'commandes',
   'flux', 'automatisation', 'automatisations', 'panneau', 'panneaux', 'vocal', 'vocaux',
@@ -1112,7 +1120,7 @@ const STRUCTURAL_WORDS = new Set([
 function isLabelLike(entry) {
   const words = normalize(entry).split(/[^a-z0-9]+/).filter(Boolean);
   if (!words.length || words.length > 3) return false;
-  if (words.length === 1 && LIST_STOPWORDS.has(words[0])) return false;
+  if (words.every((word) => LIST_STOPWORDS.has(word) || QUALITY_WORDS.has(word))) return false;
   return !words.some((word) => STRUCTURAL_WORDS.has(word));
 }
 
