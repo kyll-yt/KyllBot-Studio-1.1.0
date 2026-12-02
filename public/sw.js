@@ -1,4 +1,4 @@
-const CACHE = 'kyllbot-studio-1.1.6-vue-ai';
+const CACHE = 'kyllbot-studio-1.1.6-builder-live';
 const PRECACHE = [
   '/login',
   '/offline.html',

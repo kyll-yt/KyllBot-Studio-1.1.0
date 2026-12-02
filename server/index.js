@@ -90,7 +90,7 @@ import {
   publicShop,
 } from './plans.js';
 import { sanitizeScheduledMessage, scheduledMessageLabel } from './scheduled.js';
-import { buildServerPlan } from './server-builder.js';
+import { buildServerPlan, filterServerPlan } from './server-builder.js';
 import {
   sanitizeSavedMessage,
   savedMessageHasEmbed,
@@ -840,6 +840,22 @@ function applyBuilderContent(ws, bot, targetServer, plan, options = {}) {
   }
 
   return content;
+}
+
+function builderOptionsFromBody(body) {
+  return {
+    roles: body?.options?.roles !== false,
+    categories: body?.options?.categories !== false,
+    channels: body?.options?.channels !== false,
+    textChannels: body?.options?.textChannels !== false,
+    voiceChannels: body?.options?.voiceChannels !== false,
+    permissions: body?.options?.permissions !== false,
+    commands: body?.options?.commands !== false,
+    flows: body?.options?.flows !== false,
+    automations: body?.options?.automations !== false,
+    panels: body?.options?.panels !== false,
+    renameGuild: body?.options?.renameGuild !== false,
+  };
 }
 
 function rememberBuilderHistory(bot, guildId, plan, result, content) {
@@ -1634,7 +1650,8 @@ app.post(
     if (guildId && !/^\d{17,20}$/.test(guildId)) throw bad('Choisis un serveur Discord valide.');
     const styles = req.body?.styles && typeof req.body.styles === 'object' ? req.body.styles : {};
     const serverName = str(req.body?.serverName, 100);
-    const plan = buildServerPlan(prompt, { botName: bot.name, styles, serverName });
+    const options = builderOptionsFromBody(req.body);
+    const plan = filterServerPlan(buildServerPlan(prompt, { botName: bot.name, styles, serverName }), options);
     res.json({ plan, guildId });
   }),
 );
@@ -1651,22 +1668,10 @@ app.post(
     if (!/^\d{17,20}$/.test(guildId)) throw bad('Choisis un serveur Discord valide.');
     if (!bot.tokenEnc) throw bad('Ajoute le token Discord du bot dans Paramètres avant de construire le serveur.');
 
-    const options = {
-      roles: req.body?.options?.roles !== false,
-      categories: req.body?.options?.categories !== false,
-      channels: req.body?.options?.channels !== false,
-      textChannels: req.body?.options?.textChannels !== false,
-      voiceChannels: req.body?.options?.voiceChannels !== false,
-      permissions: req.body?.options?.permissions !== false,
-      commands: req.body?.options?.commands !== false,
-      flows: req.body?.options?.flows !== false,
-      automations: req.body?.options?.automations !== false,
-      panels: req.body?.options?.panels !== false,
-      renameGuild: req.body?.options?.renameGuild !== false,
-    };
+    const options = builderOptionsFromBody(req.body);
     const styles = req.body?.styles && typeof req.body.styles === 'object' ? req.body.styles : {};
     const serverName = str(req.body?.serverName, 100);
-    const plan = buildServerPlan(prompt, { botName: bot.name, styles, serverName });
+    const plan = filterServerPlan(buildServerPlan(prompt, { botName: bot.name, styles, serverName }), options);
     const result = await applyServerPlan(bot.id, guildId, plan, options);
 
     let sync = null;

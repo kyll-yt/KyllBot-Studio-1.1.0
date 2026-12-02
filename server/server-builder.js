@@ -7,6 +7,27 @@ const MAX_COMMANDS = 24;
 const MAX_FLOWS = 16;
 const MAX_AUTOMATIONS = 16;
 
+const SCALE_LIMITS = {
+  mini: { maxPriority: 4, categories: 6, channelsPerCategory: 3, channels: 20, commands: 12, flows: 3, automations: 4, panels: 3 },
+  standard: { maxPriority: 9, categories: 9, channelsPerCategory: 5, channels: 38, commands: 18, flows: 5, automations: 6, panels: 5 },
+  full: { maxPriority: 99, categories: 12, channelsPerCategory: 99, channels: 70, commands: 24, flows: 8, automations: 10, panels: 6 },
+};
+
+const SCALE_LABELS = {
+  mini: 'Compact',
+  standard: 'Équilibré',
+  full: 'Complet',
+};
+
+const PANEL_PRIORITY = {
+  accueil: 1,
+  regles: 2,
+  support: 3,
+  roles: 4,
+  presentation: 5,
+  annonces: 6,
+};
+
 const ROLE_STYLES = {
   owner: { emoji: '👑', color: '#f5b942', permissions: ['administrator'], hoist: true },
   admin: { emoji: '⚡', color: '#f97316', permissions: ['manageChannels', 'manageRoles', 'manageMessages', 'kickMembers', 'banMembers', 'moderateMembers', 'manageNicknames', 'viewAuditLog'], hoist: true },
@@ -449,7 +470,7 @@ function extractList(prompt, pattern) {
       (entry) =>
         entry.length >= 2 &&
         !/^(?:de|du|la|le|les|des?|un|une|avec|pour|sur|dans|mon|ma|mes|ton|ta|tes|de la)\s+/i.test(entry) &&
-        !/^(?:serveur|serveurs|salon|salons|role|roles|rôle|rôles|catégorie|catégories|commande|commandes|flux|automatisation|automatisations|vocal|vocaux)$/i.test(entry),
+        !/^(?:salon|salons|role|roles|rôle|rôles|catégorie|catégories|commande|commandes|flux|automatisation|automatisations|vocal|vocaux)$/i.test(entry),
     );
 }
 
@@ -516,6 +537,227 @@ function dedupeBy(items, keyFn) {
 function detectGame(prompt) {
   const text = normalize(prompt);
   return GAME_PRESETS.find((game) => game.match.test(text)) || null;
+}
+
+function detectScale(prompt) {
+  const text = normalize(prompt);
+  const miniHits = (text.match(/\b(?:petit|petite|mini|minimal|minimale|simple|leger|legere|basique|debutant|debutante|intime)\b/g) || []).length;
+  const fullHits = (text.match(/\b(?:grand|grande|complet|complete|enorme|gros|grosse|professionnel|professionnelle|pro|avance|avancee|maximal|maximale|ambitieux|ambitieuse)\b/g) || []).length;
+  if (fullHits > miniHits) return 'full';
+  if (miniHits > fullHits) return 'mini';
+  return 'standard';
+}
+
+function detectExclusions(prompt) {
+  const text = normalize(prompt);
+  const exclusions = [];
+  if (/\b(?:sans|pas de|aucun|aucune)\s+(?:salons?\s+)?(?:vocaux?|vocal|voix|voice)\b/.test(text)) {
+    exclusions.push({ key: 'voice', label: 'Salons vocaux' });
+  }
+  if (/\b(?:sans|pas de|aucun|aucune)\s+(?:salons?\s+)?(?:texte|textuel|textuels|ecrit|ecrits)\b/.test(text)) {
+    exclusions.push({ key: 'text', label: 'Salons texte' });
+  }
+  return exclusions;
+}
+
+function limitPlanCategories(categories, intent) {
+  const limits = SCALE_LIMITS[intent.scale] || SCALE_LIMITS.standard;
+  const excluded = new Set(intent.exclusions.map((entry) => entry.key));
+  let channelBudget = limits.channels;
+  const selected = [];
+  const ordered = [...categories].sort((left, right) => (left.priority || 99) - (right.priority || 99));
+  for (const category of ordered) {
+    const key = plainName(category.name);
+    const isVoiceCategory = key.includes('vocal') || key.includes('vocaux') || key.includes('voix') || key.includes('voice');
+    const keepForVoice = intent.wantsVoice && isVoiceCategory;
+    if ((category.priority || 99) > limits.maxPriority && !category.custom && !category.game && !keepForVoice) continue;
+    let channels = (category.channels || []).filter(
+      (channel) => !(excluded.has('voice') && channel.type === 'voice') && !(excluded.has('text') && channel.type !== 'voice'),
+    );
+    channels = channels.slice(0, limits.channelsPerCategory).slice(0, channelBudget);
+    channelBudget -= channels.length;
+    if (!channels.length && !category.custom) continue;
+    selected.push({ ...category, channels });
+    if (selected.length >= limits.categories) break;
+  }
+  return selected;
+}
+
+function limitPlanPanels(panels, limit) {
+  return [...panels]
+    .sort((left, right) => (PANEL_PRIORITY[left.key] || 99) - (PANEL_PRIORITY[right.key] || 99))
+    .slice(0, limit);
+}
+
+function recomputePlanStats(plan) {
+  const categories = plan.categories || [];
+  const channels = categories.flatMap((category) => category.channels || []);
+  plan.stats = {
+    roles: (plan.roles || []).length,
+    categories: categories.length,
+    channels: channels.length,
+    textChannels: channels.filter((channel) => channel.type !== 'voice').length,
+    voiceChannels: channels.filter((channel) => channel.type === 'voice').length,
+    commands: (plan.commands || []).length,
+    flows: (plan.flows || []).length,
+    automations: (plan.automations || []).length,
+    panels: (plan.panels || []).length,
+    live: (plan.live || []).length,
+    buttons: (plan.panels || []).reduce((total, panel) => total + (panel.buttons || []).length, 0),
+  };
+  return plan;
+}
+
+function buildPlanQuality(plan, options = {}) {
+  const categories = plan.categories || [];
+  const channels = categories.flatMap((category) => category.channels || []);
+  const categoryNames = categories.map((category) => plainName(category.name));
+  const channelNames = channels.map((channel) => plainName(channel.name));
+  const roleNames = (plan.roles || []).map((role) => plainName(role.name));
+  const panels = plan.panels || [];
+  const automations = plan.automations || [];
+  const commands = plan.commands || [];
+  const flows = plan.flows || [];
+  const hasChannel = (...needles) => channelNames.some((name) => needles.some((needle) => name.includes(needle)));
+  const hasCategory = (...needles) => categoryNames.some((name) => needles.some((needle) => name.includes(needle)));
+  const hasRole = (...needles) => roleNames.some((name) => needles.some((needle) => name.includes(needle)));
+  const categoriesOff = options.categories === false;
+  const channelsOff = categoriesOff || options.channels === false;
+  const textExcluded = (plan.intent?.exclusions || []).some((entry) => entry.key === 'text');
+  const textUnavailable = channelsOff || options.textChannels === false || textExcluded;
+  const rolesOff = options.roles === false;
+  const checks = [];
+  const add = (label, ok, detail, off = false) => {
+    checks.push({ label, status: off ? 'off' : ok ? 'ok' : 'warn', detail });
+  };
+
+  add(
+    'Accueil & règles',
+    hasChannel('annonce', 'regle', 'bienvenue'),
+    textUnavailable ? 'Les salons texte sont désactivés dans les options.' : hasChannel('annonce', 'regle', 'bienvenue') ? 'Les nouveaux membres ont un parcours clair.' : 'Ajoute #annonces, #règles et #bienvenue pour accueillir les membres.',
+    textUnavailable,
+  );
+  add(
+    'Salon principal',
+    hasChannel('general', 'discussion'),
+    textUnavailable ? 'Les salons texte sont désactivés dans les options.' : hasChannel('general', 'discussion') ? 'Un salon central est prêt pour la communauté.' : 'Ajoute un salon #général ou #discussion.',
+    textUnavailable,
+  );
+  add(
+    'Rôles de modération',
+    hasRole('admin', 'moderateur', 'modo'),
+    rolesOff ? 'Les rôles sont désactivés dans les options.' : hasRole('admin', 'moderateur', 'modo') ? 'Les rôles Admin et Modérateur sont prêts.' : 'Ajoute un rôle Admin et un rôle Modérateur.',
+    rolesOff,
+  );
+  add(
+    'Support & tickets',
+    hasCategory('support') || panels.some((panel) => panel.key === 'support') || automations.some((automation) => automation.type === 'ticketPanel'),
+    textUnavailable ? 'Le support a besoin de salons texte.' : hasCategory('support') || panels.some((panel) => panel.key === 'support') ? 'Un espace support et un panneau de tickets sont prévus.' : 'Ajoute une catégorie Support et un panneau de tickets.',
+    textUnavailable,
+  );
+  add(
+    'Commandes utiles',
+    commands.length >= 8,
+    options.commands === false ? 'Les commandes sont désactivées dans les options.' : commands.length >= 8 ? `${commands.length} commandes couvrent l’accueil, l’aide et l’animation.` : 'Ajoute au moins 8 commandes pour couvrir les besoins de base.',
+    options.commands === false,
+  );
+  add(
+    'Flux automatiques',
+    flows.length >= 2,
+    options.flows === false ? 'Les flux sont désactivés dans les options.' : flows.length >= 2 ? `${flows.length} flux automatisent l’arrivée et la vie du serveur.` : 'Ajoute un flux de bienvenue et un flux de vérification.',
+    options.flows === false,
+  );
+  add(
+    'Automatisations',
+    automations.length >= 3,
+    options.automations === false ? 'Les automatisations sont désactivées dans les options.' : automations.length >= 3 ? `${automations.length} automatisations protègent et animent le serveur.` : 'Ajoute l’accueil, l’autorole et les niveaux.',
+    options.automations === false,
+  );
+  const panelsOff = options.panels === false || textUnavailable;
+  add(
+    'Panneaux interactifs',
+    panels.length >= 2,
+    panelsOff ? 'Les panneaux ont besoin de salons texte.' : panels.length >= 2 ? `${panels.length} panneaux rendent le serveur autonome.` : 'Ajoute un panneau d’accueil et un panneau de règles.',
+    panelsOff,
+  );
+  const voiceExcluded = (plan.intent?.exclusions || []).some((entry) => entry.key === 'voice');
+  const voiceExpected = options.voiceChannels !== false && !channelsOff && !voiceExcluded && (plan.intent?.wantsVoice || plan.intent?.scale !== 'mini');
+  add(
+    'Salons vocaux',
+    plan.stats.voiceChannels > 0,
+    options.voiceChannels === false || channelsOff ? 'Les vocaux sont désactivés dans les options.' : plan.stats.voiceChannels > 0 ? 'Des salons vocaux sont prêts pour les sessions live.' : voiceExpected ? 'Ajoute au moins un salon vocal pour les moments en groupe.' : 'Aucun vocal demandé : le plan reste compact.',
+    !voiceExpected,
+  );
+  add(
+    'Permissions des salons',
+    channels.some((channel) => channel.access),
+    options.permissions === false || textUnavailable ? 'Les permissions automatiques sont désactivées.' : channels.some((channel) => channel.access) ? 'Les salons sensibles ont des permissions dédiées.' : 'Ajoute des permissions en lecture seule ou staff sur les salons sensibles.',
+    options.permissions === false || textUnavailable,
+  );
+
+  const active = checks.filter((check) => check.status !== 'off');
+  const ok = active.filter((check) => check.status === 'ok').length;
+  const score = active.length ? Math.max(40, Math.round(55 + (ok / active.length) * 45)) : 100;
+  const warnings = [...new Set(active.filter((check) => check.status === 'warn').map((check) => check.detail))];
+  const suggestions = [...warnings];
+  if (plan.intent?.scale === 'mini') suggestions.push('Mode compact : tu pourras ajouter des salons et des rôles plus tard.');
+  if (plan.intent?.scale === 'full') suggestions.push('Mode complet : vérifie que le bot a « Gérer les rôles » et « Gérer les salons ».');
+  return {
+    score,
+    label: score >= 90 ? 'Excellent' : score >= 78 ? 'Très bon' : score >= 65 ? 'Bon' : 'À compléter',
+    summary: `${ok}/${active.length} point(s) validé(s)`,
+    checks,
+    warnings,
+    suggestions: [...new Set(suggestions)].slice(0, 4),
+  };
+}
+
+export function filterServerPlan(plan, options = {}) {
+  const filtered = { ...plan };
+  if (options.roles === false) filtered.roles = [];
+  if (options.commands === false) filtered.commands = [];
+  if (options.flows === false) filtered.flows = [];
+  if (options.automations === false) filtered.automations = [];
+  if (options.panels === false) filtered.panels = [];
+  if (options.categories === false) {
+    filtered.categories = [];
+  } else {
+    const keepText = options.textChannels !== false;
+    const keepVoice = options.voiceChannels !== false;
+    filtered.categories = (plan.categories || [])
+      .map((category) => ({
+        ...category,
+        channels: (category.channels || [])
+          .filter((channel) => (channel.type === 'voice' ? keepVoice : keepText))
+          .map((channel) => (options.permissions === false ? { ...channel, access: '' } : channel)),
+      }))
+      .filter((category) => category.channels.length);
+  }
+  if (options.channels === false) {
+    filtered.categories = (filtered.categories || []).map((category) => ({ ...category, channels: [] }));
+  }
+  const availableChannels = new Set((filtered.categories || []).flatMap((category) => (category.channels || []).map((channel) => plainName(channel.name))));
+  if (options.panels !== false) {
+    filtered.panels = (filtered.panels || []).filter((panel) => availableChannels.has(plainName(panel.channelName)));
+  }
+  if (!filtered.panels.length) {
+    filtered.live = (filtered.live || []).filter((system) => system.key !== 'panels');
+  }
+  if (options.automations === false) {
+    filtered.live = (filtered.live || []).filter((system) => !['levels', 'moderation', 'logs'].includes(system.key));
+  }
+  if (options.flows === false) {
+    filtered.live = (filtered.live || []).filter((system) => system.key !== 'service');
+  }
+  if (options.panels === false) {
+    filtered.live = (filtered.live || []).filter((system) => system.key !== 'panels');
+  }
+  if (options.automations === false && options.flows === false && options.panels === false) {
+    filtered.live = (filtered.live || []).filter((system) => system.key !== 'tickets');
+  }
+  recomputePlanStats(filtered);
+  filtered.quality = buildPlanQuality(filtered, options);
+  return filtered;
 }
 
 
@@ -821,11 +1063,13 @@ function buildLiveSystems(theme) {
 function buildCategories(theme, game, explicitChannels, explicitCategories) {
   const themedCategory = {
     ...(STYLISH_THEME_CATEGORIES[theme.key] || theme.category),
+    priority: 3,
     name: styleSeparator((STYLISH_THEME_CATEGORIES[theme.key] || theme.category).name),
   };
   const categories = [
     {
       name: '🚀・Accueil',
+      priority: 1,
       channels: [
         { name: 'annonces', type: 'text', topic: 'Les annonces importantes du serveur.', access: 'readonly' },
         { name: 'règles', type: 'text', topic: 'Les règles à lire avant de participer.', access: 'readonly' },
@@ -838,6 +1082,7 @@ function buildCategories(theme, game, explicitChannels, explicitCategories) {
     },
     {
       name: '💬・Quartier général',
+      priority: 2,
       channels: [
         { name: 'général', type: 'text', topic: 'Le salon principal pour discuter.' },
         { name: 'présentations', type: 'text', topic: 'Présente-toi en quelques mots.' },
@@ -855,6 +1100,7 @@ function buildCategories(theme, game, explicitChannels, explicitCategories) {
     themedCategory,
     {
       name: '📈・Progression',
+      priority: 7,
       channels: [
         { name: 'niveaux', type: 'text', topic: 'Les montées de niveau et les récompenses.' },
         { name: 'classement', type: 'text', topic: 'Le top des membres les plus actifs.' },
@@ -865,6 +1111,7 @@ function buildCategories(theme, game, explicitChannels, explicitCategories) {
     },
     {
       name: '🎁・Événements',
+      priority: 8,
       channels: [
         { name: 'giveaways', type: 'text', topic: 'Les cadeaux et tirages du serveur.' },
         { name: 'sondages', type: 'text', topic: 'Les sondages de la communauté.' },
@@ -875,6 +1122,7 @@ function buildCategories(theme, game, explicitChannels, explicitCategories) {
     },
     {
       name: '📌・Ressources',
+      priority: 9,
       channels: [
         { name: 'guide-du-serveur', type: 'text', topic: 'Le guide complet pour bien démarrer.', access: 'readonly' },
         { name: 'liens-utiles', type: 'text', topic: 'Les sites, outils et liens recommandés.' },
@@ -884,6 +1132,7 @@ function buildCategories(theme, game, explicitChannels, explicitCategories) {
     },
     {
       name: '🛠️・Staff',
+      priority: 5,
       channels: [
         { name: 'logs', type: 'text', topic: 'Les journaux et alertes du bot.', access: 'staff' },
         { name: 'signalements', type: 'text', topic: 'Les signalements traités par l’équipe.', access: 'staff' },
@@ -896,6 +1145,7 @@ function buildCategories(theme, game, explicitChannels, explicitCategories) {
     },
     {
       name: '🎫・Support',
+      priority: 4,
       channels: [
         { name: 'support', type: 'text', topic: 'Clique sur le panneau pour ouvrir un ticket privé.', access: 'readonly' },
         { name: 'signaler', type: 'text', topic: 'Signale un problème à l’équipe.', access: 'staff' },
@@ -906,6 +1156,7 @@ function buildCategories(theme, game, explicitChannels, explicitCategories) {
     },
     {
       name: '🔊・Vocaux',
+      priority: 6,
       channels: [
         { name: '🔊・Général', type: 'voice' },
         { name: '🔊・Chill', type: 'voice' },
@@ -920,6 +1171,8 @@ function buildCategories(theme, game, explicitChannels, explicitCategories) {
   if (game && theme.key === 'gaming') {
     categories.push({
       name: `${game.emoji}・${game.name}`,
+      priority: 3,
+      game: true,
       channels: game.channels.map((name) => ({
         name,
         type: 'text',
@@ -935,6 +1188,8 @@ function buildCategories(theme, game, explicitChannels, explicitCategories) {
   if (customChannels.length) {
     categories.push({
       name: '✨・Tes salons',
+      priority: 2,
+      custom: true,
       channels: customChannels.map((name) => ({
         name: channelSlug(name),
         type: 'text',
@@ -947,6 +1202,8 @@ function buildCategories(theme, game, explicitChannels, explicitCategories) {
     const slug = channelSlug(name);
     categories.push({
       name: withEmoji(name, '📁'),
+      priority: 2,
+      custom: true,
       channels: slug
         ? [{ name: slug, type: 'text', topic: `Salon principal de la catégorie ${cleanLabel(name, 60)}.` }]
         : [],
@@ -1092,7 +1349,7 @@ function buildCommands(theme, botName, memberRole) {
   const themed = (THEME_COMMANDS[theme.key] || THEME_COMMANDS.community).map(([name, description, response]) =>
     planCommand(theme, botName, name, description, response),
   );
-  return [...universal, ...themed].slice(0, MAX_COMMANDS);
+  return [...universal.slice(0, 6), ...themed, ...universal.slice(6)].slice(0, MAX_COMMANDS);
 }
 
 function replaceFlowStrings(value, replacements) {
@@ -1372,7 +1629,7 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', styles = {}, serv
   const theme = game ? THEMES.find((entry) => entry.key === 'gaming') || pickTheme(text) : pickTheme(text);
   const explicitRoleNames = extractList(
     text,
-    /(?:^|[\s,;:])r[ôo]les?(?=\s|:|$)\s*(?::|=|sont|avec)?\s*([^.;\n]+?)(?=(?:,\s*(?:salons?|vocaux?|cat[ée]gories?|commandes?|flux|automatisations?)\b)|[.;\n]|$)/i,
+    /(?:^|[\s,;:])r[ôo]les?(?=\s|:|$)\s*(?::|=|sont|avec)?\s*([^.;\n]+?)(?=(?:,?\s*(?:et\s+)?(?:des\s+)?(?:salons?|vocaux?|cat[ée]gories?|commandes?|flux|automatisations?)\b)|[.;\n]|$)/i,
   ).filter((name) => !/^(?:salons?|vocaux?|cat[ée]gories?|commandes?|flux|automatisations?)\b/i.test(name));
   const explicitChannelNames = dedupeBy(
     [
@@ -1380,7 +1637,7 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', styles = {}, serv
       ...extractList(text, /(?:salons?|channels?)\s*(?::|=)\s*([^.;\n]+)/i),
       ...extractList(
         text,
-        /(?:avec\s+)?(?:des\s+)?salons?\s+(?!:|=)([^.;\n]+?)(?=(?:,\s*(?:et\s+)?(?:des\s+)?(?:r[ôo]les?|cat[ée]gories?|commandes?|vocaux?|flux|automatisations?)\b)|[.;\n]|$)/i,
+        /(?:avec\s+)?(?:des\s+)?salons?\s+(?!:|=)([^.;\n]+?)(?=(?:,?\s*(?:et\s+)?(?:des\s+)?(?:r[ôo]les?|cat[ée]gories?|commandes?|vocaux?|flux|automatisations?)\b)|[.;\n]|$)/i,
       ),
     ],
     (name) => plainName(name),
@@ -1390,11 +1647,31 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', styles = {}, serv
       ...extractList(text, /(?:cat[ée]gories?)\s*(?::|=)\s*([^.;\n]+)/i),
       ...extractList(
         text,
-        /(?:avec\s+)?(?:des\s+)?cat[ée]gories?\s+(?!:|=)([^.;\n]+?)(?=(?:,\s*(?:salons?|r[ôo]les?|commandes?)\b)|[.;\n]|$)/i,
+        /(?:avec\s+)?(?:des\s+)?cat[ée]gories?\s+(?!:|=)([^.;\n]+?)(?=(?:,?\s*(?:et\s+)?(?:des\s+)?(?:salons?|r[ôo]les?|commandes?)\b)|[.;\n]|$)/i,
       ),
     ],
     (name) => plainName(name),
   );
+  const scale = detectScale(text);
+  const exclusions = detectExclusions(text);
+  const excludedKeys = new Set(exclusions.map((entry) => entry.key));
+  const wantsVoice = !excludedKeys.has('voice') && /\b(?:vocal|vocaux|voix|voice)\b/.test(normalize(text));
+  const intent = {
+    scale,
+    scaleLabel: SCALE_LABELS[scale],
+    theme: theme.label,
+    game: game?.name || '',
+    wantsVoice,
+    exclusions,
+    detected: {
+      roles: explicitRoleNames.length,
+      channels: explicitChannelNames.length,
+      categories: explicitCategories.length,
+    },
+    explicitRoles: explicitRoleNames.slice(0, 8),
+    explicitChannels: explicitChannelNames.slice(0, 8),
+  };
+  const limits = SCALE_LIMITS[scale] || SCALE_LIMITS.standard;
 
   const baseRoles = [
     makeRole('Fondateur', 'owner'),
@@ -1412,12 +1689,11 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', styles = {}, serv
   const gameRoles = game?.roles?.map((role) => makeRole(role.name, role.style)) || [];
   const roles = dedupeBy([...baseRoles, ...customRoles, ...themeRoles, ...gameRoles], (role) => plainName(role.name)).slice(0, MAX_ROLES);
 
-  const rawCategories = buildCategories(theme, game, explicitChannelNames, explicitCategories);
+  const rawCategories = limitPlanCategories(buildCategories(theme, game, explicitChannelNames, explicitCategories), intent);
   const styled = applyPlanStyles({ roles, categories: rawCategories }, styles);
   const styledRoles = styled.roles;
   const categories = styled.categories;
   const cleanStyles = styled.styles || sanitizePlanStyles(styles);
-  const channelCount = categories.reduce((total, category) => total + category.channels.length, 0);
   const memberRole = styledRoles.find((role) => plainName(role.name) === plainName(theme.member))?.name || styledRoles[4]?.name || 'Membre';
   const staffRoles = styledRoles
     .filter((role) => plainName(role.name) !== 'bot')
@@ -1429,11 +1705,11 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', styles = {}, serv
     .map((role) => role.name)
     .slice(0, 4);
   const supportCategory = categories.find((category) => plainName(category.name) === 'support')?.name || 'Support';
-  const commands = buildCommands(theme, botName, memberRole);
+  const commands = buildCommands(theme, botName, memberRole).slice(0, limits.commands);
   const botRole = styledRoles.find((role) => plainName(role.name) === 'bot')?.name || '🤖 Bot';
-  const flows = buildFlows(theme, memberRole, staffRoles, supportCategory, botName, botRole);
-  const automations = buildAutomations(theme, memberRole, staffRoles, botName, supportCategory);
-  const panels = buildPanels(theme, categories, memberRole, botName);
+  const flows = buildFlows(theme, memberRole, staffRoles, supportCategory, botName, botRole).slice(0, limits.flows);
+  const automations = buildAutomations(theme, memberRole, staffRoles, botName, supportCategory).slice(0, limits.automations);
+  const panels = limitPlanPanels(buildPanels(theme, categories, memberRole, botName), limits.panels);
   const live = buildLiveSystems(theme);
   const guildName = cleanLabel(serverName, 100).length >= 2
     ? cleanLabel(serverName, 100)
@@ -1442,7 +1718,7 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', styles = {}, serv
     ? `${cleanLabel(text, 150)}${text.length > 150 ? '…' : ''}`
     : `Une base ${theme.label.toLowerCase()} prête pour ${botName}.`;
 
-  return {
+  return filterServerPlan({
     theme: {
       key: theme.key,
       label: theme.label,
@@ -1450,6 +1726,7 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', styles = {}, serv
       accent: theme.accent,
       tagline: theme.tagline,
     },
+    intent,
     styles: cleanStyles,
     guildName,
     summary,
@@ -1460,18 +1737,5 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', styles = {}, serv
     automations,
     panels,
     live,
-    stats: {
-      roles: styledRoles.length,
-      categories: categories.length,
-      channels: channelCount,
-      textChannels: categories.reduce((total, category) => total + category.channels.filter((channel) => channel.type !== 'voice').length, 0),
-      voiceChannels: categories.reduce((total, category) => total + category.channels.filter((channel) => channel.type === 'voice').length, 0),
-      commands: commands.length,
-      flows: flows.length,
-      automations: automations.length,
-      panels: panels.length,
-      live: live.length,
-      buttons: panels.reduce((total, panel) => total + (panel.buttons || []).length, 0),
-    },
-  };
+  });
 }

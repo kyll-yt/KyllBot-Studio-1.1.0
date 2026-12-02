@@ -1,6 +1,9 @@
 'use strict';
 
 const BUILDER_DRAFTS = new Map();
+const BUILDER_PREVIEW_TIMERS = new Map();
+const BUILDER_STORAGE_PREFIX = 'kyllbot.builder.v2.';
+let BUILDER_PREVIEW_SEQ = 0;
 const BOT_AI_LOGS = new Map();
 const BUILDER_EXAMPLES = [
   { label: '🎮 Gaming', prompt: 'Un serveur gaming pour ma communauté Minecraft avec des salons build, redstone et serveurs, des rôles Admin, Modérateur et Joueur, et des vocaux pour jouer ensemble.' },
@@ -8,6 +11,9 @@ const BUILDER_EXAMPLES = [
   { label: '🎨 Créatif', prompt: 'Un serveur créatif pour partager mes dessins et mes montages, avec une galerie, des défis, des critiques bienveillantes et des rôles Artiste et Créateur.' },
   { label: '💼 Business', prompt: 'Une boutique en ligne de créations avec des salons boutique, commandes, partenariats et avis clients, des rôles Client, Partenaire et Équipe.' },
   { label: '🌙 Chill', prompt: 'Un serveur détente pour mes amis avec des salons lounge, musique, films et bonne humeur, des rôles Habitué et Nocturne, et un vocal chill.' },
+  { label: '🚀 Mini', prompt: 'Un petit serveur simple pour débuter avec un salon général, un salon règles et un vocal, des rôles Membre et Modérateur, sans structure compliquée.' },
+  { label: '🏢 Pro', prompt: 'Un serveur professionnel complet pour mon entreprise avec des salons annonces, produits, support et partenariats, des rôles Direction, Commercial et Client, sans vocaux.' },
+  { label: '🧙 RP', prompt: 'Un serveur roleplay médiéval avec des salons lore, personnages, quêtes et annonces, des rôles Maître du jeu, Joueur et Marchand, et des vocaux pour les scènes.' },
 ];
 
 const BUILDER_OPTION_GROUPS = [
@@ -371,17 +377,58 @@ function defaultBuilderStyles() {
   return { roles: 'classic', categories: 'classic', channels: 'classic', serverName: 'classic', custom: defaultBuilderCustomStyle() };
 }
 
+function loadBuilderStored(botId) {
+  try {
+    const raw = localStorage.getItem(`${BUILDER_STORAGE_PREFIX}${botId}`);
+    const data = raw ? JSON.parse(raw) : null;
+    return data && typeof data === 'object' ? data : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveBuilderStored(botId, draft) {
+  try {
+    localStorage.setItem(
+      `${BUILDER_STORAGE_PREFIX}${botId}`,
+      JSON.stringify({
+        prompt: draft.prompt || '',
+        guildId: draft.guildId || '',
+        serverName: draft.serverName || '',
+        serverNameAuto: draft.serverNameAuto !== false,
+        options: { ...defaultBuilderOptions(), ...(draft.options || {}) },
+        styles: normalizeBuilderStyles(draft.styles || {}),
+      }),
+    );
+  } catch {
+    // Le stockage local peut être désactivé (navigation privée, quota, etc.).
+  }
+}
+
+function clearBuilderStored(botId) {
+  try {
+    localStorage.removeItem(`${BUILDER_STORAGE_PREFIX}${botId}`);
+  } catch {
+    // Rien à faire si le stockage local est indisponible.
+  }
+}
+
 function builderDraft(botId) {
   let draft = BUILDER_DRAFTS.get(botId);
   if (!draft) {
+    const stored = loadBuilderStored(botId);
     draft = {
-      prompt: '',
-      guildId: '',
-      options: defaultBuilderOptions(),
-      styles: defaultBuilderStyles(),
-      serverName: '',
-      serverNameAuto: true,
+      prompt: String(stored.prompt || ''),
+      guildId: String(stored.guildId || ''),
+      options: { ...defaultBuilderOptions(), ...(stored.options || {}) },
+      styles: normalizeBuilderStyles(stored.styles || {}),
+      serverName: String(stored.serverName || ''),
+      serverNameAuto: stored.serverNameAuto !== false,
       plan: null,
+      previewing: false,
+      previewError: '',
+      previewSignature: '',
+      autoPreviewStarted: false,
       result: null,
       syncError: null,
       content: null,
@@ -1346,6 +1393,40 @@ function builderDeleteHtml(bot, draft, server) {
   </div>`;
 }
 
+function builderQualityHtml(quality) {
+  if (!quality) return '';
+  const tone = quality.score >= 85 ? 'great' : quality.score >= 65 ? 'good' : 'warn';
+  const iconFor = (status) => (status === 'ok' ? '✓' : status === 'off' ? '–' : '!');
+  return `<div class="builder-quality ${tone}">
+    <div class="builder-quality-score"><b>${quality.score}</b><small>/100</small><em>${esc(quality.label)}</em></div>
+    <div class="builder-quality-main">
+      <div class="builder-quality-head"><b>Qualité du plan</b><small>${esc(quality.summary || '')}</small></div>
+      <div class="builder-quality-checks">
+        ${(quality.checks || [])
+          .map(
+            (check) => `<span class="builder-check ${esc(check.status)}" title="${esc(check.detail)}"><i>${iconFor(check.status)}</i>${esc(check.label)}</span>`,
+          )
+          .join('')}
+      </div>
+      ${
+        (quality.suggestions || []).length
+          ? `<div class="builder-quality-tips"><b>À peaufiner</b>${quality.suggestions.map((tip) => `<span>${esc(tip)}</span>`).join('')}</div>`
+          : '<p class="builder-quality-ok">Tout est prêt : la structure couvre l’accueil, la modération, le support et l’animation.</p>'
+      }
+    </div>
+  </div>`;
+}
+
+function builderIntentHtml(intent) {
+  if (!intent) return '';
+  const chips = [`<span class="pill violet">${esc(intent.scaleLabel || 'Équilibré')}</span>`];
+  if (intent.game) chips.push(`<span class="pill gray">${esc(intent.game)}</span>`);
+  for (const channel of intent.explicitChannels || []) chips.push(`<span class="pill gray">#${esc(channel)}</span>`);
+  for (const role of intent.explicitRoles || []) chips.push(`<span class="pill gray">@${esc(role)}</span>`);
+  for (const exclusion of intent.exclusions || []) chips.push(`<span class="pill amber">Sans ${esc(String(exclusion.label || '').toLowerCase())}</span>`);
+  return `<div class="builder-intent"><span class="builder-intent-label">Analyse automatique</span>${chips.join('')}</div>`;
+}
+
 function builderPlanHtml(bot, plan, result, canBuild, syncError, content, contentError, commandSyncError, draft, server) {
   const accessLabel = { readonly: 'lecture seule', staff: 'staff' };
   const options = { ...defaultBuilderOptions(), ...(draft.options || {}) };
@@ -1374,6 +1455,9 @@ function builderPlanHtml(bot, plan, result, canBuild, syncError, content, conten
       </div>
     </div>
 
+    ${builderIntentHtml(plan.intent)}
+    <p class="hint builder-preview-note">L’aperçu suit automatiquement tes options : décoche un élément pour le retirer du plan.</p>
+
     <div class="builder-stats">
       <span class="builder-stat"><b>${plan.stats.roles}</b><small>rôles</small></span>
       <span class="builder-stat"><b>${plan.stats.categories}</b><small>catégories</small></span>
@@ -1385,27 +1469,35 @@ function builderPlanHtml(bot, plan, result, canBuild, syncError, content, conten
       <span class="builder-stat"><b>${plan.stats.live || 0}</b><small>systèmes live</small></span>
     </div>
 
+    ${builderQualityHtml(plan.quality)}
+
     <div class="builder-section-head"><b>Rôles</b><small>${plan.roles.length} rôle(s)</small></div>
     <div class="builder-roles">
-      ${plan.roles
-        .map(
-          (role) => `<span class="builder-role" style="--role-color:${esc(role.color)}"><i></i>${esc(role.name)}</span>`,
-        )
-        .join('')}
+      ${
+        plan.roles.length
+          ? plan.roles
+              .map(
+                (role) => `<span class="builder-role" style="--role-color:${esc(role.color)}"><i></i>${esc(role.name)}</span>`,
+              )
+              .join('')
+          : '<span class="builder-channel muted">Rôles désactivés dans les options.</span>'
+      }
     </div>
 
     <div class="builder-section-head"><b>Structure du serveur</b><small>${plan.stats.textChannels} salons texte · ${plan.stats.voiceChannels} vocaux</small></div>
     <div class="builder-categories">
-      ${plan.categories
-        .map(
-          (category) => `<div class="builder-cat">
+      ${
+        plan.categories.length
+          ? plan.categories
+              .map(
+                (category) => `<div class="builder-cat">
             <div class="builder-cat-head"><span>${esc(category.name)}</span><small>${category.channels.length}</small></div>
             <div class="builder-channel-list">
               ${
                 category.channels.length
                   ? category.channels
                       .map(
-                        (channel) => `<div class="builder-channel ${channel.type === 'voice' ? 'voice' : ''}">
+                        (channel) => `<div class="builder-channel ${channel.type === 'voice' ? 'voice' : ''}" title="${esc(channel.topic || channel.name)}">
                           <span class="builder-channel-ic">${channel.type === 'voice' ? '🔊' : '#'}</span>
                           <span>${esc(channel.name)}</span>
                           ${channel.access ? `<em>${esc(accessLabel[channel.access] || channel.access)}</em>` : ''}
@@ -1416,8 +1508,10 @@ function builderPlanHtml(bot, plan, result, canBuild, syncError, content, conten
               }
             </div>
           </div>`,
-        )
-        .join('')}
+              )
+              .join('')
+          : '<div class="builder-channel muted">Catégories désactivées dans les options.</div>'
+      }
     </div>
 
     <div class="builder-section-head"><b>Systèmes en direct</b><small>${(plan.live || []).length} module(s)</small></div>
@@ -1435,39 +1529,55 @@ function builderPlanHtml(bot, plan, result, canBuild, syncError, content, conten
 
     <div class="builder-section-head"><b>Commandes prêtes</b><small>${(plan.commands || []).length} commande(s)</small></div>
     <div class="builder-command-list">
-      ${(plan.commands || [])
-        .map(
-          (command) => `<div class="builder-command"><code>/${esc(command.name)}</code><span>${esc(command.description)}</span></div>`,
-        )
-        .join('')}
+      ${
+        (plan.commands || []).length
+          ? (plan.commands || [])
+              .map(
+                (command) => `<div class="builder-command"><code>/${esc(command.name)}</code><span>${esc(command.description)}</span></div>`,
+              )
+              .join('')
+          : '<div class="builder-channel muted">Commandes désactivées dans les options.</div>'
+      }
     </div>
 
     <div class="builder-section-head"><b>Flux automatiques</b><small>${(plan.flows || []).length} flux</small></div>
     <div class="builder-flow-list">
-      ${(plan.flows || [])
-        .map(
-          (flow) => `<div class="builder-flow"><b>${esc(flow.name)}</b><small>${esc(flowTriggerLabel(flow.trigger))}</small></div>`,
-        )
-        .join('')}
+      ${
+        (plan.flows || []).length
+          ? (plan.flows || [])
+              .map(
+                (flow) => `<div class="builder-flow"><b>${esc(flow.name)}</b><small>${esc(flowTriggerLabel(flow.trigger))}</small></div>`,
+              )
+              .join('')
+          : '<div class="builder-channel muted">Flux désactivés dans les options.</div>'
+      }
     </div>
 
     <div class="builder-section-head"><b>Panneaux prêts</b><small>${(plan.panels || []).length} panneau(x) · ${plan.stats.buttons || 0} boutons</small></div>
     <div class="builder-panel-list">
-      ${(plan.panels || [])
-        .map(
-          (panel) => `<div class="builder-panel-card">
+      ${
+        (plan.panels || []).length
+          ? (plan.panels || [])
+              .map(
+                (panel) => `<div class="builder-panel-card">
             <div><b>${esc(panel.name)}</b><small>#${esc(panel.channelName)} · ${(panel.buttons || []).length} bouton(s)</small></div>
             <span class="pill gray">${esc(panel.embed?.title || 'Panneau interactif')}</span>
           </div>`,
-        )
-        .join('')}
+              )
+              .join('')
+          : '<div class="builder-channel muted">Panneaux désactivés dans les options.</div>'
+      }
     </div>
 
     <div class="builder-section-head"><b>Automatisations</b><small>${(plan.automations || []).length} réglage(s)</small></div>
     <div class="builder-roles builder-automations">
-      ${(plan.automations || [])
-        .map((automation) => `<span class="builder-role builder-auto"><i></i>${esc(automation.label)}</span>`)
-        .join('')}
+      ${
+        (plan.automations || []).length
+          ? (plan.automations || [])
+              .map((automation) => `<span class="builder-role builder-auto"><i></i>${esc(automation.label)}</span>`)
+              .join('')
+          : '<span class="builder-channel muted">Automatisations désactivées dans les options.</span>'
+      }
     </div>
 
     <div class="builder-apply">
@@ -1494,6 +1604,10 @@ function viewBotBuilder(bot) {
   const prompt = draft.prompt || '';
   const selectedId = selected?.id || '';
   const enabledCount = builderEnabledCount(options);
+  if (prompt.trim().length >= 10 && !plan && !draft.previewing && !draft.autoPreviewStarted) {
+    draft.autoPreviewStarted = true;
+    setTimeout(() => scheduleBuilderPreview(bot.id, { immediate: true }), 120);
+  }
 
   return `<div class="builder-page">
     <section class="builder-hero">
@@ -1535,6 +1649,15 @@ function viewBotBuilder(bot) {
           </div>`
         : ''
     }
+    ${
+      draft.previewError
+        ? `<div class="builder-warning builder-warning-soft">
+            <span>${icon('alert')}</span>
+            <div><b>L’aperçu automatique n’a pas pu se lancer</b><p>${esc(draft.previewError)}</p></div>
+            <button class="btn btn-ghost btn-sm" data-action="builder-preview" data-id="${esc(bot.id)}">Réessayer</button>
+          </div>`
+        : ''
+    }
 
     <div class="builder-layout">
       <section class="panel builder-form">
@@ -1546,11 +1669,11 @@ function viewBotBuilder(bot) {
             ).join('')}
           </div>
           <label class="builder-label" for="builderPrompt">Décris ton serveur</label>
-          <textarea class="textarea builder-prompt" id="builderPrompt" data-builder-prompt maxlength="2000" placeholder="Ex : un serveur Minecraft pour ma communauté avec des salons build, redstone, serveurs, des rôles Admin, Modérateur et Joueur, et des vocaux pour jouer ensemble.">${esc(prompt)}</textarea>
-          <div class="builder-prompt-foot"><span>Plus tu donnes de détails, plus le résultat est précis.</span><span data-builder-count>${prompt.length}/2000</span></div>
+          <textarea class="textarea builder-prompt" id="builderPrompt" data-builder-prompt data-bot-id="${esc(bot.id)}" maxlength="2000" placeholder="Ex : un serveur Minecraft pour ma communauté avec des salons build, redstone, serveurs, des rôles Admin, Modérateur et Joueur, et des vocaux pour jouer ensemble.">${esc(prompt)}</textarea>
+          <div class="builder-prompt-foot"><span>L’aperçu se lance automatiquement dès que ton idée est assez détaillée.</span><span data-builder-count>${prompt.length}/2000</span></div>
 
           <label class="builder-label" for="builderServer">2 · Serveur cible</label>
-          <select class="select" id="builderServer" data-builder-server ${servers.length ? '' : 'disabled'}>
+          <select class="select" id="builderServer" data-builder-server data-bot-id="${esc(bot.id)}" ${servers.length ? '' : 'disabled'}>
             ${
               servers.length
                 ? servers
@@ -1587,17 +1710,23 @@ function viewBotBuilder(bot) {
           ).join('')}
 
           <div class="builder-actions">
-            <button class="btn btn-primary builder-generate" data-action="builder-preview" data-id="${esc(bot.id)}">${icon('spark')} Générer l’aperçu complet</button>
+            <button class="btn btn-primary builder-generate" data-action="builder-preview" data-id="${esc(bot.id)}" ${draft.previewing ? 'disabled' : ''}>${icon('spark')} ${draft.previewing ? 'Analyse en cours…' : plan ? 'Relancer l’aperçu' : 'Générer l’aperçu complet'}</button>
             ${plan ? `<button class="btn btn-ghost" data-action="builder-reset" data-id="${esc(bot.id)}">${icon('x')} Effacer</button>` : ''}
           </div>
-          <p class="hint">KyllBot lit les noms de jeux, les thèmes, les salons en <b>#</b> et les rôles que tu écris. Tu pourras tout modifier ensuite sur Discord.</p>
+          <p class="hint">KyllBot lit les noms de jeux, les thèmes, les salons en <b>#</b> et les rôles que tu écris. Tu peux aussi écrire « sans vocaux » ou « petit serveur » pour adapter le plan.</p>
         </div>
       </section>
 
       <section class="panel builder-preview">
         <div class="panel-head">
           <h3>Aperçu du serveur</h3>
-          ${plan ? `<span class="pill" style="border-color:${esc(plan.theme.accent)}66;color:${esc(plan.theme.accent)}">${esc(plan.theme.emoji)} ${esc(plan.theme.label)}</span>` : '<span class="pill gray">En attente</span>'}
+          ${
+            draft.previewing
+              ? '<span class="pill amber">Analyse automatique…</span>'
+              : plan
+                ? `<span class="pill" style="border-color:${esc(plan.theme.accent)}66;color:${esc(plan.theme.accent)}">${esc(plan.theme.emoji)} ${esc(plan.theme.label)}</span>`
+                : '<span class="pill gray">En attente</span>'
+          }
         </div>
         <div class="panel-body">
           ${
@@ -1606,7 +1735,7 @@ function viewBotBuilder(bot) {
               : `<div class="builder-empty">
                   <span class="builder-empty-ic">${icon('layers')}</span>
                   <b>Ton aperçu apparaîtra ici</b>
-                  <p>Écris ton idée, choisis le serveur, puis clique sur « Générer l’aperçu ».</p>
+                  <p>Écris ton idée : l’aperçu se lance tout seul. Tu peux aussi cliquer sur « Générer l’aperçu complet ».</p>
                 </div>`
           }
         </div>
@@ -3525,11 +3654,92 @@ onAction('builder-options', (el) => {
     wide: true,
     onSubmit: (formData) => {
       for (const key of BUILDER_OPTION_KEYS) draft.options[key] = formData.has(key);
+      draft.autoPreviewStarted = true;
+      saveBuilderStored(bot.id, draft);
       render();
+      scheduleBuilderPreview(bot.id, { immediate: true });
       toast(`${builderEnabledCount(draft.options)} option(s) sélectionnée(s).`, 'success');
     },
   });
 });
+
+function builderPreviewSignature(values) {
+  return JSON.stringify({
+    prompt: values.prompt,
+    guildId: values.guildId,
+    serverName: values.serverName,
+    options: values.options,
+    styles: values.styles,
+  });
+}
+
+async function runBuilderPreview(botId, { force = false } = {}) {
+  const promptInput = document.querySelector('[data-builder-prompt]');
+  if (!promptInput || promptInput.dataset.botId !== botId) return false;
+  const values = builderFormValues();
+  if (values.prompt.length < 10) return false;
+  const draft = builderDraft(botId);
+  if (draft.previewing) return false;
+  const signature = builderPreviewSignature(values);
+  if (!force && draft.plan && draft.previewSignature === signature) return false;
+  const seq = ++BUILDER_PREVIEW_SEQ;
+  draft.prompt = values.prompt;
+  draft.guildId = values.guildId;
+  draft.options = values.options;
+  draft.styles = values.styles;
+  draft.previewing = true;
+  draft.previewError = '';
+  saveBuilderStored(botId, draft);
+  render();
+  try {
+    const data = await api(`/api/bots/${botId}/server-builder/preview`, {
+      method: 'POST',
+      body: JSON.stringify({ prompt: values.prompt, guildId: values.guildId, styles: values.styles, serverName: values.serverName, options: values.options }),
+    });
+    if (seq !== BUILDER_PREVIEW_SEQ) return false;
+    draft.plan = data.plan;
+    draft.previewSignature = signature;
+    draft.previewError = '';
+    draft.result = null;
+    draft.syncError = null;
+    draft.content = null;
+    draft.contentError = null;
+    draft.commandSyncError = null;
+    if (draft.serverNameAuto !== false && data.plan?.guildName) draft.serverName = data.plan.guildName;
+    saveBuilderStored(botId, draft);
+    return true;
+  } catch (error) {
+    if (seq !== BUILDER_PREVIEW_SEQ) return false;
+    draft.previewError = error.message;
+    toast(error.message, 'error');
+    return false;
+  } finally {
+    if (seq === BUILDER_PREVIEW_SEQ) {
+      draft.previewing = false;
+      render();
+    }
+  }
+}
+
+function scheduleBuilderPreview(botId, { immediate = false } = {}) {
+  if (!botId) return;
+  const existing = BUILDER_PREVIEW_TIMERS.get(botId);
+  if (existing) clearTimeout(existing);
+  const run = () => {
+    BUILDER_PREVIEW_TIMERS.delete(botId);
+    const promptInput = document.querySelector('[data-builder-prompt]');
+    if (!promptInput || promptInput.dataset.botId !== botId) return;
+    const prompt = String(promptInput.value || '').trim();
+    if (prompt.length < 10) return;
+    const draft = builderDraft(botId);
+    if (draft.previewing) {
+      BUILDER_PREVIEW_TIMERS.set(botId, setTimeout(run, 500));
+      return;
+    }
+    void runBuilderPreview(botId);
+  };
+  BUILDER_PREVIEW_TIMERS.set(botId, setTimeout(run, immediate ? 80 : 450));
+}
 
 onAction('builder-example', (el) => {
   const textarea = document.querySelector('[data-builder-prompt]');
@@ -3538,7 +3748,19 @@ onAction('builder-example', (el) => {
   const counter = document.querySelector('[data-builder-count]');
   if (counter) counter.textContent = `${textarea.value.length}/2000`;
   document.querySelectorAll('.builder-chip').forEach((chip) => chip.classList.toggle('active', chip === el));
+  const botId = textarea.dataset.botId;
+  const draft = BUILDER_DRAFTS.get(botId);
+  if (draft) {
+    draft.prompt = textarea.value;
+    draft.serverName = '';
+    draft.serverNameAuto = true;
+    draft.autoPreviewStarted = true;
+    const serverNameInput = document.querySelector('[data-builder-server-name]');
+    if (serverNameInput) serverNameInput.value = '';
+    saveBuilderStored(botId, draft);
+  }
   textarea.focus();
+  scheduleBuilderPreview(botId, { immediate: true });
 });
 
 onAction('builder-preview', async (el) => {
@@ -3551,35 +3773,14 @@ onAction('builder-preview', async (el) => {
     return;
   }
   const draft = builderDraft(bot.id);
-  draft.prompt = values.prompt;
-  draft.guildId = values.guildId;
-  draft.options = values.options;
-  draft.styles = values.styles;
-  draft.result = null;
-  draft.syncError = null;
-  draft.content = null;
-  draft.contentError = null;
-  draft.commandSyncError = null;
-  const label = el.innerHTML;
-  el.disabled = true;
-  el.innerHTML = `${icon('spark')} Analyse du prompt…`;
-  try {
-    const data = await api(`/api/bots/${bot.id}/server-builder/preview`, {
-      method: 'POST',
-      body: JSON.stringify({ prompt: values.prompt, guildId: values.guildId, styles: values.styles, serverName: values.serverName }),
-    });
-    draft.plan = data.plan;
-    if (draft.serverNameAuto !== false && data.plan?.guildName) draft.serverName = data.plan.guildName;
-    render();
-    toast('Aperçu généré. Vérifie la structure puis lance la construction.', 'success');
-  } catch (error) {
-    el.disabled = false;
-    el.innerHTML = label;
-    toast(error.message, 'error');
-  }
+  draft.autoPreviewStarted = true;
+  saveBuilderStored(bot.id, draft);
+  const ok = await runBuilderPreview(bot.id, { force: true });
+  if (ok) toast('Aperçu généré. Vérifie la structure puis lance la construction.', 'success');
 });
 
 onAction('builder-reset', (el) => {
+  clearBuilderStored(el.dataset.id);
   BUILDER_DRAFTS.delete(el.dataset.id);
   render();
 });
@@ -4170,20 +4371,57 @@ document.addEventListener('input', (event) => {
     return;
   }
   if (event.target.matches('[data-builder-server-name]')) {
-    const draft = BUILDER_DRAFTS.get(event.target.dataset.botId);
+    const botId = event.target.dataset.botId;
+    const draft = BUILDER_DRAFTS.get(botId);
     if (draft) {
       draft.serverName = event.target.value;
-      draft.serverNameAuto = false;
+      draft.serverNameAuto = !event.target.value.trim();
+      draft.autoPreviewStarted = true;
+      saveBuilderStored(botId, draft);
+      scheduleBuilderPreview(botId);
     }
     return;
   }
   if (!event.target.matches('[data-builder-prompt]')) return;
   const counter = document.querySelector('[data-builder-count]');
   if (counter) counter.textContent = `${event.target.value.length}/2000`;
+  const botId = event.target.dataset.botId;
+  const draft = BUILDER_DRAFTS.get(botId);
+  if (draft) {
+    draft.prompt = event.target.value;
+    draft.autoPreviewStarted = true;
+    saveBuilderStored(botId, draft);
+    scheduleBuilderPreview(botId);
+  }
 });
 
 document.addEventListener('change', (event) => {
-  if (!event.target.matches('[data-builder-style="serverName"]')) return;
-  const draft = BUILDER_DRAFTS.get(event.target.dataset.botId);
-  if (draft) draft.serverNameAuto = true;
+  const styleSelect = event.target.closest('[data-builder-style]');
+  if (styleSelect) {
+    const botId = styleSelect.dataset.botId;
+    const draft = BUILDER_DRAFTS.get(botId);
+    if (draft) {
+      if (styleSelect.dataset.builderStyle === 'serverName') {
+        draft.serverNameAuto = true;
+        draft.serverName = '';
+        const serverNameInput = document.querySelector('[data-builder-server-name]');
+        if (serverNameInput) serverNameInput.value = '';
+      }
+      draft.autoPreviewStarted = true;
+      saveBuilderStored(botId, draft);
+      scheduleBuilderPreview(botId);
+    }
+    return;
+  }
+  const serverSelect = event.target.closest('[data-builder-server]');
+  if (serverSelect) {
+    const botId = serverSelect.dataset.botId;
+    const draft = BUILDER_DRAFTS.get(botId);
+    if (draft) {
+      draft.guildId = serverSelect.value;
+      draft.autoPreviewStarted = true;
+      saveBuilderStored(botId, draft);
+      scheduleBuilderPreview(botId);
+    }
+  }
 });

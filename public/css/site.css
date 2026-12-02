@@ -1537,6 +1537,53 @@ html.kb-intro-lock, html.kb-intro-lock body { overflow: hidden; }
 }
 .builder-stat b { font-size:16px; color:var(--text); }
 .builder-stat small { color:var(--muted-2); font-size:9.5px; }
+.builder-intent {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:6px;
+  padding:9px 10px;
+  border:1px solid rgba(124,92,255,.18);
+  border-radius:12px;
+  background:rgba(124,92,255,.055);
+}
+.builder-intent-label { margin-right:2px; color:var(--muted-2); font-size:9px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; }
+.builder-intent .pill { padding:3px 8px; font-size:9.5px; }
+.builder-preview-note { margin-top:-5px; color:var(--muted-2); font-size:10.5px; }
+.builder-quality {
+  display:flex;
+  gap:12px;
+  padding:11px 12px;
+  border:1px solid rgba(255,255,255,.09);
+  border-radius:14px;
+  background:rgba(255,255,255,.025);
+}
+.builder-quality.great { border-color:rgba(163,230,53,.24); background:rgba(163,230,53,.045); }
+.builder-quality.good { border-color:rgba(34,211,238,.22); background:rgba(34,211,238,.04); }
+.builder-quality.warn { border-color:rgba(251,191,36,.28); background:rgba(251,191,36,.05); }
+.builder-quality-score { flex:0 0 auto; display:grid; place-items:center; align-content:center; width:70px; padding:8px; border-radius:11px; background:rgba(0,0,0,.16); text-align:center; }
+.builder-quality-score b { font-size:24px; line-height:1; color:var(--text); }
+.builder-quality-score small { color:var(--muted-2); font-size:9px; }
+.builder-quality-score em { margin-top:3px; color:var(--muted); font-size:8.5px; font-style:normal; font-weight:700; text-transform:uppercase; letter-spacing:.04em; }
+.builder-quality-main { flex:1; min-width:0; display:grid; gap:7px; }
+.builder-quality-head { display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
+.builder-quality-head b { font-size:11.5px; }
+.builder-quality-head small { color:var(--muted-2); font-size:10px; }
+.builder-quality-checks { display:flex; flex-wrap:wrap; gap:4px; }
+.builder-quality-checks .builder-check { gap:4px; padding:4px 7px; border-radius:999px; font-size:9.5px; }
+.builder-check i { display:grid; place-items:center; width:13px; height:13px; border-radius:50%; font-size:9px; font-style:normal; font-weight:900; }
+.builder-check.ok { border-color:rgba(163,230,53,.24); background:rgba(163,230,53,.07); color:#d9f99d; }
+.builder-check.ok i { background:rgba(163,230,53,.16); color:#bef264; }
+.builder-check.warn { border-color:rgba(251,191,36,.26); background:rgba(251,191,36,.07); color:#fde68a; }
+.builder-check.warn i { background:rgba(251,191,36,.18); color:#fbbf24; }
+.builder-check.off { opacity:.5; }
+.builder-check.off i { background:rgba(255,255,255,.08); }
+.builder-quality-tips { display:grid; gap:2px; padding-top:6px; border-top:1px solid rgba(255,255,255,.06); }
+.builder-quality-tips b { color:var(--amber); font-size:9.5px; text-transform:uppercase; letter-spacing:.06em; }
+.builder-quality-tips span { color:var(--muted); font-size:10.5px; line-height:1.4; }
+.builder-quality-ok { color:#bef264; font-size:10.5px; }
+.builder-warning-soft { border-color:rgba(124,92,255,.25); background:rgba(124,92,255,.06); }
+.builder-warning-soft > span { color:#c2b4ff; }
 .builder-section-head { display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin-top:2px; }
 .builder-section-head b { font-size:11.5px; }
 .builder-section-head small { color:var(--muted-2); font-size:10px; }
@@ -1616,6 +1663,8 @@ html.kb-intro-lock, html.kb-intro-lock body { overflow: hidden; }
   .builder-hero { padding:20px; border-radius:18px; }
   .builder-hero h2 { font-size:27px; }
   .builder-stats { grid-template-columns:repeat(2,1fr); }
+  .builder-quality { flex-direction:column; }
+  .builder-quality-score { width:100%; grid-auto-flow:column; justify-content:center; gap:6px; }
   .builder-apply { align-items:flex-start; flex-direction:column; }
   .builder-apply .btn { width:100%; justify-content:center; }
   .builder-delete-zone { align-items:flex-start; flex-direction:column; }
