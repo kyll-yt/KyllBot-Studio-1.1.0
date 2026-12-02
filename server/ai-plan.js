@@ -6,7 +6,8 @@ import { buildServerPlan, recomputePlanStats, roleKey } from './server-builder.j
 const CACHE_TTL = 20 * 60 * 1000;
 const CACHE_LIMIT = 200;
 const FAILURE_TTL = 2 * 60 * 1000;
-const DEFAULT_TIMEOUT = 20000;
+const DEFAULT_TIMEOUT = 15000;
+const FLOWS_TIMEOUT = 12000;
 
 const PERMISSIONS = new Set([
   'administrator',
@@ -675,8 +676,8 @@ function mergePlan(base, ai) {
   return recomputePlanStats(plan);
 }
 
-async function requestJSON(messages, maxTokens, label, { retryEmpty = false } = {}) {
-  const limit = timeoutMs();
+async function requestJSON(messages, maxTokens, label, { retryEmpty = false, timeout = 0 } = {}) {
+  const limit = timeout ? Math.min(timeout, timeoutMs()) : timeoutMs();
   const debug = process.env.AI_PLAN_DEBUG === '1';
   let text = await chatComplete({ messages, maxTokens, temperature: 0.5, json: true, timeoutMs: limit });
   if (debug) {
@@ -741,7 +742,7 @@ export async function generateServerPlan(prompt, options = {}) {
     }
     noteProviderResult(true);
 
-    const flows = await requestJSON(buildFlowsMessages(prompt, base, aiPlan), 1600, 'flows', { retryEmpty: true });
+    const flows = await requestJSON(buildFlowsMessages(prompt, base, aiPlan), 1600, 'flows', { retryEmpty: true, timeout: FLOWS_TIMEOUT });
     const aiFlows = flows ? normalizeAIPlan({ flows: flows.flows }, base).flows : [];
     if (process.env.AI_PLAN_DEBUG === '1') console.error('[ai-plan] flows:', aiFlows.length);
 
