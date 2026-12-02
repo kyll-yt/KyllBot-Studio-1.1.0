@@ -290,6 +290,8 @@ CONTRAINTES :
 - Entre 5 et ${budget.roleBudget} rôles : un rôle fondateur/propriétaire avec la permission administrator, un rôle de modération, le rôle membre, un rôle Bot, puis TOUS les rôles du thème (grades dans l'ordre hiérarchique + spécialités/fonctions), y compris ceux cités dans la demande.${gameLine}
 - Un seul rôle par fonction : pas de doublon du type "Admin" + "Administrateur" ou "Membre" + "Membres".
 - Entre 3 et ${Math.min(Math.max(budget.categoryBudget, 5), 5)} catégories, entre 3 et 5 salons par catégorie.
+- Aucun salon redondant : un seul salon par besoin (pas de #support + #tickets, ni #signaler + #signalements, ni #general + #discussion).
+- Chaque salon doit servir à quelque chose de précis dans ce serveur ; pas de salon décoratif.
 - Entre 5 et ${Math.min(budget.commandBudget, 6)} commandes réellement utiles, réponse de 150 caractères maximum.
 - Salons vocaux : ${budget.voice}. Éléments à exclure : ${budget.excluded}.
 - Reprends les rôles, salons et catégories explicitement cités dans la demande, avec leurs noms exacts.
