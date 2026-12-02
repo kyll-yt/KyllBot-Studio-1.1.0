@@ -12,7 +12,7 @@ const SCALE_LIMITS = {
   full: { maxPriority: 99, categories: 12, channelsPerCategory: 99, channels: 70, commands: 14, flows: 8, automations: 10, panels: 6 },
 };
 
-const ROLE_LIMITS = { mini: 6, standard: 9, full: 13 };
+export const ROLE_LIMITS = { mini: 6, standard: 9, full: 13 };
 
 const SCALE_LABELS = {
   mini: 'Compact',
@@ -2064,11 +2064,11 @@ export function roleKey(name) {
   return '';
 }
 
-const singularName = (value) => plainName(value).replace(/(?:s|x)$/, '');
+export const singularName = (value) => plainName(value).replace(/(?:s|x)$/, '');
 
 const CATEGORY_REQUIRED_CHANNELS = {
   home: new Set(['annonces', 'regles', 'bienvenue', 'roles', 'verification']),
-  general: new Set(['general', 'presentations']),
+  general: new Set(['general']),
   staff: new Set(['logs', 'signalements', 'tickets']),
   support: new Set(['support', 'signaler', 'bugs']),
 };
@@ -2085,6 +2085,7 @@ const CATEGORY_OPTIONAL_CHANNELS = {
     clips: /clip/,
     'hors-sujet': /hors sujet|detente/,
     'commandes-bot': /commande/,
+    presentations: /presentation|presente|bienvenue|accueil|arriv|nouveau/,
   },
   staff: {
     'notes-staff': /notes?/,
@@ -2251,7 +2252,7 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', serverName = '', 
       return !key || !explicitCovers(key);
     })
     .map((role) => makeRole(role.name, role.style));
-  const roleBudget = ROLE_LIMITS[scale] || ROLE_LIMITS.standard;
+  const roleBudget = Math.min(20, Math.max(ROLE_LIMITS[scale] || ROLE_LIMITS.standard, explicitRoleNames.length + 4));
   const roles = dedupeBy([...essentialRoles, ...customRoles, ...optionalRoles, ...themeRoles, ...gameRoles], (role) => singularName(role.name)).slice(0, roleBudget);
 
   const variationRng = makeRng(hashString(`${styleSeed}|${text}|${theme.key}|${scale}|categories`));

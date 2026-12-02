@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { chatComplete } from './ai.js';
 import { sanitizeFlow } from './flows.js';
-import { buildServerPlan, recomputePlanStats, roleKey } from './server-builder.js';
+import { buildServerPlan, recomputePlanStats, roleKey, singularName, ROLE_LIMITS } from './server-builder.js';
 
 const CACHE_TTL = 20 * 60 * 1000;
 const CACHE_LIMIT = 200;
@@ -253,7 +253,7 @@ function salvageJSON(raw) {
 
 function budgets(base) {
   return {
-    roleBudget: Math.max(5, (base.roles || []).length),
+    roleBudget: Math.max(5, (base.roles || []).length, (base.intent?.explicitRoles || []).length + 4),
     categoryBudget: Math.max(3, (base.categories || []).length),
     commandBudget: Math.max(5, (base.commands || []).length),
     flowBudget: Math.max(3, (base.flows || []).length),
@@ -283,9 +283,9 @@ ${prompt}
 """
 
 CONTRAINTES :
-- Entre 5 et ${budget.roleBudget} rôles : un rôle fondateur/propriétaire avec la permission administrator, un rôle de modération, le rôle membre, un rôle Bot, puis uniquement les rôles propres à la communauté.
+- Entre 5 et ${budget.roleBudget} rôles (tous les grades cités doivent être présents) : un rôle fondateur/propriétaire avec la permission administrator, un rôle de modération, le rôle membre, un rôle Bot, puis uniquement les rôles propres à la communauté.
 - Un seul rôle par fonction : pas de doublon du type "Admin" + "Administrateur" ou "Membre" + "Membres".
-- Entre 3 et ${Math.min(budget.categoryBudget, 4)} catégories, exactement 3 salons par catégorie.
+- Entre 3 et ${Math.min(Math.max(budget.categoryBudget, 5), 5)} catégories, entre 3 et 5 salons par catégorie.
 - Entre 5 et ${Math.min(budget.commandBudget, 6)} commandes réellement utiles, réponse de 150 caractères maximum.
 - Salons vocaux : ${budget.voice}. Éléments à exclure : ${budget.excluded}.
 - Reprends les rôles, salons et catégories explicitement cités dans la demande, avec leurs noms exacts.
@@ -464,7 +464,7 @@ function normalizeAIPlan(raw, base) {
   const roles = uniqueBy(
     (Array.isArray(raw?.roles) ? raw.roles : []).map(normalizeRole).filter(Boolean),
     (role) => roleKey(role.name) || norm(role.name),
-  ).slice(0, Math.max(4, (base.roles || []).length));
+  ).slice(0, Math.max(4, (base.roles || []).length, (base.intent?.explicitRoles || []).length + 4));
 
   const categories = uniqueBy(
     (Array.isArray(raw?.categories) ? raw.categories : []).map(normalizeCategory).filter(Boolean),
@@ -525,7 +525,7 @@ const CHANNEL_GROUPS = [
   ['niveau', 'niveaux', 'progression', 'classement', 'classe'],
   ['general', 'discussion', 'bavardage', 'chat', 'salon', 'taverne', 'communaute'],
   ['suggestion', 'suggestions', 'idee', 'idees'],
-  ['bug', 'bugs', 'signaler', 'rapport', 'rapports'],
+  ['bug', 'bugs', 'signaler', 'signalement', 'signalements', 'rapport', 'rapports'],
   ['galerie', 'galeries', 'photo', 'photos', 'portfolio'],
   ['defi', 'defis', 'challenge', 'concours', 'evenement', 'evenements'],
 ].map((group) => group.map((word) => norm(word)));
@@ -617,6 +617,147 @@ function remapStrings(value, map) {
   return value;
 }
 
+const channelSlugOf = (value) => norm(value).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32);
+
+const plainWords = (value) => norm(value).replace(/[^a-z0-9]+/g, ' ').trim();
+
+function sameRole(left, right) {
+  if (plainWords(left) === plainWords(right)) return true;
+  const leftKey = roleKey(left);
+  const rightKey = roleKey(right);
+  return Boolean(leftKey && rightKey && leftKey === rightKey);
+}
+
+const FILLER_CHANNELS = new Set([
+  'presentation', 'presentations', 'memes', 'suggestion', 'suggestions',
+  'coups-de-coeur', 'giveaway', 'giveaways', 'niveau', 'niveaux', 'classement', 'statistiques',
+]);
+
+function pickCategoryForChannel(categories, name) {
+  const group = channelGroup(name);
+  if (group >= 0) {
+    const match = categories.find((category) =>
+      (category.channels || []).some((channel) => channelGroup(channel.name) === group),
+    );
+    if (match) return match;
+  }
+  return [...categories].sort((left, right) => (right.channels || []).length - (left.channels || []).length)[0];
+}
+
+function ensureRequestedItems(base, plan) {
+  const requestedRoles = (base.intent?.explicitRoles || []).filter((name) => cleanRoleName(name).length >= 2);
+  if (requestedRoles.length) {
+    const isRequested = (role) => requestedRoles.some((name) => sameRole(role.name, name));
+    const resolved = requestedRoles.map(
+      (name) =>
+        (plan.roles || []).find((role) => sameRole(role.name, name))
+        || { name: cleanRoleName(name), color: '#41c48b', permissions: [], hoist: false, mentionable: true },
+    );
+    const staff = (plan.roles || []).filter((role) => (role.permissions || []).length && !isRequested(role));
+    const others = (plan.roles || []).filter((role) => !(role.permissions || []).length && !isRequested(role));
+    const limit = ROLE_LIMITS[base.intent?.scale] || ROLE_LIMITS.standard;
+    plan.roles = [...staff, ...resolved, ...others].slice(0, Math.max(limit, staff.length + resolved.length));
+  }
+
+  const categories = (plan.categories || []).map((category) => ({ ...category, channels: [...(category.channels || [])] }));
+  const baseChannelKeys = new Set(
+    (base.categories || []).flatMap((category) => (category.channels || []).map((channel) => singularName(channel.name))),
+  );
+  for (const category of categories) {
+    const seenGroups = new Set();
+    category.channels = category.channels.filter((channel) => {
+      const key = singularName(channel.name);
+      if (FILLER_CHANNELS.has(key) && !baseChannelKeys.has(key)) return false;
+      const group = channelGroup(channel.name);
+      const groupKey = group >= 0 ? `g${group}` : `n${key}`;
+      if (seenGroups.has(groupKey)) return false;
+      seenGroups.add(groupKey);
+      return true;
+    });
+  }
+  const known = new Set(categories.flatMap((category) => category.channels.map((channel) => singularName(channel.name))));
+  for (const name of base.intent?.explicitChannels || []) {
+    const key = singularName(name);
+    if (!key || known.has(key)) continue;
+    const slug = norm(name).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32);
+    const target = pickCategoryForChannel(categories, name);
+    if (!slug || !target) continue;
+    target.channels.push({
+      name: slug,
+      type: 'text',
+      topic: `Salon « ${str(name, 60)} » ajouté depuis ta demande.`,
+      access: '',
+      _index: target.channels.length,
+    });
+    known.add(key);
+  }
+  padThinCategories(categories, base.categories || []);
+  ensureCoreCategories(categories, base.categories || []);
+  plan.categories = categories.filter((category) => category.channels.length);
+  return plan;
+}
+
+const CORE_CATEGORY_NAMES = { support: '🛟・Support', staff: '🛠️・Staff' };
+
+function ensureCoreCategories(categories, baseCategories) {
+  for (const key of ['support', 'staff']) {
+    const base = baseCategories.find((category) => category.key === key);
+    if (!base) continue;
+    const present = categories.some((category) =>
+      category.channels.some((channel) => channelGroup(channel.name) === channelGroup(key)),
+    );
+    if (present) continue;
+    const channels = (base.channels || [])
+      .filter((channel) => channel.type !== 'voice')
+      .map((channel, index) => ({
+        ...channel,
+        name: channelSlugOf(channel.name) || channel.name,
+        _index: index,
+      }));
+    if (channels.length) categories.push({ ...base, name: CORE_CATEGORY_NAMES[key] || base.name, channels });
+  }
+}
+
+const PAD_MIN_CHANNELS = 4;
+const PAD_CORE_CHANNELS = new Set([
+  'annonce', 'regle', 'bienvenue', 'role', 'verification',
+  'support', 'signaler', 'bug', 'log', 'signalement', 'ticket', 'candidature', 'recrutement',
+]);
+
+function padThinCategories(categories, baseCategories) {
+  for (const category of categories) {
+    if (category.channels.length >= PAD_MIN_CHANNELS) continue;
+    const words = new Set(plainWords(category.name).split(' ').filter(Boolean));
+    const byName = baseCategories.find((base) =>
+      plainWords(base.name).split(' ').some((word) => word.length > 3 && words.has(word)),
+    );
+    const groups = new Set(category.channels.map((channel) => channelGroup(channel.name)).filter((group) => group >= 0));
+    const byGroup = baseCategories.find((base) =>
+      (base.channels || []).some((channel) => groups.has(channelGroup(channel.name))),
+    );
+    const source = byName || byGroup;
+    if (!source) continue;
+    for (const channel of source.channels || []) {
+      if (category.channels.length >= PAD_MIN_CHANNELS) break;
+      if (channel.type === 'voice') continue;
+      const key = singularName(channel.name);
+      if (!PAD_CORE_CHANNELS.has(key)) continue;
+      const group = channelGroup(channel.name);
+      const taken = category.channels.some(
+        (existing) => singularName(existing.name) === key || (group >= 0 && channelGroup(existing.name) === group),
+      );
+      if (taken) continue;
+      category.channels.push({
+        name: channelSlugOf(channel.name) || key.replace(/\s+/g, '-'),
+        type: 'text',
+        topic: channel.topic || '',
+        access: channel.access || '',
+        _index: category.channels.length,
+      });
+    }
+  }
+}
+
 function mergePlan(base, ai) {
   const plan = { ...base };
   const rolesReplaced = ai.roles.length >= 4;
@@ -670,6 +811,8 @@ function mergePlan(base, ai) {
       plan.flows = resolveChannelRefs(plan.flows || [], plan.categories, generalChannel(plan.categories));
     }
   }
+
+  ensureRequestedItems(base, plan);
 
   plan.intent = {
     ...(base.intent || {}),
@@ -751,7 +894,8 @@ export async function generateServerPlan(prompt, options = {}) {
     if (process.env.AI_PLAN_DEBUG === '1') console.error('[ai-plan] flows:', aiFlows.length);
 
     return writeCache(key, mergePlan(base, { ...aiPlan, flows: aiFlows }));
-  } catch {
+  } catch (error) {
+    if (process.env.AI_PLAN_DEBUG === '1') console.error('[ai-plan] failed:', error);
     noteProviderResult(false);
     markFailure(key);
     return base;
