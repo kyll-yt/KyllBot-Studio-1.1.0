@@ -484,12 +484,40 @@ function normalizeAIPlan(raw, base) {
   };
 }
 
+const CHANNEL_GROUPS = [
+  ['bienvenue', 'welcome', 'accueil', 'arrivee', 'presentation', 'presentations', 'introduction', 'introductions'],
+  ['regle', 'regles', 'reglement', 'reglements', 'charte'],
+  ['annonce', 'annonces', 'news', 'actualite', 'actualites', 'information', 'informations'],
+  ['support', 'ticket', 'tickets', 'aide', 'entraide', 'assistance'],
+  ['role', 'roles', 'choix', 'reaction', 'reactions'],
+  ['log', 'logs', 'journal', 'journaux', 'staff'],
+  ['niveau', 'niveaux', 'progression', 'classement', 'classe'],
+  ['general', 'discussion', 'bavardage', 'chat', 'salon', 'taverne', 'communaute'],
+  ['suggestion', 'suggestions', 'idee', 'idees'],
+  ['bug', 'bugs', 'signaler', 'rapport', 'rapports'],
+  ['galerie', 'galeries', 'photo', 'photos', 'portfolio'],
+  ['defi', 'defis', 'challenge', 'concours', 'evenement', 'evenements'],
+].map((group) => group.map((word) => norm(word)));
+
+function channelGroup(value) {
+  const key = norm(value).replace(/[^a-z0-9]/g, '');
+  if (!key) return -1;
+  return CHANNEL_GROUPS.findIndex((group) =>
+    group.some((word) => key === word || (word.length >= 4 && key.startsWith(word)) || (key.length >= 4 && word.startsWith(key))),
+  );
+}
+
 function channelBySlug(categories, wanted) {
   const target = slug(wanted, 60);
   if (!target) return '';
   const all = (categories || []).flatMap((category) => category.channels || []);
   const exact = all.find((channel) => slug(channel.name, 60) === target);
   if (exact) return exact.name;
+  const group = channelGroup(target);
+  if (group !== -1) {
+    const member = all.find((channel) => channelGroup(slug(channel.name, 60)) === group);
+    if (member) return member.name;
+  }
   const partial = all.find((channel) => {
     const key = slug(channel.name, 60);
     return key && (key.includes(target) || target.includes(key));
@@ -530,10 +558,13 @@ function resolveChannelRefs(value, categories, fallback = '') {
 }
 
 function alignPanels(panels, categories) {
+  const used = new Set();
   return (panels || [])
     .map((panel) => {
       const name = channelBySlug(categories, panel.channelName);
-      return name ? { ...panel, channelName: name } : null;
+      if (!name || used.has(name)) return null;
+      used.add(name);
+      return { ...panel, channelName: name };
     })
     .filter(Boolean);
 }
