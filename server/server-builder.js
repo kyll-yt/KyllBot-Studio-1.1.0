@@ -1721,7 +1721,7 @@ function replaceFlowStrings(value, replacements) {
   return value;
 }
 
-function buildFlows(theme, memberRole, staffRoles, supportCategory, botName, botRole) {
+function buildFlows(theme, memberRole, staffRoles, supportCategory, botName, botRole, wants = {}) {
   const welcome = sanitizeFlow({
     name: `🚪 Sas d’arrivée ・ ${theme.label}`,
     description: `Accueil automatique, rôle ${memberRole} et message privé de bienvenue.`,
@@ -1771,16 +1771,20 @@ function buildFlows(theme, memberRole, staffRoles, supportCategory, botName, bot
   giveaway.description = 'Un tirage avec réaction, sondage et annonce automatique.';
 
   let themeFlow;
+  let themeFlowKey = 'booster';
   if (['study', 'anime', 'roleplay'].includes(theme.key)) {
+    themeFlowKey = 'quiz';
     themeFlow = flowTemplate('quiz', botName);
     themeFlow.name = `🧠 Quiz éclair ・ ${theme.label}`;
     themeFlow.description = 'Un quiz rapide pour tester les connaissances et gagner de l’XP.';
   } else if (['gaming', 'dev'].includes(theme.key)) {
+    themeFlowKey = 'moderation';
     themeFlow = flowTemplate('moderation', botName);
     themeFlow.name = `🛡️ Bouclier des liens ・ ${theme.label}`;
     themeFlow.description = 'Filtre les liens et les invitations avec une réponse automatique.';
     themeFlow.blocks = replaceFlowStrings(themeFlow.blocks, { Membre: memberRole });
   } else if (theme.key === 'business') {
+    themeFlowKey = 'service';
     themeFlow = flowTemplate('servicechrono', botName);
     themeFlow.name = `⏱️ Chrono de service ・ ${theme.label}`;
     themeFlow.description = 'Un chrono de service pour suivre les sessions de l’équipe.';
@@ -1853,7 +1857,11 @@ function buildFlows(theme, memberRole, staffRoles, supportCategory, botName, bot
     ],
   });
 
-  return [welcome, verification, ticket, giveaway, themeFlow, botguard, botjoin, raidAlert, serviceStart, serviceStop, serviceOnline, serviceLeaderboard]
+  const core = [welcome, verification, ticket];
+  if (wants.giveaway) core.push(giveaway);
+  if (themeFlowKey !== 'booster' || wants.booster) core.push(themeFlow);
+  const extras = [botguard, botjoin, raidAlert, serviceStart, serviceStop, serviceOnline, serviceLeaderboard];
+  return [...core, ...extras]
     .slice(0, MAX_FLOWS)
     .map((flow) => sanitizeFlow(flow, null));
 }
@@ -2209,7 +2217,9 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', serverName = '', 
   const homeCategory = categories.find((category) => category.key === 'home')?.name || categories[0]?.name || 'Accueil';
   const commands = buildCommands(theme, botName, memberRole, scale).slice(0, limits.commands);
   const botRole = styledRoles.find((role) => plainName(role.name) === 'bot')?.name || '🤖 Bot';
-  const flows = buildFlows(theme, memberRole, staffRoles, supportCategory, botName, botRole).slice(0, limits.flows);
+  const wantsGiveaway = /giveaway|concours|tirage|lot(?:s)?\b|evenement/.test(plainText);
+  const wantsBooster = /boost|nitro/.test(plainText);
+  const flows = buildFlows(theme, memberRole, staffRoles, supportCategory, botName, botRole, { giveaway: wantsGiveaway, booster: wantsBooster }).slice(0, limits.flows);
   const automations = buildAutomations(theme, memberRole, staffRoles, botName, supportCategory, homeCategory).slice(0, limits.automations);
   const panels = limitPlanPanels(buildPanels(theme, categories, memberRole, botName, styledRoles), limits.panels);
   const live = buildLiveSystems(theme);
