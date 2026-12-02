@@ -73,6 +73,47 @@ function isAppUp(timeout = 700) {
   });
 }
 
+function proxyHealthz(res) {
+  return new Promise((resolve) => {
+    let request;
+    try {
+      request = http.get(`${APP_URL}/healthz`, { timeout: 3000 }, (response) => {
+        let body = '';
+        response.setEncoding('utf8');
+        response.on('data', (chunk) => {
+          body += chunk;
+        });
+        response.on('end', () => {
+          let payload = null;
+          try {
+            payload = JSON.parse(body);
+          } catch {
+            payload = null;
+          }
+          if (!payload || typeof payload !== 'object') {
+            resolve(false);
+            return;
+          }
+          res.writeHead(200, {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'no-store',
+          });
+          res.end(JSON.stringify({ ...payload, ok: true, gateway: 'up' }));
+          resolve(true);
+        });
+      });
+    } catch {
+      resolve(false);
+      return;
+    }
+    request.on('timeout', () => {
+      request.destroy();
+      resolve(false);
+    });
+    request.on('error', () => resolve(false));
+  });
+}
+
 function spawnApp() {
   if (appChild && appChild.exitCode === null) return appChild;
   log(`démarrage de l'application sur le port ${APP_PORT}…`);
@@ -345,6 +386,8 @@ async function handleRequest(req, res) {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
 
   if (url.pathname === '/healthz') {
+    const proxied = await proxyHealthz(res);
+    if (proxied) return;
     res.writeHead(200, {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
