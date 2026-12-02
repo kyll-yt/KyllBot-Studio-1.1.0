@@ -7,7 +7,6 @@ const CACHE_TTL = 20 * 60 * 1000;
 const CACHE_LIMIT = 200;
 const FAILURE_TTL = 2 * 60 * 1000;
 const DEFAULT_TIMEOUT = 22000;
-const FLOWS_TIMEOUT = 12000;
 
 const PERMISSIONS = new Set([
   'administrator',
@@ -297,47 +296,21 @@ CONTRAINTES :
 - Aucune permission inventée : utilise uniquement ${[...PERMISSIONS].join(', ')}.
 
 FORMAT EXACT :
-{"guildName":"nom du serveur","summary":"une phrase","memberRole":"nom exact d'un rôle","staffRoles":["nom exact d'un rôle staff"],"supportCategory":"nom exact d'une catégorie","roles":[{"name":"👑 Fondateur","color":"#f5b942","permissions":["administrator"],"hoist":true,"mentionable":false}],"categories":[{"name":"🚀・Accueil","channels":[{"name":"annonces","type":"text","topic":"Annonces officielles","access":"readonly"}]}],"commands":[{"name":"accueil","description":"Affiche l'accueil","response":"Bienvenue {user} sur **{server}** !"}]}
+{"guildName":"nom du serveur","summary":"une phrase","memberRole":"nom exact d'un rôle","staffRoles":["nom exact d'un rôle staff"],"supportCategory":"nom exact d'une catégorie","roles":[{"name":"👑 Fondateur","color":"#f5b942","permissions":["administrator"],"hoist":true,"mentionable":false}],"categories":[{"name":"🚀・Accueil","channels":[{"name":"annonces","type":"text","topic":"Annonces officielles","access":"readonly"}]}],"commands":[{"name":"accueil","description":"Affiche l'accueil","response":"Bienvenue {user} sur **{server}** !"}],"flows":[{"name":"🚪 Arrivée","description":"Accueille les nouveaux membres","trigger":{"type":"join"},"blocks":[{"type":"message","channel":"annonces","text":"Bienvenue {{user.mention}} !"},{"type":"role","action":"add","role":"nom exact d'un rôle"},{"type":"dm","text":"Bienvenue sur {{server.name}} !"}]}]}
 
 RÈGLES POUR LES SALONS :
 - type ∈ text, voice, announcement, forum.
 - access ∈ readonly (lecture seule), staff (staff uniquement), "" (public).
 - Le nom ne contient ni "#" ni espace.
 
-Réponds maintenant avec le JSON complet, compact, sans commentaire.`;
-
-  return [
-    { role: 'system', content: SYSTEM },
-    { role: 'user', content: user },
-  ];
-}
-
-function buildFlowsMessages(prompt, base, structure) {
-  const budget = budgets(base);
-  const channels = (structure.categories || []).flatMap((category) => category.channels.map((channel) => channel.name));
-  const roles = (structure.roles || []).map((role) => role.name);
-
-  const user = `Conçois les flux automatiques du serveur Discord décrit ci-dessous.
-
-DEMANDE DE L'UTILISATEUR :
-"""
-${prompt}
-"""
-
-SALONS DISPONIBLES (noms exacts) : ${channels.join(', ') || 'aucun'}
-RÔLES DISPONIBLES (noms exacts) : ${roles.join(', ') || 'aucun'}
-
-CONTRAINTES :
+FLUX AUTOMATIQUES (dans le même JSON, clé "flows") :
 - Entre 3 et ${budget.flowBudget} flux, chacun avec 3 à 5 blocs, utiles à cette communauté.
-- Utilise uniquement les salons et rôles listés ci-dessus.
+- Utilise uniquement les salons et rôles que tu définis toi-même ci-dessus (noms exacts).
 - trigger.type ∈ ${[...TRIGGERS].join(', ')}.
 - blocks[].type ∈ ${[...BLOCK_TYPES].join(', ')}.
 - Champs par bloc : message {channel, text} ; dm {text} ; role {action: add|remove, role} ; react {emoji} ; wait {seconds} ; typing {seconds} ; thread {name} ; log {text} ; poll {channel, question, options} ; level {amount}.
 - Textes de 250 caractères maximum. Variables : {user}, {server}, {{user.mention}}, {{user.name}}, {{server.name}}.
 
-FORMAT EXACT :
-{"flows":[{"name":"🚪 Arrivée","description":"Accueille les nouveaux membres","trigger":{"type":"join"},"blocks":[{"type":"message","channel":"#bienvenue","text":"Bienvenue {{user.mention}} !"},{"type":"role","action":"add","role":"Membre"},{"type":"dm","text":"Bienvenue sur {{server.name}} !"}]}]}
-
 Réponds maintenant avec le JSON complet, compact, sans commentaire.`;
 
   return [
@@ -345,6 +318,7 @@ Réponds maintenant avec le JSON complet, compact, sans commentaire.`;
     { role: 'user', content: user },
   ];
 }
+
 
 const ROLE_STOPWORDS = new Set([
   'un', 'une', 'des', 'de', 'du', 'la', 'le', 'les', 'et', 'ou', 'avec', 'pour', 'dans', 'sur', 'aux', 'au', 'par',
@@ -790,11 +764,14 @@ async function requestJSON(messages, maxTokens, label, { retryEmpty = false, tim
   let parsed = extractJSON(text);
   if (parsed) return parsed;
 
-  if (retryEmpty && !String(text || '').trim()) {
-    text = await chatComplete({ messages, maxTokens, temperature: 0.7, json: true, timeoutMs: limit });
-    if (debug) console.error(`[ai-plan] ${label} empty retry:`, String(text || '').length);
-    parsed = extractJSON(text);
-    if (parsed) return parsed;
+  if (!String(text || '').trim()) {
+    if (retryEmpty) {
+      text = await chatComplete({ messages, maxTokens, temperature: 0.7, json: true, timeoutMs: limit });
+      if (debug) console.error(`[ai-plan] ${label} empty retry:`, String(text || '').length);
+      parsed = extractJSON(text);
+      if (parsed) return parsed;
+    }
+    return null;
   }
 
   const retry = await chatComplete({
@@ -823,7 +800,8 @@ export async function generateServerPlan(prompt, options = {}) {
   if (recentFailure(key) || providersDown()) return base;
 
   try {
-    const structure = await requestJSON(buildStructureMessages(prompt, base), 2600, 'structure');
+    const structureTokens = Math.min(7000, 3000 + budgets(base).roleBudget * 90);
+    const structure = await requestJSON(buildStructureMessages(prompt, base), structureTokens, 'structure');
     if (!structure) {
       noteProviderResult(false);
       markFailure(key);
@@ -846,8 +824,7 @@ export async function generateServerPlan(prompt, options = {}) {
     }
     noteProviderResult(true);
 
-    const flows = await requestJSON(buildFlowsMessages(prompt, base, aiPlan), 1600, 'flows', { retryEmpty: true, timeout: FLOWS_TIMEOUT });
-    const aiFlows = flows ? normalizeAIPlan({ flows: flows.flows }, base).flows : [];
+    const aiFlows = Array.isArray(structure.flows) ? normalizeAIPlan({ flows: structure.flows }, base).flows : [];
     if (process.env.AI_PLAN_DEBUG === '1') console.error('[ai-plan] flows:', aiFlows.length);
 
     return writeCache(key, mergePlan(base, { ...aiPlan, flows: aiFlows }));
