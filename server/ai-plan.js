@@ -506,6 +506,14 @@ function fallbackChannel(categories) {
   return staffChannel?.name || all.find((channel) => channel.type !== 'voice')?.name || all[0]?.name || '';
 }
 
+function generalChannel(categories) {
+  const all = (categories || []).flatMap((category) => category.channels || []);
+  const preferred = all.find((channel) => /general|discussion|bavardage|chat|salon|taverne|communaute/.test(slug(channel.name, 60)));
+  if (preferred) return preferred.name;
+  const open = all.find((channel) => channel.type === 'text' && channel.access === '');
+  return open?.name || all.find((channel) => channel.type === 'text')?.name || all[0]?.name || '';
+}
+
 function resolveChannelRefs(value, categories, fallback = '') {
   if (typeof value === 'string') {
     if (!value.startsWith('#')) return value;
@@ -549,14 +557,22 @@ function mergePlan(base, ai) {
   const plan = { ...base };
   const rolesReplaced = ai.roles.length >= 4;
   const categoriesReplaced = ai.categories.length >= 3;
+  const flowsReplaced = ai.flows.length >= 3;
   const replacedStructure = rolesReplaced || categoriesReplaced;
 
   if (rolesReplaced) plan.roles = ai.roles;
   if (categoriesReplaced) plan.categories = ai.categories;
   if (ai.commands.length >= 5) plan.commands = ai.commands;
-  if (ai.flows.length >= 3) plan.flows = ai.flows;
+  if (flowsReplaced) plan.flows = ai.flows;
   if (ai.guildName.length >= 2) plan.guildName = ai.guildName;
-  if (ai.summary.length >= 10) plan.summary = ai.summary;
+  if (ai.summary.length >= 10) {
+    plan.summary = ai.summary;
+    if (plan.theme) plan.theme = { ...plan.theme, tagline: ai.summary };
+  }
+  if (!flowsReplaced && categoriesReplaced && base.theme?.label) {
+    const suffix = ` ・ ${base.theme.label}`;
+    plan.flows = (plan.flows || []).map((flow) => ({ ...flow, name: String(flow.name || '').split(suffix).join('') }));
+  }
 
   const memberRole = [ai.memberRole, ...ai.roles.map((role) => role.name)]
     .find((name) => name && ai.roles.some((role) => norm(role.name) === norm(name)))
@@ -580,13 +596,14 @@ function mergePlan(base, ai) {
       plan.automations = remapStrings(base.automations || [], map);
       plan.panels = remapStrings(base.panels || [], map);
       plan.live = remapStrings(base.live || [], map);
+      if (!flowsReplaced) plan.flows = remapStrings(plan.flows || [], map);
     }
     if (categoriesReplaced) {
       const fallback = fallbackChannel(plan.categories);
       plan.panels = alignPanels(plan.panels || [], plan.categories);
       plan.automations = resolveChannelRefs(plan.automations || [], plan.categories, fallback);
       plan.live = resolveChannelRefs(plan.live || [], plan.categories, fallback);
-      plan.flows = resolveChannelRefs(plan.flows || [], plan.categories, '');
+      plan.flows = resolveChannelRefs(plan.flows || [], plan.categories, generalChannel(plan.categories));
     }
   }
 
@@ -599,7 +616,7 @@ function mergePlan(base, ai) {
   return recomputePlanStats(plan);
 }
 
-async function requestJSON(messages, maxTokens, label) {
+async function requestJSON(messages, maxTokens, label, { retryEmpty = false } = {}) {
   const limit = timeoutMs();
   const debug = process.env.AI_PLAN_DEBUG === '1';
   let text = await chatComplete({ messages, maxTokens, temperature: 0.5, json: true, timeoutMs: limit });
@@ -608,6 +625,13 @@ async function requestJSON(messages, maxTokens, label) {
   }
   let parsed = extractJSON(text);
   if (parsed) return parsed;
+
+  if (retryEmpty && !String(text || '').trim()) {
+    text = await chatComplete({ messages, maxTokens, temperature: 0.7, json: true, timeoutMs: limit });
+    if (debug) console.error(`[ai-plan] ${label} empty retry:`, String(text || '').length);
+    parsed = extractJSON(text);
+    if (parsed) return parsed;
+  }
 
   const retry = await chatComplete({
     messages: [
@@ -658,7 +682,7 @@ export async function generateServerPlan(prompt, options = {}) {
     }
     noteProviderResult(true);
 
-    const flows = await requestJSON(buildFlowsMessages(prompt, base, aiPlan), 1600, 'flows');
+    const flows = await requestJSON(buildFlowsMessages(prompt, base, aiPlan), 1600, 'flows', { retryEmpty: true });
     const aiFlows = flows ? normalizeAIPlan({ flows: flows.flows }, base).flows : [];
     if (process.env.AI_PLAN_DEBUG === '1') console.error('[ai-plan] flows:', aiFlows.length);
 
