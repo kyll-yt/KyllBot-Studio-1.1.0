@@ -97,6 +97,7 @@ function cleanChannelName(value) {
 function cleanRoleName(value) {
   return String(value || '')
     .replace(/^@+/, '')
+    .replace(/_+/g, ' ')
     .replace(/\([^)]*\)/g, ' ')
     .replace(/^[^:]{0,40}:\s*/, '')
     .replace(/\s+/g, ' ')
