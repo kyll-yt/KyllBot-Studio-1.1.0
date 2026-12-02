@@ -6,7 +6,7 @@ import { buildServerPlan, recomputePlanStats, roleKey, singularName, ROLE_LIMITS
 const CACHE_TTL = 20 * 60 * 1000;
 const CACHE_LIMIT = 200;
 const FAILURE_TTL = 2 * 60 * 1000;
-const DEFAULT_TIMEOUT = 15000;
+const DEFAULT_TIMEOUT = 22000;
 const FLOWS_TIMEOUT = 12000;
 
 const PERMISSIONS = new Set([
@@ -525,7 +525,9 @@ const CHANNEL_GROUPS = [
   ['niveau', 'niveaux', 'progression', 'classement', 'classe'],
   ['general', 'discussion', 'bavardage', 'chat', 'salon', 'taverne', 'communaute'],
   ['suggestion', 'suggestions', 'idee', 'idees'],
-  ['bug', 'bugs', 'signaler', 'signalement', 'signalements', 'rapport', 'rapports'],
+  ['bug', 'bugs', 'signaler', 'signalement', 'signalements'],
+  ['operation', 'operations', 'briefing', 'briefings', 'rapport', 'rapports', 'debriefing', 'debriefings', 'ordre', 'ordres', 'mission', 'missions', 'tactique', 'tactiques'],
+  ['recrutement', 'recrutements', 'candidature', 'candidatures', 'engagement', 'engagements'],
   ['galerie', 'galeries', 'photo', 'photos', 'portfolio'],
   ['defi', 'defis', 'challenge', 'concours', 'evenement', 'evenements'],
 ].map((group) => group.map((word) => norm(word)));
@@ -701,6 +703,7 @@ function ensureRequestedItems(base, plan) {
     });
     known.add(key);
   }
+  organiseChannels(categories);
   padThinCategories(categories, base.categories || []);
   ensureCoreCategories(categories, base.categories || []);
   plan.categories = categories.filter((category) => category.channels.length);
@@ -735,6 +738,16 @@ const PAD_CORE_CHANNELS = new Set([
 ]);
 
 function padThinCategories(categories, baseCategories) {
+  const usedNames = new Set();
+  const usedGroups = new Set();
+  for (const category of categories) {
+    for (const channel of category.channels) {
+      usedNames.add(singularName(channel.name));
+      const group = channelGroup(channel.name);
+      if (group >= 0) usedGroups.add(group);
+    }
+  }
+
   for (const category of categories) {
     if (category.channels.length >= PAD_MIN_CHANNELS) continue;
     const words = new Set(plainWords(category.name).split(' ').filter(Boolean));
@@ -751,12 +764,9 @@ function padThinCategories(categories, baseCategories) {
       if (category.channels.length >= PAD_MIN_CHANNELS) break;
       if (channel.type === 'voice') continue;
       const key = singularName(channel.name);
-      if (!PAD_CORE_CHANNELS.has(key)) continue;
+      if (!PAD_CORE_CHANNELS.has(key) || usedNames.has(key)) continue;
       const group = channelGroup(channel.name);
-      const taken = category.channels.some(
-        (existing) => singularName(existing.name) === key || (group >= 0 && channelGroup(existing.name) === group),
-      );
-      if (taken) continue;
+      if (group >= 0 && usedGroups.has(group)) continue;
       category.channels.push({
         name: channelSlugOf(channel.name) || key.replace(/\s+/g, '-'),
         type: 'text',
@@ -764,80 +774,10 @@ function padThinCategories(categories, baseCategories) {
         access: channel.access || '',
         _index: category.channels.length,
       });
+      usedNames.add(key);
+      if (group >= 0) usedGroups.add(group);
     }
   }
-}
-
-function mergePlan(base, ai) {
-  const plan = { ...base };
-  const rolesReplaced = ai.roles.length >= 4;
-  const categoriesReplaced = ai.categories.length >= 3;
-  const flowsReplaced = ai.flows.length >= 3;
-  const replacedStructure = rolesReplaced || categoriesReplaced;
-
-  if (rolesReplaced) plan.roles = ai.roles;
-  if (categoriesReplaced) plan.categories = ai.categories;
-  if (ai.commands.length >= 5) plan.commands = ai.commands;
-  if (flowsReplaced) plan.flows = ai.flows;
-  if (ai.guildName.length >= 2) plan.guildName = ai.guildName;
-  if (ai.summary.length >= 10) {
-    plan.summary = ai.summary;
-    if (plan.theme) plan.theme = { ...plan.theme, tagline: ai.summary };
-  }
-  if (!flowsReplaced && categoriesReplaced && base.theme?.label) {
-    const suffix = ` ・ ${base.theme.label}`;
-    plan.flows = (plan.flows || []).map((flow) => ({ ...flow, name: String(flow.name || '').split(suffix).join('') }));
-  }
-
-  const memberRole = [ai.memberRole, ...ai.roles.map((role) => role.name)]
-    .find((name) => name && ai.roles.some((role) => norm(role.name) === norm(name)))
-    || ai.roles.find((role) => !role.permissions.length)?.name
-    || '';
-  const supportCategory = ai.supportCategory
-    || ai.categories.find((category) => /support|ticket|aide|entraide/.test(norm(category.name)))?.name
-    || '';
-
-  if (replacedStructure) {
-    const baseMember = (base.roles || []).find((role) => !(role.permissions || []).length)?.name || '';
-    const baseSupport = (base.categories || []).find((category) => category.key === 'support')?.name || '';
-    const map = [
-      [baseMember, memberRole],
-      [baseSupport, supportCategory],
-      ...(base.roles || [])
-        .filter((role) => (role.permissions || []).length)
-        .map((role) => [role.name, ai.staffRoles[0] || role.name]),
-    ].filter(([from, to]) => from && to && from !== to);
-    if (map.length) {
-      plan.automations = remapStrings(base.automations || [], map);
-      plan.panels = remapStrings(base.panels || [], map);
-      plan.live = remapStrings(base.live || [], map);
-      if (!flowsReplaced) plan.flows = remapStrings(plan.flows || [], map);
-    }
-    if (categoriesReplaced) {
-      const fallback = fallbackChannel(plan.categories);
-      plan.panels = alignPanels(plan.panels || [], plan.categories);
-      plan.automations = resolveChannelRefs(plan.automations || [], plan.categories, fallback);
-      plan.live = resolveChannelRefs(plan.live || [], plan.categories, fallback);
-      plan.flows = resolveChannelRefs(plan.flows || [], plan.categories, generalChannel(plan.categories));
-    }
-  }
-
-  ensureRequestedItems(base, plan);
-  if (categoriesReplaced) {
-    const fallback = fallbackChannel(plan.categories);
-    plan.panels = alignPanels(plan.panels || [], plan.categories);
-    plan.automations = resolveChannelRefs(plan.automations || [], plan.categories, fallback);
-    plan.live = resolveChannelRefs(plan.live || [], plan.categories, fallback);
-    plan.flows = resolveChannelRefs(plan.flows || [], plan.categories, generalChannel(plan.categories));
-  }
-
-  plan.intent = {
-    ...(base.intent || {}),
-    generatedBy: 'ai',
-    aiModel: str(process.env.OPENAI_MODEL || (process.env.OPENAI_API_KEY ? 'openai' : 'free'), 60),
-    aiAt: new Date().toISOString(),
-  };
-  return recomputePlanStats(plan);
 }
 
 async function requestJSON(messages, maxTokens, label, { retryEmpty = false, timeout = 0 } = {}) {

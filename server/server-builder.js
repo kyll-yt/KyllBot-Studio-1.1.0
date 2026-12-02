@@ -267,11 +267,41 @@ const THEMES = [
       channels: [
         { name: 'briefing', type: 'text', topic: 'Les briefings et les ordres avant chaque opération.' },
         { name: 'opérations', type: 'text', topic: 'Le suivi des opérations en cours.' },
-        { name: 'entraînement', type: 'text', topic: 'Les sessions d’entraînement et les exercices.' },
         { name: 'rapports', type: 'text', topic: 'Les rapports et retours d’opération.' },
+        { name: 'débriefing', type: 'text', topic: 'Le débriefing après chaque mission.' },
         { name: '🔊 Briefing vocal', type: 'voice' },
       ],
     },
+    extraCategories: [
+      {
+        key: 'command',
+        name: '📋 Commandement',
+        channels: [
+          { name: 'ordres', type: 'text', topic: 'Les ordres et consignes du commandement.', access: 'readonly' },
+          { name: 'planning', type: 'text', topic: 'Le planning des gardes et des opérations.' },
+          { name: 'promotions', type: 'text', topic: 'Les promotions et changements de grade.', access: 'readonly' },
+        ],
+      },
+      {
+        key: 'training',
+        name: '🏋️ Entraînement',
+        channels: [
+          { name: 'entraînement', type: 'text', topic: 'Le programme et les sessions d’entraînement.' },
+          { name: 'exercices', type: 'text', topic: 'Les exercices et mises en situation.' },
+          { name: 'évaluations', type: 'text', topic: 'Les évaluations et les résultats des recrues.' },
+          { name: 'tactiques', type: 'text', topic: 'Les tactiques, procédures et schémas d’intervention.' },
+        ],
+      },
+      {
+        key: 'recruitment',
+        name: '🪖 Recrutement',
+        channels: [
+          { name: 'recrutement', type: 'text', topic: 'Les postes ouverts et les conditions d’engagement.', access: 'readonly' },
+          { name: 'candidatures', type: 'text', topic: 'Dépose ta candidature et suis son avancement.', access: 'staff' },
+          { name: 'tests-entree', type: 'text', topic: 'Les épreuves de sélection et les tests d’entrée.' },
+        ],
+      },
+    ],
   },
   {
     key: 'chill',
@@ -321,6 +351,16 @@ const THEMES = [
 ];
 
 const STYLISH_THEME_CATEGORIES = {
+  military: {
+    name: '🎖️ Opérations & Briefings',
+    channels: [
+      { name: 'briefing', type: 'text', topic: 'Les briefings et les ordres avant chaque opération.' },
+      { name: 'opérations', type: 'text', topic: 'Le suivi des opérations en cours.' },
+      { name: 'rapports', type: 'text', topic: 'Les rapports et retours d’opération.' },
+      { name: 'débriefing', type: 'text', topic: 'Le débriefing après chaque mission.' },
+      { name: '🔊 Briefing vocal', type: 'voice' },
+    ],
+  },
   gaming: {
     name: '🎮 Arène & Sessions',
     channels: [
@@ -1456,6 +1496,11 @@ function buildCategories(theme, game, explicitChannels, explicitCategories, vari
     priority: 3,
     name: styleSeparator((STYLISH_THEME_CATEGORIES[theme.key] || theme.category).name),
   };
+  const extraCategories = (theme.extraCategories || []).map((category) => ({
+    ...category,
+    priority: category.priority || 3,
+    name: styleSeparator(category.name),
+  }));
   const categories = [
     {
       key: 'home',
@@ -1490,6 +1535,7 @@ function buildCategories(theme, game, explicitChannels, explicitCategories, vari
       ],
     },
     themedCategory,
+    ...extraCategories,
     {
       key: 'progression',
       name: variant('progression', '📈・Progression'),
