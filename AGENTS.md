@@ -11,10 +11,10 @@
 - `APP_CHANGELOG` garde une seule entrée `1.1.6` : les nouveautés s'y ajoutent, sans créer de version 1.1.7+.
 
 ## Salons dans les listes de choix (règle)
-- `discordChannelBuckets` (core.js) sépare les salons réels (ID neige) de ceux du studio (modèle / construction non appliquée).
-- Dès qu'un salon réel existe, les sélecteurs n'affichent **que** les salons Discord : `flowDiscord()` renvoie `channels = liveChannels`, `roles`/`categories` viennent aussi de Discord (`views-flows.js`, `views-bots.js`).
-- Sans synchro, la liste est étiquetée « Salons du studio (pas encore sur Discord) » avec un bouton `data-action="flow-sync"` qui appelle `/api/bots/:id/discord/sync`.
+- Les sélecteurs (flux, automatisations, messages, datalists) ne listent **que** les salons réels de Discord (ID neige via `discordChannelBuckets`). Les salons internes du studio (presets, modèle, construction automatique) n'apparaissent jamais comme choix.
+- Sans salon réel : liste vide + message « Aucun salon Discord synchronisé » et bouton `data-action="flow-sync"` → `/api/bots/:id/discord/sync`.
 - Une valeur enregistrée absente de la liste reste isolée dans « ⚠️ Plus sur le serveur » (jamais mélangée).
+- Le constructeur automatique ne stocke rien côté client : `saveBuilderStored`/`loadBuilderStored` sont neutralisés (`views-bots.js`), et `builderHistory` est retiré de `publicBot` (serveur uniquement).
 
 ## Architecture serveur
 - `server/index.js` : routes Express, auth, orchestration (preview/apply/delete du constructeur de serveur).

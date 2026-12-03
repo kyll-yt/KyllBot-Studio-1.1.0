@@ -12,7 +12,7 @@ const APP_CHANGELOG = [
     date: '2026-11-21',
     title: 'Vue AI, thème libre, blocs Pages et Hiérarchie',
     items: [
-      'Salons : dès que ton bot est connecté à Discord, les listes de choix ne montrent que les vrais salons du serveur ; sinon elles affichent « Salons du studio (pas encore sur Discord) » avec un bouton Synchroniser.',
+      'Salons : les listes de choix ne montrent que les vrais salons de ton serveur Discord ; les salons internes du studio n’apparaissent plus jamais, et le constructeur automatique ne garde plus rien après la page.',
       'Nouveau bloc « Pages » : plusieurs embeds dans un seul message, avec boutons Précédent / Suivant, menu de pages, indicateur « Page x/y » et délai de navigation (jusqu’à 20 pages).',
       'Nouveau bloc « Hiérarchie » : une page par rôle avec la liste des membres, navigation, bouton Actualiser et mise à jour automatique toutes les 30 minutes (menu pour retirer un membre).',
       'Salons : les vrais salons de ton serveur Discord passent en premier ; ceux qui viennent seulement du studio sont rangés à part dans le groupe « ⚠️ Enregistrés, pas sur le serveur », et un salon disparu est isolé dans « ⚠️ Plus sur le serveur ».',

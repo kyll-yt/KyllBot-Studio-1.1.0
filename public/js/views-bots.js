@@ -95,33 +95,16 @@ function randomBuilderSeed() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+// Le constructeur automatique ne conserve rien : ni prompt, ni aperçu, ni
+// salon. Tout reste en mémoire le temps de la page, et les éventuelles traces
+// des versions précédentes sont effacées à l'ouverture.
 function loadBuilderStored(botId) {
-  try {
-    const raw = localStorage.getItem(`${BUILDER_STORAGE_PREFIX}${botId}`);
-    const data = raw ? JSON.parse(raw) : null;
-    return data && typeof data === 'object' ? data : {};
-  } catch {
-    return {};
-  }
+  clearBuilderStored(botId);
+  return {};
 }
 
-function saveBuilderStored(botId, draft) {
-  try {
-    localStorage.setItem(
-      `${BUILDER_STORAGE_PREFIX}${botId}`,
-      JSON.stringify({
-        prompt: draft.prompt || '',
-        guildId: draft.guildId || '',
-        serverName: draft.serverName || '',
-        serverNameAuto: draft.serverNameAuto !== false,
-        options: { ...defaultBuilderOptions(), ...(draft.options || {}) },
-        styles: normalizeBuilderStyles(draft.styles || {}),
-        styleSeed: draft.styleSeed || '',
-      }),
-    );
-  } catch {
-    // Le stockage local peut être désactivé (navigation privée, quota, etc.).
-  }
+function saveBuilderStored() {
+  /* aucun stockage pour le constructeur automatique */
 }
 
 function clearBuilderStored(botId) {
@@ -747,9 +730,6 @@ const AUTOMATION_PRESETS = [
   },
 ];
 
-const CHANNEL_SUGGESTIONS = ['#bienvenue', '#général', '#annonces', '#logs', '#support', '#niveaux', '#règles'];
-const CATEGORY_SUGGESTIONS = ['Accueil', 'Support', 'Modération', 'Formation', 'Logs', 'Annonces'];
-const FLOW_ROLES_FALLBACK = ['everyone', 'Membre', 'Modérateur', 'Administrateur', 'Bot', 'VIP'];
 
 function automationFields(type) {
   const fields = (
@@ -832,16 +812,12 @@ function automationPresetGrid(bot) {
 function automationFieldControl(field, value, discord = {}) {
   value = value ?? field.default;
   const discordChannels = discordChannelBuckets(discord);
-  const channelOptions = (discordChannels.live.length ? discordChannels.live : discordChannels.all)
+  const channelOptions = discordChannels.live
     .filter((channel) => channel.type !== 'voice')
     .map((channel) => `#${channel.name}`);
-  const categoryOptions = discordChannels.live.length
-    ? [...new Set(discordChannels.live.map((channel) => channel.category).filter(Boolean))]
-    : discord.categories || [];
+  const categoryOptions = [...new Set(discordChannels.live.map((channel) => channel.category).filter(Boolean))];
   const liveRoles = (discord.roles || []).filter((role) => DISCORD_SNOWFLAKE.test(String(role?.id || '')));
-  const roleOptions = [
-    ...new Set(['everyone', ...(liveRoles.length ? liveRoles : discord.roles || []).map((role) => role.name)]),
-  ];
+  const roleOptions = [...new Set(['everyone', ...liveRoles.map((role) => role.name)])];
   const common = `name="${esc(field.key)}" id="auto-${esc(field.key)}"`;
   if (field.type === 'select') {
     return `<div class="field"><label for="auto-${esc(field.key)}">${esc(field.label)}</label>
@@ -874,10 +850,13 @@ function automationFieldControl(field, value, discord = {}) {
   }
   if (field.list) {
     const options = field.list === 'channelSuggestions'
-      ? (channelOptions.length ? channelOptions : CHANNEL_SUGGESTIONS)
+      ? channelOptions
       : field.list === 'roleSuggestions'
-        ? (roleOptions.length ? roleOptions : FLOW_ROLES_FALLBACK)
-        : (categoryOptions.length ? categoryOptions : CATEGORY_SUGGESTIONS);
+        ? roleOptions
+        : categoryOptions;
+    const empty = field.list !== 'roleSuggestions' && !options.length
+      ? '<div class="hint">Aucun élément Discord synchronisé. Lance « Synchroniser » dans l’onglet Serveur du bot.</div>'
+      : '';
     return `<div class="field"><label for="auto-${esc(field.key)}">${esc(field.label)}</label>
       <div class="form-row">
         <select class="select" data-fill-target="auto-${esc(field.key)}">
@@ -886,7 +865,7 @@ function automationFieldControl(field, value, discord = {}) {
         </select>
         <input class="input" ${common} list="${field.list}" placeholder="${esc(field.placeholder || '')}" value="${esc(value ?? '')}">
       </div>
-      ${field.hint ? `<div class="hint">${esc(field.hint)}</div>` : ''}
+      ${empty}${field.hint ? `<div class="hint">${esc(field.hint)}</div>` : ''}
     </div>`;
   }
   return `<div class="field"><label for="auto-${esc(field.key)}">${esc(field.label)}</label>
@@ -2076,8 +2055,7 @@ function mountSavedButtonEditor(form, initialButtons = []) {
 
 function savedMessageModal(bot, message = null) {
   const discordChannels = discordChannelBuckets(bot.discord);
-  const channels = (discordChannels.live.length ? discordChannels.live : discordChannels.all)
-    .filter((channel) => channel.type !== 'voice');
+  const channels = discordChannels.live.filter((channel) => channel.type !== 'voice');
   const embed = message?.embed || {};
   const hasEmbed = Boolean(embed.title || embed.description || embed.footer || embed.image || embed.thumbnail);
   const form = openModal({
@@ -2228,8 +2206,7 @@ function scheduledMessageModal(bot, message = null) {
   const server = activeBotServer(bot);
   const serverName = server?.guildName || server?.name || 'Aucun serveur';
   const discordChannels = discordChannelBuckets(bot.discord);
-  const channels = (discordChannels.live.length ? discordChannels.live : discordChannels.all)
-    .filter((channel) => channel.type !== 'voice');
+  const channels = discordChannels.live.filter((channel) => channel.type !== 'voice');
   const days = Array.isArray(message?.days) ? message.days : [0, 1, 2, 3, 4, 5, 6];
   const dayOptions = [
     [1, 'Lun'],
@@ -3269,8 +3246,7 @@ onAction('bot-test-message', (el) => {
   const bot = state.ws.bots.find((entry) => entry.id === el.dataset.id);
   if (!bot) return;
   const discordChannels = discordChannelBuckets(bot.discord);
-  const channels = (discordChannels.live.length ? discordChannels.live : discordChannels.all)
-    .filter((channel) => channel.type !== 'voice');
+  const channels = discordChannels.live.filter((channel) => channel.type !== 'voice');
   openModal({
     title: 'Envoyer un message de test réel',
     subtitle: 'Le message sera publié sur ton serveur Discord avec le token du bot.',
@@ -3811,15 +3787,12 @@ onAction('toggle-command', async (el) => {
 function discordChoiceDatalists(bot) {
   const discord = bot?.discord || {};
   const buckets = discordChannelBuckets(discord);
-  const channels = (buckets.live.length ? buckets.live : buckets.all).filter((channel) => channel.type !== 'voice');
-  const categories = buckets.live.length
-    ? [...new Set(buckets.live.map((channel) => channel.category).filter(Boolean))]
-    : discord.categories || [];
-  const liveRoles = (discord.roles || []).filter((role) => DISCORD_SNOWFLAKE.test(String(role?.id || '')));
-  const roles = liveRoles.length ? liveRoles : discord.roles || FLOW_ROLES_FALLBACK.map((name) => ({ name }));
+  const channels = buckets.live.filter((channel) => channel.type !== 'voice');
+  const categories = [...new Set(buckets.live.map((channel) => channel.category).filter(Boolean))];
+  const roles = (discord.roles || []).filter((role) => DISCORD_SNOWFLAKE.test(String(role?.id || '')));
   return `
-    <datalist id="channelSuggestions">${(channels.length ? channels.map((channel) => `#${channel.name}`) : CHANNEL_SUGGESTIONS).map((item) => `<option value="${esc(item)}"></option>`).join('')}</datalist>
-    <datalist id="categorySuggestions">${(categories.length ? categories : CATEGORY_SUGGESTIONS).map((item) => `<option value="${esc(item)}"></option>`).join('')}</datalist>
+    <datalist id="channelSuggestions">${channels.map((channel) => `<option value="#${esc(channel.name)}"></option>`).join('')}</datalist>
+    <datalist id="categorySuggestions">${categories.map((item) => `<option value="${esc(item)}"></option>`).join('')}</datalist>
     <datalist id="roleSuggestions">${roles.map((role) => `<option value="${esc(role.name)}"></option>`).join('')}</datalist>`;
 }
 
