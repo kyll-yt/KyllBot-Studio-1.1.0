@@ -4,9 +4,23 @@
 /* état & utilitaires                                                  */
 /* ------------------------------------------------------------------ */
 
-const APP_VERSION = '1.1.7';
+const APP_VERSION = '1.1.8';
 
 const APP_CHANGELOG = [
+  {
+    version: '1.1.8',
+    date: '2026-12-02',
+    title: 'Bloc Hiérarchie : l’équipe du serveur en un coup d’œil',
+    items: [
+      'Nouveau bloc « Hiérarchie » dans la catégorie Gestion du serveur : tu choisis des rôles, le bot affiche les membres qui les possèdent.',
+      'Chaque rôle devient une page, avec navigation Précédent / Suivant comme le bloc Pages, et un bouton « Actualiser » pour rafraîchir tout de suite.',
+      'Aucune limite de membres par page : si un rôle est très rempli, la liste continue automatiquement sur la page suivante (titre « Rôle (1/3) »).',
+      'Les membres sont triés par ordre alphabétique et le nombre de membres est affiché en haut de chaque page.',
+      'Le tableau se met à jour tout seul toutes les 30 minutes (réglable de 5 minutes à 24 heures).',
+      'Un menu « Retirer un membre » permet d’enlever un rôle à une personne ; il faut la permission « Gérer les rôles » et le rôle du bot doit être au-dessus du rôle visé.',
+      'Titre de l’embed, couleur et pied de page sont personnalisables, avec les variables comme {{server.name}}.',
+    ],
+  },
   {
     version: '1.1.7',
     date: '2026-12-02',

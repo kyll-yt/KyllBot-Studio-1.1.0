@@ -49,6 +49,16 @@
 - État de navigation dans `pendingPages` (clé `flowId:blockId`, partagée entre membres, TTL = `timeout`), lu avec `peekPending` ; `interaction.update()` remplace embed + composants ; un `setTimeout` retire les boutons à l'expiration.
 - Variables interpolées une seule fois à l'envoi : les pages stockées dans `pendingPages` gardent le texte résolu.
 
+## Bloc « Hiérarchie » (hierarchy)
+- `roles[]` = noms de rôles (ordre = ordre des pages), 25 max (`MAX_HIERARCHY_ROLES`), normalisés (sans `@`, sans doublon, vides retirés) dans `normalizeBlock`.
+- Autres champs : `channel`, `title` (100), `color`, `footer`, `showCount`, `allowRemove`, `refreshMinutes` (5–1440, défaut 30).
+- Sortie `kind: 'hierarchy'` : le flux **continue** après l'envoi, comme `pages`.
+- `buildHierarchyPages(entries, { maxChars })` (server/flows.js, exporté, pur) : trie les membres par nom, découpe en pages ≤ 3800 caractères — **aucune limite de membres**, un rôle très rempli continue sur `Rôle (2/3)`.
+- Rendu Discord : `hierarchyPayload(board, pages, index)` (discord-runtime.js) → embed (titre = rôle, description = mentions) + boutons `kfhier:<board>:<index>` / `kfhierupd:<board>` + menu `kfhierdel:<board>:<index>` si `allowRemove`.
+- Les tableaux sont persistés dans `bot.hierarchyBoards[]` (`{ id, guildId, channelId, messageId, flowId, blockId, roles, …, lastRefreshAt }`, 20 max par bot) : un nouvel envoi du même bloc dans le même salon remplace l'ancien.
+- `startHierarchyRefresher()` (index.js) : toutes les 60 s, `runHierarchyRefresh()` réédite les tableaux dont `lastRefreshAt` dépasse `refreshMinutes` (variable d'env `HIERARCHY_REFRESH=0` pour couper).
+- Retrait d'un membre : menu → confirmation éphémère `kfhierok:` / `kfhierko:`, état dans `pendingHierarchy` (clé `boardId:userId`, TTL 120 s). Exige `Gérer les rôles` côté membre **et** un rôle de bot au-dessus du rôle visé.
+
 ## 24/7 des bots
 - `startBotWatchdog()` (discord-runtime.js) : toutes les 60 s, relance les bots `tokenEnc` + `status !== 'offline'` qui ne sont pas `client.isReady()`, backoff 20 s → 10 min.
 - `startKeepAlive()` (index.js) : ping `KEEPALIVE_URL` ou `RENDER_EXTERNAL_URL` toutes les 10 min (empêche la veille Render).

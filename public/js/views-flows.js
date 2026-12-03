@@ -57,6 +57,7 @@ const FLOW_BLOCKS = {
   poll: { label: 'Sondage', icon: 'chart', tone: 'amber', group: 'interaction', hint: 'Crée un sondage natif Discord' },
   select: { label: 'Menu déroulant', icon: 'cursor', tone: 'violet', group: 'interaction', hint: 'Menu de choix interactif' },
   pages: { label: 'Pages', icon: 'layers', tone: 'violet', group: 'interaction', hint: 'Embed multi-pages avec navigation' },
+  hierarchy: { label: 'Hiérarchie', icon: 'users', tone: 'green', group: 'gestion', hint: 'Liste des membres par rôle, actualisée' },
   modal: { label: 'Formulaire', icon: 'template', tone: 'violet', group: 'interaction', hint: 'Ouvre une fenêtre de saisie' },
   giveaway: { label: 'Giveaway', icon: 'award', tone: 'pink', group: 'interaction', hint: 'Tirage au sort avec durée' },
   await: { label: 'Attendre interaction', icon: 'clock', tone: 'grey', group: 'interaction', hint: 'Attend un clic, une réaction ou un message' },
@@ -647,6 +648,18 @@ function flowNewBlock(type, x = 120, y = 120) {
         useSelect: false,
         selectPlaceholder: 'Aller à la page…',
         timeout: 180,
+      };
+    case 'hierarchy':
+      return {
+        ...base,
+        channel: '',
+        roles: [],
+        title: 'Hiérarchie du serveur',
+        color: '#7c5cff',
+        footer: '',
+        showCount: true,
+        allowRemove: true,
+        refreshMinutes: 30,
       };
     case 'modal':
       return {
@@ -1395,6 +1408,12 @@ function flowBlockRows(block) {
         ['Pages', `${(block.pages || []).length}`],
         ['Navigation', block.useSelect ? 'boutons + menu' : 'boutons'],
         ['Délai', `${block.timeout || 180} s`],
+      ]);
+    case 'hierarchy':
+      return flowSummaryRows([
+        ['Rôles', `${(block.roles || []).length}`],
+        ['Actualisation', `toutes les ${block.refreshMinutes || 30} min`],
+        ['Pages', 'une par rôle'],
       ]);
     case 'modal': {
       const fields = normalizeModalFields(block);
@@ -2150,6 +2169,28 @@ function renderPages(block) {
     <button class="link-btn" data-action="flow-add-page" data-id="${block.id}" ${pages.length >= 20 ? 'disabled' : ''}>${icon('plus')} Ajouter une page</button>`;
 }
 
+function renderHierarchy(block) {
+  const roles = Array.isArray(block.roles) ? block.roles : [];
+  return `<div class="button-editor-head">
+      <b>${roles.length} rôle(s)</b>
+      <span>Une page par rôle, dans l’ordre de la liste</span>
+    </div>
+    <div class="button-editor">
+      ${roles.map((role, index) => `<div class="button-editor-row page-editor-row">
+        <span class="variant-badge">${index + 1}</span>
+        <div class="page-editor-fields">
+          <select class="select" data-hrole="${index}">${flowSelectOptions(flowDiscord().roles.map((entry) => entry.name), role, 'Choisir un rôle…')}</select>
+        </div>
+        <div class="page-editor-actions">
+          <button class="mini-btn" data-action="flow-move-hierarchy-role" data-id="${block.id}" data-index="${index}" data-dir="-1" ${index === 0 ? 'disabled' : ''} title="Monter">${icon('up')}</button>
+          <button class="mini-btn" data-action="flow-move-hierarchy-role" data-id="${block.id}" data-index="${index}" data-dir="1" ${index === roles.length - 1 ? 'disabled' : ''} title="Descendre">${icon('down')}</button>
+          <button class="mini-btn danger" data-action="flow-del-hierarchy-role" data-id="${block.id}" data-index="${index}" title="Supprimer">${icon('x')}</button>
+        </div>
+      </div>`).join('')}
+    </div>
+    <button class="link-btn" data-action="flow-add-hierarchy-role" data-id="${block.id}" ${roles.length >= 25 ? 'disabled' : ''}>${icon('plus')} Ajouter un rôle</button>`;
+}
+
 function renderTicketButtons(block) {
   const buttons = ensureFlowButtons(block);
   const outputs = buttons.length + 1;
@@ -2589,6 +2630,22 @@ function renderNodeFieldsDirect(block) {
         </div>
         ${block.useSelect ? nodeField('Texte du menu', `<input class="input" ${bind('selectPlaceholder')} value="${esc(block.selectPlaceholder || '')}" placeholder="Aller à la page…">`) : ''}
         <p class="hint">Les boutons Précédent / Suivant sont générés automatiquement et se désactivent aux extrémités. Le menu de pages permet d’aller directement à une page (25 pages maximum avec le menu). Le flux continue normalement après l’envoi : la navigation reste disponible pendant le délai choisi, puis les boutons disparaissent.</p>`;
+    case 'hierarchy':
+      return `<div class="fld-row">
+          ${nodeField('Salon', flowChannelSelect(bind('channel'), block.channel), 'grow')}
+          ${nodeField('Actualisation (min)', `<input class="input" type="number" min="5" max="1440" ${bind('refreshMinutes')} value="${block.refreshMinutes || 30}">`, 'shrink')}
+        </div>
+        ${nodeField('Titre de l’embed', `<input class="input" ${bind('title')} value="${esc(block.title || '')}" placeholder="Hiérarchie du serveur">`)}
+        ${renderHierarchy(block)}
+        <div class="fld-row">
+          ${nodeField('Couleur', `<input class="input color-mini" type="color" ${bind('color')} value="${esc(block.color || '#7c5cff')}">`, 'shrink')}
+          ${nodeField('Pied de page', `<input class="input" ${bind('footer')} value="${esc(block.footer || '')}" placeholder="Facultatif">`, 'grow')}
+        </div>
+        <div class="fld-row">
+          ${nodeField('Nombre de membres', `<button class="switch ${block.showCount !== false ? 'on' : ''}" data-action="flow-node-toggle" data-id="${block.id}" data-field="showCount"></button>`, 'shrink')}
+          ${nodeField('Retirer un membre', `<button class="switch ${block.allowRemove !== false ? 'on' : ''}" data-action="flow-node-toggle" data-id="${block.id}" data-field="allowRemove"></button>`, 'shrink')}
+        </div>
+        <p class="hint">Chaque rôle devient une page, dans l’ordre de la liste. Tous les membres sont affichés : si une page est trop longue, elle continue sur la suivante. Le tableau se met à jour tout seul (30 min par défaut) et le bouton « Actualiser » le rafraîchit tout de suite. Retirer un membre demande la permission « Gérer les rôles » ; le rôle du bot doit aussi être au-dessus du rôle visé.</p>`;
     case 'modal':
       return `<div class="fld-row">
           ${nodeField('Salon', flowChannelSelect(bind('channel'), block.channel), 'grow')}
@@ -3679,10 +3736,14 @@ onAction('flow-node-edit-done', () => {
   toast('Bloc mis à jour.', 'success');
 });
 
+const FLOW_TRUE_DEFAULTS = new Set(['showIndicator', 'showCount', 'allowRemove']);
+
 onAction('flow-node-toggle', (el) => {
   const block = flowNode(el.dataset.id);
   if (!block) return;
-  block[el.dataset.field] = !block[el.dataset.field];
+  const field = el.dataset.field;
+  const current = block[field] === undefined ? FLOW_TRUE_DEFAULTS.has(field) : Boolean(block[field]);
+  block[field] = !current;
   if (el.dataset.field === 'variantMode' && block.variantMode && !Array.isArray(block.variants)) {
     block.variants = [];
   }
@@ -3926,6 +3987,46 @@ onAction('flow-move-page', (el) => {
   if (index < 0 || index >= block.pages.length || target < 0 || target >= block.pages.length) return;
   [block.pages[index], block.pages[target]] = [block.pages[target], block.pages[index]];
   refreshPagesEditor(block);
+});
+
+function refreshHierarchyEditor(block) {
+  flowEditor.dirty = true;
+  if (flowEditor.editBlockId === block.id && document.getElementById('modalForm')) {
+    refreshBlockEditor(block.id);
+    return;
+  }
+  render();
+}
+
+onAction('flow-add-hierarchy-role', (el) => {
+  const block = flowNode(el.dataset.id);
+  if (!block || block.type !== 'hierarchy') return;
+  if (!Array.isArray(block.roles)) block.roles = [];
+  if (block.roles.length >= 25) return toast('25 rôles maximum par bloc.', 'error');
+  const used = new Set(block.roles.map((role) => String(role).toLowerCase()));
+  const next = flowDiscord().roles.map((role) => role.name).find((name) => !used.has(String(name).toLowerCase()));
+  if (!next) return toast('Tous les rôles du serveur sont déjà dans le bloc.', 'error');
+  block.roles.push(next);
+  refreshHierarchyEditor(block);
+});
+
+onAction('flow-del-hierarchy-role', (el) => {
+  const block = flowNode(el.dataset.id);
+  if (!block || block.type !== 'hierarchy' || !Array.isArray(block.roles)) return;
+  const index = Number(el.dataset.index);
+  if (index < 0 || index >= block.roles.length) return;
+  block.roles.splice(index, 1);
+  refreshHierarchyEditor(block);
+});
+
+onAction('flow-move-hierarchy-role', (el) => {
+  const block = flowNode(el.dataset.id);
+  if (!block || block.type !== 'hierarchy' || !Array.isArray(block.roles)) return;
+  const index = Number(el.dataset.index);
+  const target = index + (Number(el.dataset.dir) || 0);
+  if (index < 0 || index >= block.roles.length || target < 0 || target >= block.roles.length) return;
+  [block.roles[index], block.roles[target]] = [block.roles[target], block.roles[index]];
+  refreshHierarchyEditor(block);
 });
 
 onAction('flow-add-button', (el) => {
@@ -4289,6 +4390,10 @@ document.addEventListener('input', (event) => {
     if (!Array.isArray(block.pages)) block.pages = [];
     const page = block.pages[Number(el.dataset.page)];
     if (page) page[el.dataset.pageField] = el.value;
+  } else if (el.dataset.hrole !== undefined) {
+    if (!Array.isArray(block.roles)) block.roles = [];
+    const index = Number(el.dataset.hrole);
+    if (index >= 0 && index < block.roles.length) block.roles[index] = el.value;
   } else if (el.dataset.field) {
     block[el.dataset.field] =
       el.dataset.field === 'seconds' || el.dataset.field === 'count' ? Number(el.value) || 1 : el.value;
@@ -4363,6 +4468,11 @@ document.addEventListener('change', (event) => {
     if (!Array.isArray(block.pages)) block.pages = [];
     const page = block.pages[Number(el.dataset.page)];
     if (page) page[el.dataset.pageField] = el.value;
+  }
+  else if (el.dataset.hrole !== undefined) {
+    if (!Array.isArray(block.roles)) block.roles = [];
+    const index = Number(el.dataset.hrole);
+    if (index >= 0 && index < block.roles.length) block.roles[index] = el.value;
   }
   else if (el.dataset.option !== undefined) {
     const index = Number(el.dataset.option);

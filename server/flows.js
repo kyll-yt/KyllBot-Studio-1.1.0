@@ -60,6 +60,7 @@ export const BLOCKS = {
   poll: { label: 'Sondage', group: 'interaction' },
   select: { label: 'Menu déroulant', group: 'interaction' },
   pages: { label: 'Pages', group: 'interaction' },
+  hierarchy: { label: 'Hiérarchie', group: 'gestion' },
   modal: { label: 'Formulaire', group: 'interaction' },
   giveaway: { label: 'Giveaway', group: 'interaction' },
   await: { label: 'Attendre interaction', group: 'interaction' },
@@ -102,6 +103,7 @@ export const OPERATORS = {
 const MAX_BLOCKS = 200;
 const MAX_BUTTONS = 5;
 const MAX_PAGES = 20;
+const MAX_HIERARCHY_ROLES = 25;
 const MAX_STEPS = 400;
 
 const str = (value, max = 300) => String(value ?? '').trim().slice(0, max);
@@ -114,6 +116,49 @@ export function formatDuration(ms) {
   if (hours) return minutes ? `${hours} h ${minutes} min` : `${hours} h`;
   if (minutes) return seconds ? `${minutes} min ${seconds} s` : `${minutes} min`;
   return `${seconds} s`;
+}
+
+const HIERARCHY_PAGE_CHARS = 3800;
+
+/**
+ * Découpe les membres d'un rôle en pages d'embed : aucune limite de membres,
+ * on continue sur une nouvelle page quand le texte dépasse la place disponible.
+ */
+export function buildHierarchyPages(entries, options = {}) {
+  const maxChars = Math.min(Math.max(Number(options.maxChars) || HIERARCHY_PAGE_CHARS, 500), 4000);
+  const pages = [];
+  let totalMembers = 0;
+  for (const entry of Array.isArray(entries) ? entries : []) {
+    const role = str(entry?.role, 100) || 'Rôle';
+    const roleId = str(entry?.roleId, 30);
+    const members = (Array.isArray(entry?.members) ? entry.members : [])
+      .map((member) => ({ id: str(member?.id, 30), name: str(member?.name, 80) }))
+      .filter((member) => member.id)
+      .sort((a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' }));
+    totalMembers += members.length;
+    if (!members.length) {
+      pages.push({ roleId, role, chunk: 1, chunks: 1, count: 0, members: [] });
+      continue;
+    }
+    const chunks = [];
+    let current = [];
+    let length = 0;
+    for (const member of members) {
+      const cost = member.id.length + 5;
+      if (current.length && length + cost > maxChars) {
+        chunks.push(current);
+        current = [];
+        length = 0;
+      }
+      current.push(member);
+      length += cost;
+    }
+    if (current.length) chunks.push(current);
+    chunks.forEach((chunk, index) => {
+      pages.push({ roleId, role, chunk: index + 1, chunks: chunks.length, count: members.length, members: chunk });
+    });
+  }
+  return { pages, totalMembers };
 }
 
 export function formatSignedDuration(ms) {
@@ -679,6 +724,28 @@ function normalizeBlock(block) {
         useSelect: Boolean(block?.useSelect),
         selectPlaceholder: str(block?.selectPlaceholder, 80) || 'Aller à la page…',
         timeout: num(block?.timeout, 10, 3600, 180),
+      };
+    }
+    case 'hierarchy': {
+      const seen = new Set();
+      const roles = [];
+      for (const entry of Array.isArray(block?.roles) ? block.roles : []) {
+        const name = str(entry, 100).replace(/^@/, '');
+        if (!name || seen.has(name.toLowerCase())) continue;
+        seen.add(name.toLowerCase());
+        roles.push(name);
+        if (roles.length >= MAX_HIERARCHY_ROLES) break;
+      }
+      return {
+        ...base,
+        channel: str(block?.channel, 60),
+        roles,
+        title: str(block?.title, 100) || 'Hiérarchie du serveur',
+        color: /^#[0-9a-f]{6}$/i.test(String(block?.color || '')) ? block.color : '#7c5cff',
+        footer: str(block?.footer, 80),
+        showCount: block?.showCount !== false,
+        allowRemove: block?.allowRemove !== false,
+        refreshMinutes: num(block?.refreshMinutes, 5, 1440, 30),
       };
     }
     case 'modal':
@@ -2117,6 +2184,26 @@ export async function runFlow(flow, input = {}) {
           timeout: block.timeout,
         });
         entry.detail = `pages · ${pages.length} page(s) · ${block.useSelect ? 'boutons + menu' : 'boutons'}`;
+        break;
+      }
+      case 'hierarchy': {
+        if (!block.roles.length) {
+          entry.detail = 'hiérarchie · aucun rôle (bloc ignoré)';
+          break;
+        }
+        outputs.push({
+          kind: 'hierarchy',
+          channel: block.channel || ctx.channel,
+          blockId: block.id,
+          roles: block.roles,
+          title: interpolate(block.title, ctx, vars),
+          color: block.color,
+          footer: interpolate(block.footer, ctx, vars),
+          showCount: block.showCount,
+          allowRemove: block.allowRemove,
+          refreshMinutes: block.refreshMinutes,
+        });
+        entry.detail = `hiérarchie · ${block.roles.length} rôle(s) · actualisation ${block.refreshMinutes} min`;
         break;
       }
       case 'select': {
