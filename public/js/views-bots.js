@@ -835,8 +835,13 @@ function automationFieldControl(field, value, discord = {}) {
   const channelOptions = (discordChannels.live.length ? discordChannels.live : discordChannels.all)
     .filter((channel) => channel.type !== 'voice')
     .map((channel) => `#${channel.name}`);
-  const categoryOptions = discord.categories || [];
-  const roleOptions = [...new Set(['everyone', ...(discord.roles || []).map((role) => role.name)])];
+  const categoryOptions = discordChannels.live.length
+    ? [...new Set(discordChannels.live.map((channel) => channel.category).filter(Boolean))]
+    : discord.categories || [];
+  const liveRoles = (discord.roles || []).filter((role) => DISCORD_SNOWFLAKE.test(String(role?.id || '')));
+  const roleOptions = [
+    ...new Set(['everyone', ...(liveRoles.length ? liveRoles : discord.roles || []).map((role) => role.name)]),
+  ];
   const common = `name="${esc(field.key)}" id="auto-${esc(field.key)}"`;
   if (field.type === 'select') {
     return `<div class="field"><label for="auto-${esc(field.key)}">${esc(field.label)}</label>
@@ -3803,6 +3808,21 @@ onAction('toggle-command', async (el) => {
   await refresh();
 });
 
+function discordChoiceDatalists(bot) {
+  const discord = bot?.discord || {};
+  const buckets = discordChannelBuckets(discord);
+  const channels = (buckets.live.length ? buckets.live : buckets.all).filter((channel) => channel.type !== 'voice');
+  const categories = buckets.live.length
+    ? [...new Set(buckets.live.map((channel) => channel.category).filter(Boolean))]
+    : discord.categories || [];
+  const liveRoles = (discord.roles || []).filter((role) => DISCORD_SNOWFLAKE.test(String(role?.id || '')));
+  const roles = liveRoles.length ? liveRoles : discord.roles || FLOW_ROLES_FALLBACK.map((name) => ({ name }));
+  return `
+    <datalist id="channelSuggestions">${(channels.length ? channels.map((channel) => `#${channel.name}`) : CHANNEL_SUGGESTIONS).map((item) => `<option value="${esc(item)}"></option>`).join('')}</datalist>
+    <datalist id="categorySuggestions">${(categories.length ? categories : CATEGORY_SUGGESTIONS).map((item) => `<option value="${esc(item)}"></option>`).join('')}</datalist>
+    <datalist id="roleSuggestions">${roles.map((role) => `<option value="${esc(role.name)}"></option>`).join('')}</datalist>`;
+}
+
 function openAutomationModal(bot, preset = null) {
   const server = activeBotServer(bot);
   if (!server) {
@@ -3812,10 +3832,7 @@ function openAutomationModal(bot, preset = null) {
   const serverName = server?.guildName || server?.name || 'Aucun serveur';
   const initialType = preset?.type || AUTOMATION_TYPES[0].type;
   const initialLabel = preset?.label || AUTOMATION_TYPES.find((entry) => entry.type === initialType)?.label || 'Automatisation';
-  const datalists = `
-    <datalist id="channelSuggestions">${(bot.discord?.channels?.length ? bot.discord.channels.filter((channel) => channel.type !== 'voice').map((channel) => `#${channel.name}`) : CHANNEL_SUGGESTIONS).map((item) => `<option value="${esc(item)}"></option>`).join('')}</datalist>
-    <datalist id="categorySuggestions">${(bot.discord?.categories?.length ? bot.discord.categories : CATEGORY_SUGGESTIONS).map((item) => `<option value="${esc(item)}"></option>`).join('')}</datalist>
-    <datalist id="roleSuggestions">${(bot.discord?.roles || FLOW_ROLES_FALLBACK.map((name) => ({ name }))).map((role) => `<option value="${esc(role.name)}"></option>`).join('')}</datalist>`;
+  const datalists = discordChoiceDatalists(bot);
   const form = openModal({
     title: preset ? `Configurer « ${preset.label} »` : 'Ajouter une automatisation',
     subtitle: preset
@@ -3939,9 +3956,7 @@ onAction('config-automation', (el) => {
             : config[field.key],
         bot.discord || {},
       )).join('')}
-      <datalist id="channelSuggestions">${(bot.discord?.channels?.length ? bot.discord.channels.filter((channel) => channel.type !== 'voice').map((channel) => `#${channel.name}`) : CHANNEL_SUGGESTIONS).map((item) => `<option value="${esc(item)}"></option>`).join('')}</datalist>
-      <datalist id="categorySuggestions">${(bot.discord?.categories?.length ? bot.discord.categories : CATEGORY_SUGGESTIONS).map((item) => `<option value="${esc(item)}"></option>`).join('')}</datalist>
-      <datalist id="roleSuggestions">${(bot.discord?.roles || FLOW_ROLES_FALLBACK.map((name) => ({ name }))).map((role) => `<option value="${esc(role.name)}"></option>`).join('')}</datalist>
+      ${discordChoiceDatalists(bot)}
       <p class="hint">Le salon et la catégorie sont utilisés dès que le bot est connecté avec son token.</p>
       <p class="hint">Un flux n’est pas obligatoire : l’automatisation fonctionne avec sa configuration. Ajoute un flux seulement si tu veux une réaction personnalisée.</p>
     `,

@@ -216,7 +216,10 @@ function flowDiscord() {
 
   const buckets = discordChannelBuckets({ channels: source.channels?.length ? source.channels : FLOW_CHANNELS });
   const { live: liveChannels, stored: localChannels } = buckets;
-  const channels = buckets.all;
+  // Dès qu'un salon existe sur Discord, on n'affiche que ceux-là : les salons
+  // du studio (modèle, construction non appliquée) restent dans storedChannels
+  // mais ne polluent plus les listes de choix.
+  const channels = liveChannels.length ? liveChannels : localChannels;
 
   const asRoles = (list) => (Array.isArray(list) ? list : [])
     .map((role) => (typeof role === 'string' ? { name: role, color: '#7c5cff' } : role))
@@ -228,12 +231,16 @@ function flowDiscord() {
   const liveRoles = uniqueRoles(baseRoles.filter(isLive));
   const liveRoleNames = new Set(liveRoles.map((role) => role.name));
   const localRoles = uniqueRoles(baseRoles.filter((role) => !isLive(role) && !liveRoleNames.has(role.name)));
-  const roles = [...liveRoles, ...localRoles.filter((role) => role.name !== 'everyone')]
-    .concat([{ id: 'everyone', name: 'everyone', color: '#94a3b8' }]);
+  const everyone = { id: 'everyone', name: 'everyone', color: '#94a3b8' };
+  const roles = liveRoles.length
+    ? [...liveRoles, everyone]
+    : [...localRoles.filter((role) => role.name !== 'everyone'), everyone];
 
-  const categories = Array.isArray(source.categories) && source.categories.length
-    ? source.categories
-    : [...new Set(channels.map((channel) => channel.category).filter(Boolean))];
+  const categories = liveChannels.length
+    ? [...new Set(liveChannels.map((channel) => channel.category).filter(Boolean))]
+    : Array.isArray(source.categories) && source.categories.length
+      ? source.categories
+      : [...new Set(channels.map((channel) => channel.category).filter(Boolean))];
   return {
     name: source.name || 'Serveur Discord',
     channels,
@@ -338,13 +345,13 @@ function flowChannelSelect(bind, value, options = {}) {
     .filter((channel) => types.includes(channel.type || 'text'))
     .map(flowChannelEntry);
   const live = pick(meta.liveChannels);
-  const stored = pick(meta.storedChannels);
   const groups = live.length
-    ? [{ label: '', entries: live }, { label: '⚠️ Enregistrés, pas sur le serveur', entries: stored }]
-    : [{ label: 'Salons enregistrés (pas encore synchronisés)', entries: stored }];
+    ? [{ label: '', entries: live }]
+    : [{ label: 'Salons du studio (pas encore sur Discord)', entries: pick(meta.storedChannels) }];
   const hint = live.length
     ? ''
-    : '<div class="hint">Ces salons viennent de ton studio, pas encore de Discord. Synchronise ton serveur pour voir les vrais salons.</div>';
+    : `<div class="hint">Ces salons viennent du studio, pas encore de Discord.
+        <button type="button" class="btn btn-ghost btn-sm" data-action="flow-sync" data-id="${esc(flowEditor.botId || '')}">${icon('arrow')} Synchroniser</button></div>`;
   return `<select class="select" ${bind}>${flowSelectGroups(groups, value, options.emptyLabel ?? 'Salon du déclencheur')}</select>${hint}`;
 }
 
@@ -3543,6 +3550,20 @@ async function flowSave({ exit = false } = {}) {
 }
 
 onAction('flow-save', () => flowSave({ exit: true }));
+
+onAction('flow-sync', async (el) => {
+  const botId = el.dataset.id || flowEditor.botId;
+  if (!botId) return;
+  el.disabled = true;
+  try {
+    const result = await api(`/api/bots/${botId}/discord/sync`, { method: 'POST', body: JSON.stringify({}) });
+    toast(`${result.channels || 0} salon(s) et ${result.roles || 0} rôle(s) synchronisés depuis ${result.guildName || 'Discord'}.`, 'success');
+    await refresh();
+  } catch (error) {
+    toast(error.message, 'error');
+    el.disabled = false;
+  }
+});
 
 onAction('flow-add-node', (el) => {
   const fromPicker = Boolean(el.closest('#modalRoot'));

@@ -10,6 +10,12 @@
 - Ne jamais incrémenter le numéro sans demande explicite de l'utilisateur. Pour forcer un rafraîchissement du navigateur, changer seulement le suffixe du cache (`-live-AAAAMMJJ-N`) et garder `1.1.6`.
 - `APP_CHANGELOG` garde une seule entrée `1.1.6` : les nouveautés s'y ajoutent, sans créer de version 1.1.7+.
 
+## Salons dans les listes de choix (règle)
+- `discordChannelBuckets` (core.js) sépare les salons réels (ID neige) de ceux du studio (modèle / construction non appliquée).
+- Dès qu'un salon réel existe, les sélecteurs n'affichent **que** les salons Discord : `flowDiscord()` renvoie `channels = liveChannels`, `roles`/`categories` viennent aussi de Discord (`views-flows.js`, `views-bots.js`).
+- Sans synchro, la liste est étiquetée « Salons du studio (pas encore sur Discord) » avec un bouton `data-action="flow-sync"` qui appelle `/api/bots/:id/discord/sync`.
+- Une valeur enregistrée absente de la liste reste isolée dans « ⚠️ Plus sur le serveur » (jamais mélangée).
+
 ## Architecture serveur
 - `server/index.js` : routes Express, auth, orchestration (preview/apply/delete du constructeur de serveur).
 - `server/server-builder.js` : générateur local heuristique `buildServerPlan` + `filterServerPlan` (validation finale) + `recomputePlanStats`.
