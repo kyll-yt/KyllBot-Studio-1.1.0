@@ -1352,7 +1352,25 @@ export function flowTemplate(template, botName = 'KyllBot') {
 
 const VAR_PATTERN = /\{\{\s*([\w.-]+)\s*\}\}/g;
 
+const PERSON_VAR_FIELDS = {
+  declancher: 'mention',
+  declancheur: 'mention',
+  declencheur: 'mention',
+  declencheuse: 'mention',
+  mention: 'mention',
+  name: 'name',
+  pseudo: 'name',
+  username: 'name',
+  tag: 'name',
+  id: 'id',
+  roles: 'roles',
+};
+
 function resolvePath(expr, ctx, vars) {
+  if (expr.startsWith('pers.')) {
+    const field = PERSON_VAR_FIELDS[expr.slice(5)];
+    if (field) return resolvePath(`user.${field}`, ctx, vars);
+  }
   if (expr === 'user.name') return ctx.user.name;
   if (expr === 'user.id') return ctx.user.id;
   if (expr === 'user.mention') return ctx.user.mention || `<@${ctx.user.id || ctx.user.name}>`;

@@ -40,6 +40,7 @@
 - `activeSelectOptions(block)` (server/flows.js) filtre les options désactivées et garde l'alignement cible/emoji/description ; utilisé à l'exécution et dans le repli de `kfsel:` (discord-runtime).
 - Aucune option active → bloc ignoré, le flux continue sur `next`.
 - Éditeur : lignes éditables (emoji, libellé, description, interrupteur, sortie, supprimer) + « Ajouter une option ».
+- Variables après interaction : `{{select}}`, `{{selection}}`, et le namespace `pers.*` (`{{pers.declancher}}` = mention de la personne qui a cliqué, `pers.name`, `pers.pseudo`, `pers.id`, `pers.roles`) — alias de `user.*` via `PERSON_VAR_FIELDS` dans `resolvePath`.
 
 ## 24/7 des bots
 - `startBotWatchdog()` (discord-runtime.js) : toutes les 60 s, relance les bots `tokenEnc` + `status !== 'offline'` qui ne sont pas `client.isReady()`, backoff 20 s → 10 min.

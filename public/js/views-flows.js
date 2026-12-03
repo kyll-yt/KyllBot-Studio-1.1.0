@@ -1464,6 +1464,12 @@ function flowVariableGroups(block) {
     { label: 'Identifiant', token: '{{user.id}}' },
     { label: 'Rôles', token: '{{user.roles}}' },
   ]);
+  add('Déclencheur', [
+    { label: 'Mention (qui a cliqué)', token: '{{pers.declancher}}' },
+    { label: 'Nom', token: '{{pers.name}}' },
+    { label: 'Identifiant', token: '{{pers.id}}' },
+    { label: 'Rôles', token: '{{pers.roles}}' },
+  ]);
   add('Contexte', [
     { label: 'Serveur', token: '{{server.name}}' },
     { label: 'Salon', token: '{{channel}}' },
@@ -2077,7 +2083,7 @@ function renderSelectOptions(block) {
       </div>`).join('')}
     </div>
     <button class="link-btn" data-action="flow-add-option" data-id="${block.id}" ${state.labels.length >= 25 ? 'disabled' : ''}>${icon('plus')} Ajouter une option</button>
-    <p class="hint">Chaque option a sa propre sortie. Une option désactivée reste enregistrée mais n’apparaît plus dans le menu Discord. Si une sortie est vide, le flux continue avec la sortie de secours du bloc. Si plusieurs choix sont autorisés, la première option choisie décide de la sortie.</p>`;
+    <p class="hint">Chaque option a sa propre sortie. Une option désactivée reste enregistrée mais n’apparaît plus dans le menu Discord. Si une sortie est vide, le flux continue avec la sortie de secours du bloc. Si plusieurs choix sont autorisés, la première option choisie décide de la sortie. Après le choix, la suite du flux connaît <code>{{select}}</code> (l’option choisie), <code>{{selection}}</code> (tous les choix) et <code>{{pers.declancher}}</code> (la personne qui a cliqué) — pratique pour un MP ou un ping.</p>`;
 }
 
 function renderTicketButtons(block) {
