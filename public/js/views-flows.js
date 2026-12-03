@@ -1348,8 +1348,14 @@ function flowBlockRows(block) {
     case 'poll':
       return flowSummaryRows([['Question', block.question], ['Options', `${flowOptions(block.options).length}`], ['Durée', `${block.duration || 24} h`]]);
     case 'select': {
-      const count = flowOptions(block.options).length;
-      return flowSummaryRows([['Placeholder', block.placeholder], ['Options / sorties', `${count} option(s) · ${count || 1} sortie(s)`], ['Choix', `${block.min || 1}–${block.max || 1}`]]);
+      const state = selectOptionState(block);
+      const active = state.labels.filter((_, index) => !state.disabled[index]).length;
+      const disabled = state.labels.length - active;
+      return flowSummaryRows([
+        ['Placeholder', block.placeholder],
+        ['Options / sorties', `${active} active(s)${disabled ? ` · ${disabled} désactivée(s)` : ''} · ${active || 1} sortie(s)`],
+        ['Choix', `${block.min || 1}–${block.max || 1}`],
+      ]);
     }
     case 'modal': {
       const fields = normalizeModalFields(block);
@@ -2030,22 +2036,48 @@ function renderEmbedFields(block) {
   </div>`;
 }
 
+function selectOptionState(block) {
+  const labels = flowOptions(block.options);
+  const pick = (value, fallback) =>
+    labels.map((_, index) => (Array.isArray(value) && value[index] !== undefined ? value[index] : fallback));
+  return {
+    labels,
+    targets: pick(block.optionTargets, null),
+    disabled: pick(block.optionDisabled, false).map(Boolean),
+    descriptions: pick(block.optionDescriptions, ''),
+    emojis: pick(block.optionEmojis, ''),
+  };
+}
+
+function writeSelectOptionState(block, state) {
+  block.options = state.labels.join('\n');
+  block.optionTargets = state.targets;
+  block.optionDisabled = state.disabled;
+  block.optionDescriptions = state.descriptions;
+  block.optionEmojis = state.emojis;
+}
+
 function renderSelectOptions(block) {
-  const options = flowOptions(block.options);
-  const targets = Array.isArray(block.optionTargets) ? block.optionTargets : [];
-  const outputs = options.length || 1;
+  const state = selectOptionState(block);
+  const activeCount = state.labels.filter((_, index) => !state.disabled[index]).length;
+  const bind = (index, field) => `data-node="${block.id}" data-option="${index}" data-option-field="${field}"`;
   return `<div class="button-editor-head">
-      <b>${options.length} option(s) · ${outputs} sortie(s)</b>
-      <span>${options.length ? 'Chaque option crée une sortie du bloc' : 'Ajoute des options pour créer les sorties'}</span>
+      <b>${state.labels.length} option(s) · ${activeCount} active(s)</b>
+      <span>Désactive une option pour la retirer du menu Discord sans la supprimer</span>
     </div>
     <div class="button-editor">
-      ${options.map((option, index) => `<div class="button-editor-row select-option-row">
+      ${state.labels.map((label, index) => `<div class="button-editor-row select-option-row${state.disabled[index] ? ' is-disabled' : ''}">
         <span class="variant-badge">${index + 1}</span>
-        <input class="input" value="${esc(option)}" disabled>
-        ${flowTargetSelect(`data-node="${block.id}" data-option="${index}" data-option-field="next"`, block.id, targets[index] || null)}
+        <input class="input select-option-emoji" ${bind(index, 'emoji')} value="${esc(state.emojis[index] || '')}" placeholder="🙂" maxlength="60" title="Emoji (optionnel)">
+        <input class="input" ${bind(index, 'label')} value="${esc(label)}" placeholder="Libellé de l’option" maxlength="100">
+        <input class="input select-option-desc" ${bind(index, 'description')} value="${esc(state.descriptions[index] || '')}" placeholder="Description (optionnel)" maxlength="100">
+        <button class="switch ${state.disabled[index] ? '' : 'on'}" data-action="flow-toggle-option" data-id="${block.id}" data-index="${index}" title="${state.disabled[index] ? 'Option désactivée : cliquer pour l’activer' : 'Option active : cliquer pour la désactiver'}"></button>
+        ${flowTargetSelect(bind(index, 'next'), block.id, state.targets[index] || null)}
+        <button class="mini-btn danger" data-action="flow-del-option" data-id="${block.id}" data-index="${index}" title="Supprimer">${icon('x')}</button>
       </div>`).join('')}
     </div>
-    <p class="hint">Chaque option a sa propre sortie. Si une sortie est vide, le flux continue avec la sortie de secours du bloc. Si plusieurs choix sont autorisés, la première option choisie décide de la sortie.</p>`;
+    <button class="link-btn" data-action="flow-add-option" data-id="${block.id}" ${state.labels.length >= 25 ? 'disabled' : ''}>${icon('plus')} Ajouter une option</button>
+    <p class="hint">Chaque option a sa propre sortie. Une option désactivée reste enregistrée mais n’apparaît plus dans le menu Discord. Si une sortie est vide, le flux continue avec la sortie de secours du bloc. Si plusieurs choix sont autorisés, la première option choisie décide de la sortie.</p>`;
 }
 
 function renderTicketButtons(block) {
@@ -2461,7 +2493,6 @@ function renderNodeFieldsDirect(block) {
           ${nodeField('Salon', flowChannelSelect(bind('channel'), block.channel), 'grow')}
         </div>
         ${nodeField('Placeholder', `<input class="input" ${bind('placeholder')} value="${esc(block.placeholder || '')}" placeholder="Choisissez…">`)}
-        ${nodeField('Options (une par ligne)', `<textarea class="textarea" rows="3" ${bind('options')} placeholder="Option 1\nOption 2">${esc(block.options || '')}</textarea>`)}
         ${renderSelectOptions(block)}
         <div class="fld-row">
           ${nodeField('Min', `<input class="input" type="number" min="1" max="25" ${bind('min')} value="${block.min || 1}">`, 'shrink')}
@@ -3714,6 +3745,61 @@ onAction('flow-form-required', (el) => {
   refreshBlockEditor(block.id);
 });
 
+onAction('flow-toggle-option', (el) => {
+  const block = flowNode(el.dataset.id);
+  if (!block || block.type !== 'select') return;
+  const state = selectOptionState(block);
+  const index = Number(el.dataset.index);
+  if (index < 0 || index >= state.labels.length) return;
+  state.disabled[index] = !state.disabled[index];
+  writeSelectOptionState(block, state);
+  flowEditor.dirty = true;
+  if (flowEditor.editBlockId === block.id && document.getElementById('modalForm')) {
+    refreshBlockEditor(block.id);
+    return;
+  }
+  render();
+});
+
+onAction('flow-del-option', (el) => {
+  const block = flowNode(el.dataset.id);
+  if (!block || block.type !== 'select') return;
+  const state = selectOptionState(block);
+  const index = Number(el.dataset.index);
+  if (index < 0 || index >= state.labels.length) return;
+  state.labels.splice(index, 1);
+  state.targets.splice(index, 1);
+  state.disabled.splice(index, 1);
+  state.descriptions.splice(index, 1);
+  state.emojis.splice(index, 1);
+  writeSelectOptionState(block, state);
+  flowEditor.dirty = true;
+  if (flowEditor.editBlockId === block.id && document.getElementById('modalForm')) {
+    refreshBlockEditor(block.id);
+    return;
+  }
+  render();
+});
+
+onAction('flow-add-option', (el) => {
+  const block = flowNode(el.dataset.id);
+  if (!block || block.type !== 'select') return;
+  const state = selectOptionState(block);
+  if (state.labels.length >= 25) return toast('25 options maximum par menu.', 'error');
+  state.labels.push(`Option ${state.labels.length + 1}`);
+  state.targets.push(null);
+  state.disabled.push(false);
+  state.descriptions.push('');
+  state.emojis.push('');
+  writeSelectOptionState(block, state);
+  flowEditor.dirty = true;
+  if (flowEditor.editBlockId === block.id && document.getElementById('modalForm')) {
+    refreshBlockEditor(block.id);
+    return;
+  }
+  render();
+});
+
 onAction('flow-add-button', (el) => {
   const block = flowNode(el.dataset.id);
   if (!block) return;
@@ -4142,8 +4228,14 @@ document.addEventListener('change', (event) => {
     if (button) button[el.dataset.buttonField] = el.value;
   } else if (el.dataset.rule !== undefined) block.rules[Number(el.dataset.rule)][el.dataset.ruleField] = el.value;
   else if (el.dataset.option !== undefined) {
-    if (!Array.isArray(block.optionTargets)) block.optionTargets = [];
-    block.optionTargets[Number(el.dataset.option)] = el.value || null;
+    const index = Number(el.dataset.option);
+    const field = el.dataset.optionField || 'next';
+    const state = selectOptionState(block);
+    if (field === 'label') state.labels[index] = el.value.trim() || `Option ${index + 1}`;
+    else if (field === 'description') state.descriptions[index] = el.value;
+    else if (field === 'emoji') state.emojis[index] = el.value.trim();
+    else state.targets[index] = el.value || null;
+    writeSelectOptionState(block, state);
   }
   else if (el.dataset.field === 'unpin') block.unpin = el.value === 'true';
   else if (el.dataset.field === 'seconds' || el.dataset.field === 'count') block[el.dataset.field] = Number(el.value) || 1;

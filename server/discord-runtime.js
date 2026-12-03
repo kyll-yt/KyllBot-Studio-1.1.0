@@ -25,7 +25,7 @@ import { Readable } from 'node:stream';
 import ffmpegPath from 'ffmpeg-static';
 import { db, persist } from './db.js';
 import { recordEvent } from './activity.js';
-import { formatDuration, formatSignedDuration, normalizeModalFields, parseDurationInput, runFlow } from './flows.js';
+import { activeSelectOptions, formatDuration, formatSignedDuration, normalizeModalFields, parseDurationInput, runFlow } from './flows.js';
 import { aiHistoryKey, appendAIConversation, readAIHistory, rememberAIMessage } from './ai.js';
 import { decryptSecret } from './secrets.js';
 import { safeFetch } from './url-safety.js';
@@ -2752,9 +2752,22 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
             .setMinValues(min)
             .setMaxValues(max)
             .addOptions(
-              options.map((option) =>
-                new StringSelectMenuOptionBuilder().setLabel(String(option).slice(0, 100)).setValue(String(option).slice(0, 100)),
-              ),
+              options.map((option, index) => {
+                const builder = new StringSelectMenuOptionBuilder()
+                  .setLabel(String(option).slice(0, 100))
+                  .setValue(String(option).slice(0, 100));
+                const description = String((output.optionDescriptions || [])[index] || '').slice(0, 100);
+                if (description) builder.setDescription(description);
+                const emoji = String((output.optionEmojis || [])[index] || '').trim();
+                if (emoji) {
+                  try {
+                    builder.setEmoji(emoji);
+                  } catch {
+                    /* emoji invalide : l'option reste utilisable sans emoji */
+                  }
+                }
+                return builder;
+              }),
             );
           rememberPending(
             pendingSelects,
@@ -3414,19 +3427,15 @@ async function handleInteraction(botId, interaction) {
       select: values[0] || '',
       interaction: 'select',
     };
-    const fallbackOptions = String(block?.options || '')
-      .split(/\r?\n/)
-      .map((option) => option.trim())
-      .filter(Boolean)
-      .slice(0, 25);
+    const fallbackActive = block ? activeSelectOptions(block) : [];
     const pendingOptions =
-      Array.isArray(pending?.options) && pending.options.length ? pending.options : fallbackOptions;
+      Array.isArray(pending?.options) && pending.options.length
+        ? pending.options
+        : fallbackActive.map((option) => option.label);
     const pendingTargets =
       Array.isArray(pending?.optionTargets) && pending.optionTargets.length
         ? pending.optionTargets
-        : Array.isArray(block?.optionTargets)
-          ? block.optionTargets
-          : [];
+        : fallbackActive.map((option) => option.target);
     const selectedIndex = pendingOptions.indexOf(values[0]);
     const optionTarget = selectedIndex >= 0 ? pendingTargets[selectedIndex] : null;
     const nextBlock = optionTarget || pending?.next || block?.next;

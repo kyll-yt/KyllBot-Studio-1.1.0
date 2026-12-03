@@ -945,6 +945,10 @@
 .select-option-row { flex-direction: row; align-items: center; flex-wrap: wrap; }
 .select-option-row .input { flex: 1 1 150px; min-width: 0; }
 .select-option-row .select { flex: 0 1 190px; min-width: 0; }
+.select-option-row .select-option-emoji { flex: 0 0 58px; min-width: 0; text-align: center; }
+.select-option-row .select-option-desc { flex: 1 1 170px; }
+.select-option-row.is-disabled { opacity: .55; }
+.select-option-row.is-disabled input[data-option-field="label"] { text-decoration: line-through; }
 .be-row-head { display: flex; align-items: center; gap: 7px; }
 .be-row-head b { font-size: 11px; }
 .be-row-head .mini-btn { margin-left: auto; }

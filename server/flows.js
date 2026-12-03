@@ -190,6 +190,32 @@ function modalFieldOptions(value, type) {
   return [];
 }
 
+function alignOptionList(value, count, fallback) {
+  const source = Array.isArray(value) ? value : [];
+  return Array.from({ length: count }, (_, index) => source[index] ?? fallback);
+}
+
+export function activeSelectOptions(block) {
+  const labels = String(block?.options || '')
+    .split(/\r?\n/)
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .slice(0, 25);
+  const targets = alignOptionList(block?.optionTargets, labels.length, null);
+  const disabled = alignOptionList(block?.optionDisabled, labels.length, false);
+  const descriptions = alignOptionList(block?.optionDescriptions, labels.length, '');
+  const emojis = alignOptionList(block?.optionEmojis, labels.length, '');
+  return labels
+    .map((label, index) => ({
+      label,
+      target: str(targets[index], 40) || null,
+      disabled: Boolean(disabled[index]),
+      description: str(descriptions[index], 100),
+      emoji: str(emojis[index], 60),
+    }))
+    .filter((option) => !option.disabled);
+}
+
 export function normalizeModalFields(raw) {
   const source = Array.isArray(raw)
     ? raw
@@ -608,18 +634,26 @@ function normalizeBlock(block) {
         duration: num(block?.duration, 1, 168, 24),
         multiple: Boolean(block?.multiple),
       };
-    case 'select':
+    case 'select': {
+      const labels = String(block?.options || '')
+        .split(/\r?\n/)
+        .map((item) => item.trim())
+        .filter(Boolean)
+        .slice(0, 25);
+      const count = labels.length;
       return {
         ...base,
         channel: str(block?.channel, 60),
         placeholder: str(block?.placeholder, 80) || 'Choisissez…',
-        options: str(block?.options, 800),
-        optionTargets: Array.isArray(block?.optionTargets)
-          ? block.optionTargets.slice(0, 25).map((target) => str(target, 40) || null)
-          : [],
+        options: labels.join('\n'),
+        optionTargets: alignOptionList(block?.optionTargets, count, null).map((target) => str(target, 40) || null),
+        optionDisabled: alignOptionList(block?.optionDisabled, count, false).map(Boolean),
+        optionDescriptions: alignOptionList(block?.optionDescriptions, count, '').map((item) => str(item, 100)),
+        optionEmojis: alignOptionList(block?.optionEmojis, count, '').map((item) => str(item, 60)),
         min: num(block?.min, 1, 25, 1),
         max: num(block?.max, 1, 25, 1),
       };
+    }
     case 'modal':
       return {
         ...base,
@@ -2013,20 +2047,27 @@ export async function runFlow(flow, input = {}) {
         break;
       }
       case 'select': {
-        const options = block.options.split(/\r?\n/).map((item) => item.trim()).filter(Boolean).slice(0, 25);
+        const active = activeSelectOptions(block);
+        const total = block.options.split(/\r?\n/).map((item) => item.trim()).filter(Boolean).length;
+        if (!active.length) {
+          entry.detail = 'menu · aucune option active (bloc ignoré)';
+          break;
+        }
         outputs.push({
           kind: 'select',
           channel: block.channel || ctx.channel,
           placeholder: block.placeholder,
-          options,
-          optionTargets: (block.optionTargets || []).slice(0, options.length),
+          options: active.map((option) => option.label),
+          optionDescriptions: active.map((option) => option.description),
+          optionEmojis: active.map((option) => option.emoji),
+          optionTargets: active.map((option) => option.target),
           min: block.min,
           max: block.max,
           blockId: block.id,
           next: block.next,
         });
         next = null;
-        entry.detail = `menu · ${options.length} option(s) · en attente du choix`;
+        entry.detail = `menu · ${active.length} option(s) active(s)${total > active.length ? ` · ${total - active.length} désactivée(s)` : ''} · en attente du choix`;
         break;
       }
       case 'modal': {

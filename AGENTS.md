@@ -35,6 +35,12 @@
 - Compte démo = identité liée à un cookie `kyll_demo` (30 j) → un nouvel appareil crée un **nouveau** compte démo. D'où `demoCode` exposé dans `/api/me` + `/api/workspace` et repris par `POST /api/auth/demo { code }`.
 - `bootstrap()` (views-settings.js) affiche un overlay de chargement, réessaie `/api/me` (0/2,5/5/9 s) en mode `api(..., { quiet: true })` pour ne pas déclencher l'écran « serveur déconnecté » pendant un cold start Render.
 
+## Bloc « Menu déroulant » (select)
+- Options stockées en champs parallèles alignés sur `options` (une par ligne, max 25) : `optionTargets`, `optionDisabled`, `optionDescriptions`, `optionEmojis`.
+- `activeSelectOptions(block)` (server/flows.js) filtre les options désactivées et garde l'alignement cible/emoji/description ; utilisé à l'exécution et dans le repli de `kfsel:` (discord-runtime).
+- Aucune option active → bloc ignoré, le flux continue sur `next`.
+- Éditeur : lignes éditables (emoji, libellé, description, interrupteur, sortie, supprimer) + « Ajouter une option ».
+
 ## 24/7 des bots
 - `startBotWatchdog()` (discord-runtime.js) : toutes les 60 s, relance les bots `tokenEnc` + `status !== 'offline'` qui ne sont pas `client.isReady()`, backoff 20 s → 10 min.
 - `startKeepAlive()` (index.js) : ping `KEEPALIVE_URL` ou `RENDER_EXTERNAL_URL` toutes les 10 min (empêche la veille Render).
