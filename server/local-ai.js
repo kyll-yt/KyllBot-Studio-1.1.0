@@ -486,7 +486,7 @@ function buildWikiQuery(message) {
 async function fetchWikiJSON(url) {
   const response = await fetch(url, {
     headers: {
-      'User-Agent': 'KyllBotStudio/1.1.7 (https://kyllbot-studio-1-1-0.onrender.com)',
+      'User-Agent': 'KyllBotStudio/1.1.6 (https://kyllbot-studio-1-1-0.onrender.com)',
       Accept: 'application/json',
     },
     signal: AbortSignal.timeout(3500),
@@ -498,7 +498,7 @@ async function fetchWikiJSON(url) {
 async function fetchWikidataJSON(url) {
   const response = await fetch(url, {
     headers: {
-      'User-Agent': 'KyllBotStudio/1.1.7 (https://kyllbot-studio-1-1-0.onrender.com)',
+      'User-Agent': 'KyllBotStudio/1.1.6 (https://kyllbot-studio-1-1-0.onrender.com)',
       Accept: 'application/sparql-results+json',
     },
     signal: AbortSignal.timeout(8000),

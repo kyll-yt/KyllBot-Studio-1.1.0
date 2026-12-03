@@ -4,49 +4,9 @@
 /* état & utilitaires                                                  */
 /* ------------------------------------------------------------------ */
 
-const APP_VERSION = '1.1.9';
+const APP_VERSION = '1.1.6';
 
 const APP_CHANGELOG = [
-  {
-    version: '1.1.9',
-    date: '2026-12-02',
-    title: 'Salons : plus de mélange entre le serveur et le studio',
-    items: [
-      'Les listes de salons affichent d’abord les vrais salons de ton serveur Discord.',
-      'Les salons qui viennent seulement du studio (modèle ou construction automatique) sont rangés à part, dans le groupe « ⚠️ Enregistrés, pas sur le serveur ».',
-      'Un salon enregistré qui n’existe plus sur Discord est isolé dans « ⚠️ Plus sur le serveur » au lieu d’être mélangé à la liste.',
-      'Quand aucun salon n’a encore été synchronisé, un message explique comment synchroniser pour voir les vrais salons.',
-      'La même séparation s’applique aux automatisations, aux messages enregistrés et aux messages programmés.',
-    ],
-  },
-  {
-    version: '1.1.8',
-    date: '2026-12-02',
-    title: 'Bloc Hiérarchie : l’équipe du serveur en un coup d’œil',
-    items: [
-      'Nouveau bloc « Hiérarchie » dans la catégorie Gestion du serveur : tu choisis des rôles, le bot affiche les membres qui les possèdent.',
-      'Chaque rôle devient une page, avec navigation Précédent / Suivant comme le bloc Pages, et un bouton « Actualiser » pour rafraîchir tout de suite.',
-      'Aucune limite de membres par page : si un rôle est très rempli, la liste continue automatiquement sur la page suivante (titre « Rôle (1/3) »).',
-      'Les membres sont triés par ordre alphabétique et le nombre de membres est affiché en haut de chaque page.',
-      'Le tableau se met à jour tout seul toutes les 30 minutes (réglable de 5 minutes à 24 heures).',
-      'Un menu « Retirer un membre » permet d’enlever un rôle à une personne ; il faut la permission « Gérer les rôles » et le rôle du bot doit être au-dessus du rôle visé.',
-      'Titre de l’embed, couleur et pied de page sont personnalisables, avec les variables comme {{server.name}}.',
-    ],
-  },
-  {
-    version: '1.1.7',
-    date: '2026-12-02',
-    title: 'Bloc Pages : menus et embeds à plusieurs pages',
-    items: [
-      'Nouveau bloc « Pages » dans la catégorie Interactions : chaque page devient un embed, avec titre, texte et image facultatifs.',
-      'Les boutons Précédent et Suivant sont générés automatiquement et se désactivent aux extrémités ; leurs libellés sont modifiables.',
-      'Option « Menu de pages » : un menu déroulant permet d’aller directement à la page voulue.',
-      'Indicateur « Page x/y » dans le pied de page, couleur, pied de page libre et délai de navigation réglable (10 s à 1 h).',
-      'L’éditeur permet d’ajouter, réordonner (monter / descendre) et supprimer les pages, jusqu’à 20 pages par bloc.',
-      'Les variables comme {{user.name}} ou {{server.name}} fonctionnent dans les titres et les textes de page.',
-      'Passé le délai, les boutons disparaissent automatiquement pour ne pas laisser de menu inactif.',
-    ],
-  },
   {
     version: '1.1.6',
     date: '2026-11-21',
@@ -320,24 +280,6 @@ const esc = (value) =>
   String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const fmt = (n) => new Intl.NumberFormat('fr-FR').format(Number(n) || 0);
-
-const DISCORD_SNOWFLAKE = /^\d{17,20}$/;
-
-// Sépare les salons réellement présents sur Discord (ID neige) de ceux qui
-// viennent seulement du studio (modèle ou construction automatique).
-function discordChannelBuckets(discord) {
-  const list = (Array.isArray(discord?.channels) ? discord.channels : [])
-    .map((channel) => (typeof channel === 'string'
-      ? { name: channel.replace(/^#/, ''), type: 'text', category: '' }
-      : channel))
-    .filter((channel) => channel?.name);
-  const live = list.filter((channel) => DISCORD_SNOWFLAKE.test(String(channel.id || '')));
-  const liveNames = new Set(live.map((channel) => String(channel.name).toLowerCase()));
-  const stored = list.filter(
-    (channel) => !DISCORD_SNOWFLAKE.test(String(channel.id || '')) && !liveNames.has(String(channel.name).toLowerCase()),
-  );
-  return { live, stored, all: [...live, ...stored] };
-}
 
 const initials = (name) => {
   const words = String(name || '')
