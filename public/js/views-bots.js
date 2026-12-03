@@ -831,7 +831,8 @@ function automationPresetGrid(bot) {
 
 function automationFieldControl(field, value, discord = {}) {
   value = value ?? field.default;
-  const channelOptions = (discord.channels || [])
+  const discordChannels = discordChannelBuckets(discord);
+  const channelOptions = (discordChannels.live.length ? discordChannels.live : discordChannels.all)
     .filter((channel) => channel.type !== 'voice')
     .map((channel) => `#${channel.name}`);
   const categoryOptions = discord.categories || [];
@@ -2069,7 +2070,9 @@ function mountSavedButtonEditor(form, initialButtons = []) {
 }
 
 function savedMessageModal(bot, message = null) {
-  const channels = (bot.discord?.channels || []).filter((channel) => channel.type !== 'voice');
+  const discordChannels = discordChannelBuckets(bot.discord);
+  const channels = (discordChannels.live.length ? discordChannels.live : discordChannels.all)
+    .filter((channel) => channel.type !== 'voice');
   const embed = message?.embed || {};
   const hasEmbed = Boolean(embed.title || embed.description || embed.footer || embed.image || embed.thumbnail);
   const form = openModal({
@@ -2219,7 +2222,9 @@ function savedMessageModal(bot, message = null) {
 function scheduledMessageModal(bot, message = null) {
   const server = activeBotServer(bot);
   const serverName = server?.guildName || server?.name || 'Aucun serveur';
-  const channels = (bot.discord?.channels || []).filter((channel) => channel.type !== 'voice');
+  const discordChannels = discordChannelBuckets(bot.discord);
+  const channels = (discordChannels.live.length ? discordChannels.live : discordChannels.all)
+    .filter((channel) => channel.type !== 'voice');
   const days = Array.isArray(message?.days) ? message.days : [0, 1, 2, 3, 4, 5, 6];
   const dayOptions = [
     [1, 'Lun'],
@@ -3258,7 +3263,9 @@ onAction('bot-restart', async (el) => {
 onAction('bot-test-message', (el) => {
   const bot = state.ws.bots.find((entry) => entry.id === el.dataset.id);
   if (!bot) return;
-  const channels = (bot.discord?.channels || []).filter((channel) => channel.type !== 'voice');
+  const discordChannels = discordChannelBuckets(bot.discord);
+  const channels = (discordChannels.live.length ? discordChannels.live : discordChannels.all)
+    .filter((channel) => channel.type !== 'voice');
   openModal({
     title: 'Envoyer un message de test réel',
     subtitle: 'Le message sera publié sur ton serveur Discord avec le token du bot.',

@@ -212,23 +212,38 @@ const FLOW_ROLES = ['Membre', 'Modérateur', 'Administrateur', 'Bot', 'VIP'];
 function flowDiscord() {
   const bot = state.ws?.bots?.find((entry) => entry.id === flowEditor.botId);
   const source = bot?.discord || {};
-  const channels = (Array.isArray(source.channels) && source.channels.length ? source.channels : FLOW_CHANNELS)
-    .map((channel) => (typeof channel === 'string'
-      ? { name: channel.replace(/^#/, ''), type: 'text', category: '' }
-      : channel));
-  const seenRoles = new Set();
-  const roles = (Array.isArray(source.roles) && source.roles.length ? source.roles : FLOW_ROLES)
+  const isLive = (entry) => DISCORD_SNOWFLAKE.test(String(entry?.id || ''));
+
+  const buckets = discordChannelBuckets({ channels: source.channels?.length ? source.channels : FLOW_CHANNELS });
+  const { live: liveChannels, stored: localChannels } = buckets;
+  const channels = buckets.all;
+
+  const asRoles = (list) => (Array.isArray(list) ? list : [])
     .map((role) => (typeof role === 'string' ? { name: role, color: '#7c5cff' } : role))
-    .filter((role) => role?.name && !seenRoles.has(role.name) && seenRoles.add(role.name))
+    .filter((role) => role?.name);
+  const storedRoles = asRoles(source.roles);
+  const baseRoles = storedRoles.length ? storedRoles : asRoles(FLOW_ROLES);
+  const seenRoles = new Set();
+  const uniqueRoles = (list) => list.filter((role) => !seenRoles.has(role.name) && seenRoles.add(role.name));
+  const liveRoles = uniqueRoles(baseRoles.filter(isLive));
+  const liveRoleNames = new Set(liveRoles.map((role) => role.name));
+  const localRoles = uniqueRoles(baseRoles.filter((role) => !isLive(role) && !liveRoleNames.has(role.name)));
+  const roles = [...liveRoles, ...localRoles.filter((role) => role.name !== 'everyone')]
     .concat([{ id: 'everyone', name: 'everyone', color: '#94a3b8' }]);
+
   const categories = Array.isArray(source.categories) && source.categories.length
     ? source.categories
     : [...new Set(channels.map((channel) => channel.category).filter(Boolean))];
   return {
     name: source.name || 'Serveur Discord',
     channels,
+    liveChannels,
+    storedChannels: localChannels,
+    liveRoles,
+    storedRoles: localRoles,
     roles,
     categories: categories.length ? categories : FLOW_CATEGORIES,
+    channelSource: liveChannels.length ? 'discord' : 'stored',
   };
 }
 
@@ -243,14 +258,18 @@ function flowRoleList(value) {
 
 function flowRoleMultiPicker(block, key, label, hint) {
   const selected = flowRoleList(block[key] ?? (key === 'staffRoles' ? block.staffRole : ''));
-  const names = flowDiscord().roles.map((role) => role.name);
-  const options = [...new Set([...names, ...selected].filter(Boolean))];
+  const known = [...new Set(flowDiscord().roles.map((role) => role.name))];
+  const knownSet = new Set(known);
+  const missing = selected.filter((name) => !knownSet.has(name));
+  const row = (name) => `<label class="check-row"><input type="checkbox" data-flow-role-toggle data-node="${esc(block.id)}" data-role-field="${esc(key)}" value="${esc(name)}" ${selected.includes(name) ? 'checked' : ''}> <span>${esc(name)}</span></label>`;
+  const list = [
+    known.map(row).join(''),
+    missing.length ? `<div class="hint" style="margin:8px 0 2px">⚠️ Plus sur le serveur</div>${missing.map(row).join('')}` : '',
+  ].join('');
   return `<div class="field"><label>${esc(label)}</label>
     <div class="role-picker" data-flow-role-picker data-node="${esc(block.id)}" data-role-field="${esc(key)}">
       <div class="role-picker-list">
-        ${options.length
-          ? options.map((name) => `<label class="check-row"><input type="checkbox" data-flow-role-toggle data-node="${esc(block.id)}" data-role-field="${esc(key)}" value="${esc(name)}" ${selected.includes(name) ? 'checked' : ''}> <span>${esc(name)}</span></label>`).join('')
-          : '<p class="hint">Aucun rôle synchronisé pour le moment.</p>'}
+        ${known.length || missing.length ? list : '<p class="hint">Aucun rôle synchronisé pour le moment.</p>'}
       </div>
       <div class="form-row">
         <input class="input" data-flow-role-custom data-node="${esc(block.id)}" data-role-field="${esc(key)}" placeholder="Nom, ID ou @mention du rôle…">
@@ -266,19 +285,41 @@ function setFlowRoles(block, key, list) {
   if (key === 'staffRoles') block.staffRole = block[key][0] || '';
 }
 
-function flowSelectOptions(values, selected, emptyLabel = '') {
+function flowOption(entry, selected) {
+  const value = String(entry?.value ?? '');
+  const label = String(entry?.label ?? value);
+  return `<option value="${esc(value)}" ${value === selected ? 'selected' : ''}>${esc(label)}</option>`;
+}
+
+function flowSelectGroups(groups, selected, emptyLabel = '') {
   const value = String(selected || '');
-  const entries = values
+  const seen = new Set();
+  const chunks = [];
+  for (const group of groups) {
+    const entries = [];
+    for (const entry of group.entries || []) {
+      const entryValue = String(entry?.value ?? '');
+      if (!entryValue || seen.has(entryValue)) continue;
+      seen.add(entryValue);
+      entries.push({ ...entry, value: entryValue });
+    }
+    if (!entries.length) continue;
+    const html = entries.map((entry) => flowOption(entry, value)).join('');
+    chunks.push(group.label ? `<optgroup label="${esc(group.label)}">${html}</optgroup>` : html);
+  }
+  if (value && !seen.has(value)) {
+    chunks.push(`<optgroup label="⚠️ Plus sur le serveur">${flowOption({ value, label: value }, value)}</optgroup>`);
+  }
+  return `${emptyLabel ? `<option value="">${esc(emptyLabel)}</option>` : ''}${chunks.join('')}`;
+}
+
+function flowSelectOptions(values, selected, emptyLabel = '') {
+  const entries = (values || [])
     .map((entry) => (entry && typeof entry === 'object'
       ? { value: String(entry.value ?? ''), label: String(entry.label ?? entry.value ?? '') }
       : { value: String(entry), label: String(entry) }))
     .filter((entry) => entry.value);
-  const seen = new Set();
-  const list = entries.filter((entry) => (seen.has(entry.value) ? false : seen.add(entry.value)));
-  const extra = value && !seen.has(value) ? [{ value, label: value }] : [];
-  return `${emptyLabel ? `<option value="">${esc(emptyLabel)}</option>` : ''}${[...list, ...extra]
-    .map((entry) => `<option value="${esc(entry.value)}" ${entry.value === value ? 'selected' : ''}>${esc(entry.label)}</option>`)
-    .join('')}`;
+  return flowSelectGroups([{ label: '', entries }], selected, emptyLabel);
 }
 
 const CHANNEL_ICONS = { voice: '🔊', forum: '🧵', announcement: '📣', stage: '🎙️' };
@@ -293,10 +334,18 @@ function flowChannelEntry(channel) {
 function flowChannelSelect(bind, value, options = {}) {
   const meta = flowDiscord();
   const types = options.types || ['text', 'forum', 'voice', 'announcement', 'stage'];
-  const channels = meta.channels
+  const pick = (list) => list
     .filter((channel) => types.includes(channel.type || 'text'))
     .map(flowChannelEntry);
-  return `<select class="select" ${bind}>${flowSelectOptions(channels, value, options.emptyLabel ?? 'Salon du déclencheur')}</select>`;
+  const live = pick(meta.liveChannels);
+  const stored = pick(meta.storedChannels);
+  const groups = live.length
+    ? [{ label: '', entries: live }, { label: '⚠️ Enregistrés, pas sur le serveur', entries: stored }]
+    : [{ label: 'Salons enregistrés (pas encore synchronisés)', entries: stored }];
+  const hint = live.length
+    ? ''
+    : '<div class="hint">Ces salons viennent de ton studio, pas encore de Discord. Synchronise ton serveur pour voir les vrais salons.</div>';
+  return `<select class="select" ${bind}>${flowSelectGroups(groups, value, options.emptyLabel ?? 'Salon du déclencheur')}</select>${hint}`;
 }
 
 function flowRoleSelect(bind, value) {
@@ -1024,7 +1073,7 @@ function renderTriggerCard(flow) {
   const trigger = flow.trigger || {};
   const type = trigger.type || 'slash';
   const discord = flowDiscord();
-  const channelOptions = discord.channels
+  const channelOptions = (discord.liveChannels.length ? discord.liveChannels : discord.channels)
     .filter((channel) => channel.type !== 'category')
     .map((channel) => `#${channel.name}`);
   let fields = '';
@@ -3523,7 +3572,7 @@ function openSimpleFlowWizard() {
   const flow = flowEditor.flow;
   if (!flow) return;
   const discord = flowDiscord();
-  const channels = (discord.channels || [])
+  const channels = (discord.liveChannels?.length ? discord.liveChannels : discord.channels || [])
     .filter((channel) => channel.type !== 'voice')
     .map((channel) => `#${channel.name}`);
   const form = openModal({

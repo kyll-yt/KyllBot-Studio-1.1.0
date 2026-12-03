@@ -59,6 +59,11 @@
 - `startHierarchyRefresher()` (index.js) : toutes les 60 s, `runHierarchyRefresh()` réédite les tableaux dont `lastRefreshAt` dépasse `refreshMinutes` (variable d'env `HIERARCHY_REFRESH=0` pour couper).
 - Retrait d'un membre : menu → confirmation éphémère `kfhierok:` / `kfhierko:`, état dans `pendingHierarchy` (clé `boardId:userId`, TTL 120 s). Exige `Gérer les rôles` côté membre **et** un rôle de bot au-dessus du rôle visé.
 
+## Sélecteurs de salons (vrais salons vs studio)
+- `discordChannelBuckets(discord)` (public/js/core.js) sépare les salons **réels** (ID neige Discord) des salons seulement connus du studio (modèle ou construction automatique, ID `ch-*`).
+- Les listes utilisent `.live` en priorité, rangent `.stored` dans le groupe « ⚠️ Enregistrés, pas sur le serveur » et isolent une valeur enregistrée introuvable dans « ⚠️ Plus sur le serveur » (`flowSelectGroups`).
+- Ne jamais concaténer `bot.discord.channels` brut dans un `<select>` : passer par `discordChannelBuckets` ou `flowChannelSelect`.
+
 ## 24/7 des bots
 - `startBotWatchdog()` (discord-runtime.js) : toutes les 60 s, relance les bots `tokenEnc` + `status !== 'offline'` qui ne sont pas `client.isReady()`, backoff 20 s → 10 min.
 - `startKeepAlive()` (index.js) : ping `KEEPALIVE_URL` ou `RENDER_EXTERNAL_URL` toutes les 10 min (empêche la veille Render).
