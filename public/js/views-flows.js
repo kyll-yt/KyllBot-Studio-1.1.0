@@ -2250,7 +2250,7 @@ function renderHierarchy(block) {
           <input class="input" data-node="${block.id}" data-hpage-title="${index}" value="${esc(page.title || '')}" placeholder="Titre de la page (facultatif)">
           <div class="role-chips">
             ${page.roles.map((role) => `<span class="role-chip">${esc(role)}<button type="button" class="role-chip-x" data-action="flow-del-hierarchy-page-role" data-id="${block.id}" data-page="${index}" data-role="${esc(role)}" title="Retirer ce rôle">${icon('x')}</button></span>`).join('')}
-            ${page.roles.length ? '' : '<span class="hint">Aucun rôle sur cette page.</span>'}
+            ${page.roles.length ? '' : '<span class="hint">Aucun rôle : cette page ne sera pas publiée.</span>'}
           </div>
           <select class="select" data-node="${block.id}" data-hpage-add="${index}" ${available.length ? '' : 'disabled'}>
             <option value="">${available.length ? 'Ajouter un rôle…' : 'Tous les rôles sont déjà utilisés'}</option>

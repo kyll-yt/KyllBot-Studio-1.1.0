@@ -104,6 +104,7 @@ const MAX_BLOCKS = 200;
 const MAX_BUTTONS = 5;
 const MAX_PAGES = 20;
 const MAX_HIERARCHY_ROLES = 25;
+const MAX_HIERARCHY_PAGES = 25;
 const MAX_STEPS = 400;
 
 const str = (value, max = 300) => String(value ?? '').trim().slice(0, max);
@@ -817,19 +818,14 @@ function normalizeBlock(block) {
         page.roles.push(name);
       };
       const rawPages = Array.isArray(block?.pages) ? block.pages : [];
-      for (const rawPage of rawPages) {
+      const sourcePages = rawPages.length
+        ? rawPages
+        : (Array.isArray(block?.roles) ? block.roles.map((role) => ({ title: '', roles: [role] })) : []);
+      for (const rawPage of sourcePages.slice(0, MAX_HIERARCHY_PAGES)) {
         const page = { title: str(rawPage?.title, 100), roles: [] };
         for (const entry of Array.isArray(rawPage?.roles) ? rawPage.roles : []) addRole(page, entry);
-        if (page.roles.length) pages.push(page);
+        pages.push(page);
         if (seen.size >= MAX_HIERARCHY_ROLES) break;
-      }
-      if (!pages.length) {
-        for (const entry of Array.isArray(block?.roles) ? block.roles : []) {
-          const page = { title: '', roles: [] };
-          addRole(page, entry);
-          if (page.roles.length) pages.push(page);
-          if (seen.size >= MAX_HIERARCHY_ROLES) break;
-        }
       }
       return {
         ...base,
