@@ -61,6 +61,7 @@ import {
   shutdownBots,
   startBot,
   startBotWatchdog,
+  startHierarchyRefresher,
   stopBot,
   syncBotCommands,
   syncDiscordMetadata,
@@ -3184,6 +3185,7 @@ app.listen(PORT, '0.0.0.0', () => {
   if (migrated) persist();
   autostartBots();
   startBotWatchdog();
+  startHierarchyRefresher();
   startKeepAlive();
   console.log('');
 });

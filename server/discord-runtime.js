@@ -25,7 +25,7 @@ import { Readable } from 'node:stream';
 import ffmpegPath from 'ffmpeg-static';
 import { db, persist } from './db.js';
 import { recordEvent } from './activity.js';
-import { activeSelectOptions, formatDuration, formatSignedDuration, normalizeModalFields, parseDurationInput, runFlow } from './flows.js';
+import { activeSelectOptions, buildHierarchyPages, formatDuration, formatSignedDuration, normalizeModalFields, parseDurationInput, runFlow } from './flows.js';
 import { aiHistoryKey, appendAIConversation, readAIHistory, rememberAIMessage } from './ai.js';
 import { decryptSecret } from './secrets.js';
 import { safeFetch } from './url-safety.js';
@@ -46,6 +46,8 @@ const guardPunished = new Map();
 const flowCooldowns = new Map();
 const activeFlowRuns = new Set();
 const pendingSelects = new Map();
+const pendingPages = new Map();
+const pendingHierarchy = new Map();
 const pendingModals = new Map();
 const pendingAwaits = new Map();
 const pendingCaptchas = new Map();
@@ -1770,6 +1772,175 @@ function setFlowDatabaseValue(bot, key, value) {
   bot.flowDatabase[cleanKey] = String(text ?? '').slice(0, FLOW_DB_VALUE_MAX);
 }
 
+function pageEmbed(config, page, index, total) {
+  const embed = new EmbedBuilder()
+    .setColor(config.color || '#7c5cff')
+    .setTitle(String(page.title || `Page ${index + 1}`).slice(0, 256))
+    .setDescription(String(page.description || '').slice(0, 4096));
+  if (page.image) {
+    try {
+      embed.setImage(page.image);
+    } catch {
+      /* URL d’image invalide : on garde le texte */
+    }
+  }
+  const footer = [String(config.footer || '').trim(), config.showIndicator === false ? '' : `Page ${index + 1}/${total}`]
+    .filter(Boolean)
+    .join(' · ');
+  if (footer) embed.setFooter({ text: footer.slice(0, 2048) });
+  return embed;
+}
+
+function pagesPayload(flowId, blockId, config, pages, index) {
+  const total = pages.length;
+  const current = Math.max(0, Math.min(total - 1, Number(index) || 0));
+  const rows = [];
+  if (total > 1) {
+    rows.push(new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`kfpage:${flowId}:${blockId}:${current - 1}`.slice(0, 100))
+        .setLabel(String(config.prevLabel || '◀ Précédent').slice(0, 80))
+        .setStyle(ButtonStyle.Secondary)
+        .setDisabled(current <= 0),
+      new ButtonBuilder()
+        .setCustomId(`kfpage:${flowId}:${blockId}:${current + 1}`.slice(0, 100))
+        .setLabel(String(config.nextLabel || 'Suivant ▶').slice(0, 80))
+        .setStyle(ButtonStyle.Primary)
+        .setDisabled(current >= total - 1),
+    ));
+  }
+  if (config.useSelect && total <= 25) {
+    rows.push(new ActionRowBuilder().addComponents(
+      new StringSelectMenuBuilder()
+        .setCustomId(`kfpagesel:${flowId}:${blockId}`.slice(0, 100))
+        .setPlaceholder(String(config.selectPlaceholder || 'Aller à la page…').slice(0, 150))
+        .addOptions(pages.map((page, i) => new StringSelectMenuOptionBuilder()
+          .setLabel(String(page.title || `Page ${i + 1}`).slice(0, 100))
+          .setValue(String(i))
+          .setDefault(i === current))),
+    ));
+  }
+  return { embeds: [pageEmbed(config, pages[current], current, total)], components: rows };
+}
+
+const HIERARCHY_MAX_BOARDS = 20;
+
+function hierarchyBoards(bot) {
+  if (!Array.isArray(bot.hierarchyBoards)) bot.hierarchyBoards = [];
+  return bot.hierarchyBoards;
+}
+
+function findHierarchyBoard(boardId) {
+  for (const ws of Object.values(db.workspaces || {})) {
+    for (const bot of ws.bots || []) {
+      const board = (bot.hierarchyBoards || []).find((entry) => entry.id === boardId);
+      if (board) return { bot, board };
+    }
+  }
+  return null;
+}
+
+async function collectHierarchyEntries(guild, roles) {
+  if (!guild) return [];
+  const fetched = await guild.members.fetch().catch(() => null);
+  const all = fetched ? [...fetched.values()] : [...guild.members.cache.values()];
+  return (roles || []).map((ref) => {
+    const role = resolveRole(guild, ref);
+    const members = role ? all.filter((member) => member.roles?.cache?.has(role.id)) : [];
+    return {
+      roleId: role?.id || '',
+      role: role?.name || String(ref || ''),
+      members: members.map((member) => ({
+        id: member.id,
+        name: member.displayName || member.user?.username || member.id,
+      })),
+    };
+  });
+}
+
+function hierarchyPayload(board, pages, index) {
+  const total = Math.max(1, pages.length);
+  const current = Math.max(0, Math.min(total - 1, Number(index) || 0));
+  const page = pages[current] || { role: board.title, roleId: '', count: 0, chunk: 1, chunks: 1, members: [] };
+  const heading = page.chunks > 1 ? `${page.role} (${page.chunk}/${page.chunks})` : page.role;
+  const countLine = board.showCount === false ? '' : `**${page.count} membre${page.count > 1 ? 's' : ''}**`;
+  const list = page.members.length
+    ? page.members.map((member) => `• <@${member.id}>`).join('\n')
+    : '_Personne pour le moment._';
+  const embed = new EmbedBuilder()
+    .setColor(board.color || '#7c5cff')
+    .setTitle(String(heading || board.title || 'Hiérarchie').slice(0, 256))
+    .setDescription([countLine, list].filter(Boolean).join('\n').slice(0, 4096))
+    .setFooter({
+      text: [
+        String(board.footer || '').trim(),
+        `Page ${current + 1}/${total}`,
+        `maj toutes les ${Math.max(5, Number(board.refreshMinutes) || 30)} min`,
+      ].filter(Boolean).join(' · ').slice(0, 2048),
+    });
+
+  const nav = [];
+  if (total > 1) {
+    nav.push(
+      new ButtonBuilder()
+        .setCustomId(`kfhier:${board.id}:${current - 1}`.slice(0, 100))
+        .setLabel('◀ Précédent')
+        .setStyle(ButtonStyle.Secondary)
+        .setDisabled(current <= 0),
+      new ButtonBuilder()
+        .setCustomId(`kfhier:${board.id}:${current + 1}`.slice(0, 100))
+        .setLabel('Suivant ▶')
+        .setStyle(ButtonStyle.Primary)
+        .setDisabled(current >= total - 1),
+    );
+  }
+  nav.push(
+    new ButtonBuilder()
+      .setCustomId(`kfhierupd:${board.id}`.slice(0, 100))
+      .setLabel('🔄 Actualiser')
+      .setStyle(ButtonStyle.Secondary),
+  );
+
+  const rows = [new ActionRowBuilder().addComponents(nav)];
+  if (board.allowRemove !== false && page.roleId && page.members.length) {
+    rows.push(new ActionRowBuilder().addComponents(
+      new StringSelectMenuBuilder()
+        .setCustomId(`kfhierdel:${board.id}:${current}`.slice(0, 100))
+        .setPlaceholder('Retirer un membre de ce rôle…')
+        .addOptions(page.members.slice(0, 25).map((member) => ({
+          label: String(member.name || member.id).slice(0, 100),
+          value: member.id,
+        }))),
+    ));
+  }
+  return { embeds: [embed], components: rows };
+}
+
+async function renderHierarchyBoard(board, index = 0) {
+  const found = findHierarchyBoard(board.id);
+  const runtime = found?.bot ? runtimes.get(found.bot.id) : null;
+  const client = runtime?.client;
+  if (!client?.isReady?.()) return null;
+  const guild = client.guilds.cache.get(board.guildId);
+  const channel = guild?.channels?.cache?.get(board.channelId);
+  if (!guild || !channel) return null;
+  const entries = await collectHierarchyEntries(guild, board.roles);
+  const { pages } = buildHierarchyPages(entries);
+  if (!pages.length) return null;
+  return { pages, payload: hierarchyPayload(board, pages, index), channel, guild };
+}
+
+async function refreshHierarchyBoard(board, index = 0) {
+  const rendered = await renderHierarchyBoard(board, index);
+  if (!rendered) return false;
+  const message = await rendered.channel.messages.fetch(board.messageId).catch(() => null);
+  if (!message) return false;
+  await message.edit(rendered.payload).catch(() => {});
+  board.lastRefreshAt = Date.now();
+  persist();
+  return true;
+}
+
 async function executeFlow({ bot, ws, flow, guild, member, channel, message, interaction, startBlock, vars = {} }) {
   const runtime = ensureRuntime(bot.id);
   const user = member?.user || interaction?.user || message?.author;
@@ -2755,6 +2926,78 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           sent = true;
           break;
         }
+        case 'pages': {
+          const target = resolveChannel(guild, output.channel) || channel;
+          const pages = Array.isArray(output.pages) ? output.pages.slice(0, 20) : [];
+          if (!target || !pages.length) break;
+          const ttl = Math.min(Math.max(Number(output.timeout) || 180, 10), 3600);
+          rememberPending(
+            pendingPages,
+            `${flow.id}:${output.blockId}`,
+            {
+              flowId: flow.id,
+              blockId: output.blockId,
+              botId: bot.id,
+              index: 0,
+              pages,
+              config: {
+                color: output.color,
+                footer: output.footer,
+                showIndicator: output.showIndicator,
+                prevLabel: output.prevLabel,
+                nextLabel: output.nextLabel,
+                useSelect: output.useSelect,
+                selectPlaceholder: output.selectPlaceholder,
+              },
+            },
+            ttl,
+          );
+          const pageMessage = await target.send(pagesPayload(flow.id, output.blockId, output, pages, 0));
+          lastMessage = pageMessage;
+          lastChannel = target;
+          sent = true;
+          const pageTimer = setTimeout(() => {
+            pageMessage.edit({ components: [] }).catch(() => {});
+          }, ttl * 1000);
+          pageTimer.unref?.();
+          break;
+        }
+        case 'hierarchy': {
+          const target = resolveChannel(guild, output.channel) || channel;
+          if (!target || !guild || !Array.isArray(output.roles) || !output.roles.length) break;
+          const entries = await collectHierarchyEntries(guild, output.roles);
+          const { pages } = buildHierarchyPages(entries);
+          if (!pages.length) break;
+          const board = {
+            id: `h${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
+            guildId: guild.id,
+            channelId: target.id,
+            messageId: '',
+            flowId: flow.id,
+            blockId: output.blockId,
+            roles: output.roles,
+            title: output.title,
+            color: output.color,
+            footer: output.footer,
+            showCount: output.showCount,
+            allowRemove: output.allowRemove,
+            refreshMinutes: output.refreshMinutes,
+            createdAt: Date.now(),
+            lastRefreshAt: Date.now(),
+          };
+          const boardMessage = await target.send(hierarchyPayload(board, pages, 0));
+          board.messageId = boardMessage.id;
+          const store = hierarchyBoards(bot);
+          const previous = store.findIndex((entry) => entry.flowId === flow.id && entry.blockId === output.blockId && entry.channelId === target.id);
+          if (previous >= 0) store.splice(previous, 1);
+          store.push(board);
+          while (store.length > HIERARCHY_MAX_BOARDS) store.shift();
+          persist();
+          lastMessage = boardMessage;
+          lastChannel = target;
+          sent = true;
+          break;
+        }
         case 'select': {
           const target = resolveChannel(guild, output.channel) || channel;
           const options = [...new Set((output.options || []).map((option) => String(option).trim()).filter(Boolean))].slice(0, 25);
@@ -3426,6 +3669,70 @@ async function handleInteraction(botId, interaction) {
     return;
   }
 
+  if (interaction.isStringSelectMenu() && interaction.customId.startsWith('kfpagesel:')) {
+    const [, flowId, blockId] = interaction.customId.split(':');
+    const pending = peekPending(pendingPages, `${flowId}:${blockId}`);
+    if (!pending) {
+      await interaction.reply({ content: 'Ces pages ont expiré. Relance la commande pour les rouvrir.', ephemeral: true }).catch(() => {});
+      return;
+    }
+    const index = Number((interaction.values || [])[0]) || 0;
+    pending.index = index;
+    await interaction.update(pagesPayload(flowId, blockId, pending.config, pending.pages, index)).catch(() => {});
+    return;
+  }
+
+  if (interaction.isStringSelectMenu() && interaction.customId.startsWith('kfhierdel:')) {
+    const [, boardId, rawIndex] = interaction.customId.split(':');
+    const found = findHierarchyBoard(boardId);
+    if (!found) {
+      await interaction.reply({ content: 'Ce tableau de hiérarchie n’existe plus.', ephemeral: true }).catch(() => {});
+      return;
+    }
+    if (!interaction.memberPermissions?.has(PermissionsBitField.Flags.ManageRoles)) {
+      await interaction.reply({ content: 'Il faut la permission « Gérer les rôles » pour retirer quelqu’un.', ephemeral: true }).catch(() => {});
+      return;
+    }
+    const memberId = String((interaction.values || [])[0] || '');
+    const index = Math.max(0, Number(rawIndex) || 0);
+    const rendered = await renderHierarchyBoard(found.board, index);
+    const page = rendered?.pages?.[index];
+    if (!page?.roleId || !memberId) {
+      await interaction.reply({ content: 'Ce rôle n’est plus disponible, actualise le tableau.', ephemeral: true }).catch(() => {});
+      return;
+    }
+    const targetMember = await interaction.guild?.members.fetch(memberId).catch(() => null);
+    if (!targetMember) {
+      await interaction.reply({ content: 'Ce membre n’est plus sur le serveur.', ephemeral: true }).catch(() => {});
+      return;
+    }
+    if (!targetMember.roles.cache.has(page.roleId)) {
+      await interaction.reply({ content: 'Ce membre n’a plus ce rôle.', ephemeral: true }).catch(() => {});
+      return;
+    }
+    rememberPending(
+      pendingHierarchy,
+      `${boardId}:${interaction.user.id}`,
+      { boardId, memberId, roleId: page.roleId, roleName: page.role, index },
+      120,
+    );
+    await interaction.reply({
+      content: `Retirer **${targetMember.displayName || targetMember.user?.username || 'ce membre'}** du rôle **${page.role}** ?`,
+      ephemeral: true,
+      components: [new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setCustomId(`kfhierok:${boardId}`.slice(0, 100))
+          .setLabel('Confirmer')
+          .setStyle(ButtonStyle.Danger),
+        new ButtonBuilder()
+          .setCustomId(`kfhierko:${boardId}`.slice(0, 100))
+          .setLabel('Annuler')
+          .setStyle(ButtonStyle.Secondary),
+      )],
+    }).catch(() => {});
+    return;
+  }
+
   if (interaction.isStringSelectMenu() && interaction.customId.startsWith('kfsel:')) {
     const [, flowId, blockId] = interaction.customId.split(':');
     const flow = (bot.flows || []).find((entry) => entry.id === flowId);
@@ -3721,6 +4028,64 @@ async function handleInteraction(botId, interaction) {
   }
 
   if (interaction.isButton()) {
+    const [boardPrefix, boardArg, boardExtra] = interaction.customId.split(':');
+
+    if (boardPrefix === 'kfhier' || boardPrefix === 'kfhierupd') {
+      const found = findHierarchyBoard(boardArg);
+      if (!found) {
+        await interaction.reply({ content: 'Ce tableau de hiérarchie n’existe plus.', ephemeral: true }).catch(() => {});
+        return;
+      }
+      const index = boardPrefix === 'kfhier' ? Number(boardExtra) || 0 : 0;
+      const rendered = await renderHierarchyBoard(found.board, index);
+      if (!rendered) {
+        await interaction.reply({ content: 'Impossible d’actualiser pour le moment, réessaie dans un instant.', ephemeral: true }).catch(() => {});
+        return;
+      }
+      found.board.lastRefreshAt = Date.now();
+      persist();
+      await interaction.update(rendered.payload).catch(() => {});
+      return;
+    }
+
+    if (boardPrefix === 'kfhierko') {
+      takePending(pendingHierarchy, `${boardArg}:${interaction.user.id}`);
+      await interaction.update({ content: 'Retrait annulé.', components: [] }).catch(() => {});
+      return;
+    }
+
+    if (boardPrefix === 'kfhierok') {
+      const pending = takePending(pendingHierarchy, `${boardArg}:${interaction.user.id}`);
+      if (!pending) {
+        await interaction.reply({ content: 'Cette confirmation a expiré, recommence depuis le menu.', ephemeral: true }).catch(() => {});
+        return;
+      }
+      if (!interaction.memberPermissions?.has(PermissionsBitField.Flags.ManageRoles)) {
+        await interaction.reply({ content: 'Il faut la permission « Gérer les rôles » pour retirer quelqu’un.', ephemeral: true }).catch(() => {});
+        return;
+      }
+      await interaction.deferReply({ ephemeral: true }).catch(() => {});
+      const found = findHierarchyBoard(pending.boardId);
+      const targetMember = await interaction.guild?.members.fetch(pending.memberId).catch(() => null);
+      if (!found || !targetMember) {
+        await interaction.editReply({ content: 'Ce membre n’est plus disponible sur le serveur.' }).catch(() => {});
+        return;
+      }
+      const removed = await targetMember.roles.remove(pending.roleId, `Hiérarchie — retiré par ${interaction.user.tag || interaction.user.username}`)
+        .then(() => true)
+        .catch((error) => {
+          log(ensureRuntime(found.bot.id), 'warn', `Retrait du rôle impossible : ${error.message}`);
+          return false;
+        });
+      if (!removed) {
+        await interaction.editReply({ content: 'Je n’ai pas pu retirer ce rôle : vérifie que mon rôle est au-dessus de celui visé.' }).catch(() => {});
+        return;
+      }
+      await refreshHierarchyBoard(found.board, pending.index || 0).catch(() => {});
+      await interaction.editReply({ content: `✅ **${targetMember.displayName || targetMember.user?.username || 'Membre'}** a été retiré du rôle **${pending.roleName}**.` }).catch(() => {});
+      return;
+    }
+
     const [prefix, flowId, blockId, rawIndex] = interaction.customId.split(':');
     const flow = (bot.flows || []).find((entry) => entry.id === flowId);
     if (!flow) {
@@ -3760,6 +4125,19 @@ async function handleInteraction(botId, interaction) {
       );
       const { modal } = buildModal(flow, block, page);
       await interaction.showModal(modal);
+      return;
+    }
+
+    if (prefix === 'kfpage') {
+      const pending = peekPending(pendingPages, `${flowId}:${blockId}`);
+      if (!pending) {
+        await interaction.reply({ content: 'Ces pages ont expiré. Relance la commande pour les rouvrir.', ephemeral: true }).catch(() => {});
+        return;
+      }
+      const requested = Number(rawIndex);
+      const index = Number.isFinite(requested) ? requested : pending.index || 0;
+      pending.index = index;
+      await interaction.update(pagesPayload(flowId, blockId, pending.config, pending.pages, index)).catch(() => {});
       return;
     }
 
@@ -5329,6 +5707,28 @@ export async function runBotWatchdog() {
       console.error(`[Discord ${bot.id.slice(0, 8)}] reconnexion impossible : ${error.message}`);
     }
   }
+}
+
+let hierarchyTimer = null;
+
+export async function runHierarchyRefresh() {
+  const now = Date.now();
+  for (const bot of botsToKeepOnline()) {
+    for (const board of bot.hierarchyBoards || []) {
+      const every = Math.max(5, Number(board.refreshMinutes) || 30) * 60000;
+      if (board.lastRefreshAt && now - board.lastRefreshAt < every) continue;
+      await refreshHierarchyBoard(board).catch(() => {});
+    }
+  }
+}
+
+export function startHierarchyRefresher() {
+  if (hierarchyTimer || process.env.HIERARCHY_REFRESH === '0') return;
+  hierarchyTimer = setInterval(() => {
+    runHierarchyRefresh().catch(() => {});
+  }, 60000);
+  hierarchyTimer.unref?.();
+  console.log('  Discord : actualisation des blocs Hiérarchie active (toutes les 60 s).');
 }
 
 export function startBotWatchdog() {

@@ -10,8 +10,11 @@ const APP_CHANGELOG = [
   {
     version: '1.1.6',
     date: '2026-11-21',
-    title: 'Vue AI, thème libre et créations améliorées',
+    title: 'Vue AI, thème libre, blocs Pages et Hiérarchie',
     items: [
+      'Nouveau bloc « Pages » : plusieurs embeds dans un seul message, avec boutons Précédent / Suivant, menu de pages, indicateur « Page x/y » et délai de navigation (jusqu’à 20 pages).',
+      'Nouveau bloc « Hiérarchie » : une page par rôle avec la liste des membres, navigation, bouton Actualiser et mise à jour automatique toutes les 30 minutes (menu pour retirer un membre).',
+      'Salons : les vrais salons de ton serveur Discord passent en premier ; ceux qui viennent seulement du studio sont rangés à part dans le groupe « ⚠️ Enregistrés, pas sur le serveur », et un salon disparu est isolé dans « ⚠️ Plus sur le serveur ».',
       'Nouveau thème « Personnalisé » dans Paramètres → Style du site : couleur principale, couleur secondaire, fond, panneaux, arrondi des cartes et intensité du halo.',
       'L’aperçu du thème libre est immédiat, puis le thème est enregistré avec ton studio et rechargé sur tous tes appareils.',
       'Le constructeur de serveur ajoute le style « Libre » : emoji, séparateur, suffixe, casse et conservation des emojis déjà présents.',
@@ -280,6 +283,24 @@ const esc = (value) =>
   String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const fmt = (n) => new Intl.NumberFormat('fr-FR').format(Number(n) || 0);
+
+const DISCORD_SNOWFLAKE = /^\d{17,20}$/;
+
+// Sépare les salons réellement présents sur Discord (ID neige) de ceux qui
+// viennent seulement du studio (modèle ou construction automatique).
+function discordChannelBuckets(discord) {
+  const list = (Array.isArray(discord?.channels) ? discord.channels : [])
+    .map((channel) => (typeof channel === 'string'
+      ? { name: channel.replace(/^#/, ''), type: 'text', category: '' }
+      : channel))
+    .filter((channel) => channel?.name);
+  const live = list.filter((channel) => DISCORD_SNOWFLAKE.test(String(channel.id || '')));
+  const liveNames = new Set(live.map((channel) => String(channel.name).toLowerCase()));
+  const stored = list.filter(
+    (channel) => !DISCORD_SNOWFLAKE.test(String(channel.id || '')) && !liveNames.has(String(channel.name).toLowerCase()),
+  );
+  return { live, stored, all: [...live, ...stored] };
+}
 
 const initials = (name) => {
   const words = String(name || '')

@@ -56,6 +56,8 @@ const FLOW_BLOCKS = {
   music: { label: 'Musique', icon: 'music', tone: 'pink', group: 'technique', hint: 'Joue un son en vocal ou en privé' },
   poll: { label: 'Sondage', icon: 'chart', tone: 'amber', group: 'interaction', hint: 'Crée un sondage natif Discord' },
   select: { label: 'Menu déroulant', icon: 'cursor', tone: 'violet', group: 'interaction', hint: 'Menu de choix interactif' },
+  pages: { label: 'Pages', icon: 'layers', tone: 'violet', group: 'interaction', hint: 'Embed multi-pages avec navigation' },
+  hierarchy: { label: 'Hiérarchie', icon: 'users', tone: 'green', group: 'gestion', hint: 'Liste des membres par rôle, actualisée' },
   modal: { label: 'Formulaire', icon: 'template', tone: 'violet', group: 'interaction', hint: 'Ouvre une fenêtre de saisie' },
   giveaway: { label: 'Giveaway', icon: 'award', tone: 'pink', group: 'interaction', hint: 'Tirage au sort avec durée' },
   await: { label: 'Attendre interaction', icon: 'clock', tone: 'grey', group: 'interaction', hint: 'Attend un clic, une réaction ou un message' },
@@ -210,23 +212,38 @@ const FLOW_ROLES = ['Membre', 'Modérateur', 'Administrateur', 'Bot', 'VIP'];
 function flowDiscord() {
   const bot = state.ws?.bots?.find((entry) => entry.id === flowEditor.botId);
   const source = bot?.discord || {};
-  const channels = (Array.isArray(source.channels) && source.channels.length ? source.channels : FLOW_CHANNELS)
-    .map((channel) => (typeof channel === 'string'
-      ? { name: channel.replace(/^#/, ''), type: 'text', category: '' }
-      : channel));
-  const seenRoles = new Set();
-  const roles = (Array.isArray(source.roles) && source.roles.length ? source.roles : FLOW_ROLES)
+  const isLive = (entry) => DISCORD_SNOWFLAKE.test(String(entry?.id || ''));
+
+  const buckets = discordChannelBuckets({ channels: source.channels?.length ? source.channels : FLOW_CHANNELS });
+  const { live: liveChannels, stored: localChannels } = buckets;
+  const channels = buckets.all;
+
+  const asRoles = (list) => (Array.isArray(list) ? list : [])
     .map((role) => (typeof role === 'string' ? { name: role, color: '#7c5cff' } : role))
-    .filter((role) => role?.name && !seenRoles.has(role.name) && seenRoles.add(role.name))
+    .filter((role) => role?.name);
+  const storedRoles = asRoles(source.roles);
+  const baseRoles = storedRoles.length ? storedRoles : asRoles(FLOW_ROLES);
+  const seenRoles = new Set();
+  const uniqueRoles = (list) => list.filter((role) => !seenRoles.has(role.name) && seenRoles.add(role.name));
+  const liveRoles = uniqueRoles(baseRoles.filter(isLive));
+  const liveRoleNames = new Set(liveRoles.map((role) => role.name));
+  const localRoles = uniqueRoles(baseRoles.filter((role) => !isLive(role) && !liveRoleNames.has(role.name)));
+  const roles = [...liveRoles, ...localRoles.filter((role) => role.name !== 'everyone')]
     .concat([{ id: 'everyone', name: 'everyone', color: '#94a3b8' }]);
+
   const categories = Array.isArray(source.categories) && source.categories.length
     ? source.categories
     : [...new Set(channels.map((channel) => channel.category).filter(Boolean))];
   return {
     name: source.name || 'Serveur Discord',
     channels,
+    liveChannels,
+    storedChannels: localChannels,
+    liveRoles,
+    storedRoles: localRoles,
     roles,
     categories: categories.length ? categories : FLOW_CATEGORIES,
+    channelSource: liveChannels.length ? 'discord' : 'stored',
   };
 }
 
@@ -241,14 +258,18 @@ function flowRoleList(value) {
 
 function flowRoleMultiPicker(block, key, label, hint) {
   const selected = flowRoleList(block[key] ?? (key === 'staffRoles' ? block.staffRole : ''));
-  const names = flowDiscord().roles.map((role) => role.name);
-  const options = [...new Set([...names, ...selected].filter(Boolean))];
+  const known = [...new Set(flowDiscord().roles.map((role) => role.name))];
+  const knownSet = new Set(known);
+  const missing = selected.filter((name) => !knownSet.has(name));
+  const row = (name) => `<label class="check-row"><input type="checkbox" data-flow-role-toggle data-node="${esc(block.id)}" data-role-field="${esc(key)}" value="${esc(name)}" ${selected.includes(name) ? 'checked' : ''}> <span>${esc(name)}</span></label>`;
+  const list = [
+    known.map(row).join(''),
+    missing.length ? `<div class="hint" style="margin:8px 0 2px">⚠️ Plus sur le serveur</div>${missing.map(row).join('')}` : '',
+  ].join('');
   return `<div class="field"><label>${esc(label)}</label>
     <div class="role-picker" data-flow-role-picker data-node="${esc(block.id)}" data-role-field="${esc(key)}">
       <div class="role-picker-list">
-        ${options.length
-          ? options.map((name) => `<label class="check-row"><input type="checkbox" data-flow-role-toggle data-node="${esc(block.id)}" data-role-field="${esc(key)}" value="${esc(name)}" ${selected.includes(name) ? 'checked' : ''}> <span>${esc(name)}</span></label>`).join('')
-          : '<p class="hint">Aucun rôle synchronisé pour le moment.</p>'}
+        ${known.length || missing.length ? list : '<p class="hint">Aucun rôle synchronisé pour le moment.</p>'}
       </div>
       <div class="form-row">
         <input class="input" data-flow-role-custom data-node="${esc(block.id)}" data-role-field="${esc(key)}" placeholder="Nom, ID ou @mention du rôle…">
@@ -264,19 +285,41 @@ function setFlowRoles(block, key, list) {
   if (key === 'staffRoles') block.staffRole = block[key][0] || '';
 }
 
-function flowSelectOptions(values, selected, emptyLabel = '') {
+function flowOption(entry, selected) {
+  const value = String(entry?.value ?? '');
+  const label = String(entry?.label ?? value);
+  return `<option value="${esc(value)}" ${value === selected ? 'selected' : ''}>${esc(label)}</option>`;
+}
+
+function flowSelectGroups(groups, selected, emptyLabel = '') {
   const value = String(selected || '');
-  const entries = values
+  const seen = new Set();
+  const chunks = [];
+  for (const group of groups) {
+    const entries = [];
+    for (const entry of group.entries || []) {
+      const entryValue = String(entry?.value ?? '');
+      if (!entryValue || seen.has(entryValue)) continue;
+      seen.add(entryValue);
+      entries.push({ ...entry, value: entryValue });
+    }
+    if (!entries.length) continue;
+    const html = entries.map((entry) => flowOption(entry, value)).join('');
+    chunks.push(group.label ? `<optgroup label="${esc(group.label)}">${html}</optgroup>` : html);
+  }
+  if (value && !seen.has(value)) {
+    chunks.push(`<optgroup label="⚠️ Plus sur le serveur">${flowOption({ value, label: value }, value)}</optgroup>`);
+  }
+  return `${emptyLabel ? `<option value="">${esc(emptyLabel)}</option>` : ''}${chunks.join('')}`;
+}
+
+function flowSelectOptions(values, selected, emptyLabel = '') {
+  const entries = (values || [])
     .map((entry) => (entry && typeof entry === 'object'
       ? { value: String(entry.value ?? ''), label: String(entry.label ?? entry.value ?? '') }
       : { value: String(entry), label: String(entry) }))
     .filter((entry) => entry.value);
-  const seen = new Set();
-  const list = entries.filter((entry) => (seen.has(entry.value) ? false : seen.add(entry.value)));
-  const extra = value && !seen.has(value) ? [{ value, label: value }] : [];
-  return `${emptyLabel ? `<option value="">${esc(emptyLabel)}</option>` : ''}${[...list, ...extra]
-    .map((entry) => `<option value="${esc(entry.value)}" ${entry.value === value ? 'selected' : ''}>${esc(entry.label)}</option>`)
-    .join('')}`;
+  return flowSelectGroups([{ label: '', entries }], selected, emptyLabel);
 }
 
 const CHANNEL_ICONS = { voice: '🔊', forum: '🧵', announcement: '📣', stage: '🎙️' };
@@ -291,10 +334,18 @@ function flowChannelEntry(channel) {
 function flowChannelSelect(bind, value, options = {}) {
   const meta = flowDiscord();
   const types = options.types || ['text', 'forum', 'voice', 'announcement', 'stage'];
-  const channels = meta.channels
+  const pick = (list) => list
     .filter((channel) => types.includes(channel.type || 'text'))
     .map(flowChannelEntry);
-  return `<select class="select" ${bind}>${flowSelectOptions(channels, value, options.emptyLabel ?? 'Salon du déclencheur')}</select>`;
+  const live = pick(meta.liveChannels);
+  const stored = pick(meta.storedChannels);
+  const groups = live.length
+    ? [{ label: '', entries: live }, { label: '⚠️ Enregistrés, pas sur le serveur', entries: stored }]
+    : [{ label: 'Salons enregistrés (pas encore synchronisés)', entries: stored }];
+  const hint = live.length
+    ? ''
+    : '<div class="hint">Ces salons viennent de ton studio, pas encore de Discord. Synchronise ton serveur pour voir les vrais salons.</div>';
+  return `<select class="select" ${bind}>${flowSelectGroups(groups, value, options.emptyLabel ?? 'Salon du déclencheur')}</select>${hint}`;
 }
 
 function flowRoleSelect(bind, value) {
@@ -630,6 +681,35 @@ function flowNewBlock(type, x = 120, y = 120) {
       return { ...base, channel: '', question: 'Votre avis ?', options: 'Oui\nNon\nPeut-être', duration: 24, multiple: false };
     case 'select':
       return { ...base, channel: '', placeholder: 'Choisissez…', options: 'Option 1\nOption 2', optionTargets: [], min: 1, max: 1 };
+    case 'pages':
+      return {
+        ...base,
+        channel: '',
+        pages: [
+          { id: flowUid(), title: 'Page 1', description: '', image: '' },
+          { id: flowUid(), title: 'Page 2', description: '', image: '' },
+        ],
+        color: '#7c5cff',
+        footer: '',
+        showIndicator: true,
+        prevLabel: '◀ Précédent',
+        nextLabel: 'Suivant ▶',
+        useSelect: false,
+        selectPlaceholder: 'Aller à la page…',
+        timeout: 180,
+      };
+    case 'hierarchy':
+      return {
+        ...base,
+        channel: '',
+        roles: [],
+        title: 'Hiérarchie du serveur',
+        color: '#7c5cff',
+        footer: '',
+        showCount: true,
+        allowRemove: true,
+        refreshMinutes: 30,
+      };
     case 'modal':
       return {
         ...base,
@@ -993,7 +1073,7 @@ function renderTriggerCard(flow) {
   const trigger = flow.trigger || {};
   const type = trigger.type || 'slash';
   const discord = flowDiscord();
-  const channelOptions = discord.channels
+  const channelOptions = (discord.liveChannels.length ? discord.liveChannels : discord.channels)
     .filter((channel) => channel.type !== 'category')
     .map((channel) => `#${channel.name}`);
   let fields = '';
@@ -1372,6 +1452,18 @@ function flowBlockRows(block) {
         ['Choix', `${block.min || 1}–${block.max || 1}`],
       ]);
     }
+    case 'pages':
+      return flowSummaryRows([
+        ['Pages', `${(block.pages || []).length}`],
+        ['Navigation', block.useSelect ? 'boutons + menu' : 'boutons'],
+        ['Délai', `${block.timeout || 180} s`],
+      ]);
+    case 'hierarchy':
+      return flowSummaryRows([
+        ['Rôles', `${(block.roles || []).length}`],
+        ['Actualisation', `toutes les ${block.refreshMinutes || 30} min`],
+        ['Pages', 'une par rôle'],
+      ]);
     case 'modal': {
       const fields = normalizeModalFields(block);
       return flowSummaryRows([
@@ -2101,6 +2193,53 @@ function renderSelectOptions(block) {
     <p class="hint">Chaque option a sa propre sortie. Une option désactivée reste enregistrée mais n’apparaît plus dans le menu Discord. Si une sortie est vide, le flux continue avec la sortie de secours du bloc. Si plusieurs choix sont autorisés, la première option choisie décide de la sortie. Après le choix, la suite du flux connaît <code>{{select}}</code> (l’option choisie), <code>{{selection}}</code> (tous les choix) et <code>{{pers.declancher}}</code> (la personne qui a cliqué) — pratique pour un MP ou un ping.</p>`;
 }
 
+function renderPages(block) {
+  const pages = Array.isArray(block.pages) ? block.pages : [];
+  const bind = (index, field) => `data-node="${block.id}" data-page="${index}" data-page-field="${field}"`;
+  return `<div class="button-editor-head">
+      <b>${pages.length} page(s)</b>
+      <span>Chaque page devient un embed ; les boutons de navigation sont automatiques</span>
+    </div>
+    <div class="button-editor">
+      ${pages.map((page, index) => `<div class="button-editor-row page-editor-row">
+        <span class="variant-badge">${index + 1}</span>
+        <div class="page-editor-fields">
+          <input class="input" ${bind(index, 'title')} value="${esc(page.title || '')}" placeholder="Titre de la page" maxlength="120">
+          <textarea class="textarea" rows="2" ${bind(index, 'description')} placeholder="Texte de la page">${esc(page.description || '')}</textarea>
+          <input class="input" ${bind(index, 'image')} value="${esc(page.image || '')}" placeholder="Image (URL, facultatif)" maxlength="500">
+        </div>
+        <div class="page-editor-actions">
+          <button class="mini-btn" data-action="flow-move-page" data-id="${block.id}" data-index="${index}" data-dir="-1" ${index === 0 ? 'disabled' : ''} title="Monter">${icon('up')}</button>
+          <button class="mini-btn" data-action="flow-move-page" data-id="${block.id}" data-index="${index}" data-dir="1" ${index === pages.length - 1 ? 'disabled' : ''} title="Descendre">${icon('down')}</button>
+          <button class="mini-btn danger" data-action="flow-del-page" data-id="${block.id}" data-index="${index}" title="Supprimer">${icon('x')}</button>
+        </div>
+      </div>`).join('')}
+    </div>
+    <button class="link-btn" data-action="flow-add-page" data-id="${block.id}" ${pages.length >= 20 ? 'disabled' : ''}>${icon('plus')} Ajouter une page</button>`;
+}
+
+function renderHierarchy(block) {
+  const roles = Array.isArray(block.roles) ? block.roles : [];
+  return `<div class="button-editor-head">
+      <b>${roles.length} rôle(s)</b>
+      <span>Une page par rôle, dans l’ordre de la liste</span>
+    </div>
+    <div class="button-editor">
+      ${roles.map((role, index) => `<div class="button-editor-row page-editor-row">
+        <span class="variant-badge">${index + 1}</span>
+        <div class="page-editor-fields">
+          <select class="select" data-hrole="${index}">${flowSelectOptions(flowDiscord().roles.map((entry) => entry.name), role, 'Choisir un rôle…')}</select>
+        </div>
+        <div class="page-editor-actions">
+          <button class="mini-btn" data-action="flow-move-hierarchy-role" data-id="${block.id}" data-index="${index}" data-dir="-1" ${index === 0 ? 'disabled' : ''} title="Monter">${icon('up')}</button>
+          <button class="mini-btn" data-action="flow-move-hierarchy-role" data-id="${block.id}" data-index="${index}" data-dir="1" ${index === roles.length - 1 ? 'disabled' : ''} title="Descendre">${icon('down')}</button>
+          <button class="mini-btn danger" data-action="flow-del-hierarchy-role" data-id="${block.id}" data-index="${index}" title="Supprimer">${icon('x')}</button>
+        </div>
+      </div>`).join('')}
+    </div>
+    <button class="link-btn" data-action="flow-add-hierarchy-role" data-id="${block.id}" ${roles.length >= 25 ? 'disabled' : ''}>${icon('plus')} Ajouter un rôle</button>`;
+}
+
 function renderTicketButtons(block) {
   const buttons = ensureFlowButtons(block);
   const outputs = buttons.length + 1;
@@ -2520,6 +2659,42 @@ function renderNodeFieldsDirect(block) {
           ${nodeField('Max', `<input class="input" type="number" min="1" max="25" ${bind('max')} value="${block.max || 1}">`, 'shrink')}
         </div>
         <p class="hint">Le flux attend le choix puis reprend avec <b>{{select}}</b> et <b>{{selection}}</b>.</p>`;
+    case 'pages':
+      return `<div class="fld-row">
+          ${nodeField('Salon', flowChannelSelect(bind('channel'), block.channel), 'grow')}
+          ${nodeField('Délai (s)', `<input class="input" type="number" min="10" max="3600" ${bind('timeout')} value="${block.timeout || 180}">`, 'shrink')}
+        </div>
+        ${renderPages(block)}
+        <div class="fld-row">
+          ${nodeField('Couleur', `<input class="input color-mini" type="color" ${bind('color')} value="${esc(block.color || '#7c5cff')}">`, 'shrink')}
+          ${nodeField('Pied de page', `<input class="input" ${bind('footer')} value="${esc(block.footer || '')}" placeholder="Facultatif">`, 'grow')}
+        </div>
+        <div class="fld-row">
+          ${nodeField('Bouton précédent', `<input class="input" ${bind('prevLabel')} value="${esc(block.prevLabel || '◀ Précédent')}">`, 'grow')}
+          ${nodeField('Bouton suivant', `<input class="input" ${bind('nextLabel')} value="${esc(block.nextLabel || 'Suivant ▶')}">`, 'grow')}
+        </div>
+        <div class="fld-row">
+          ${nodeField('Menu de pages', `<button class="switch ${block.useSelect ? 'on' : ''}" data-action="flow-node-toggle" data-id="${block.id}" data-field="useSelect"></button>`, 'shrink')}
+          ${nodeField('Indicateur Page x/y', `<button class="switch ${block.showIndicator !== false ? 'on' : ''}" data-action="flow-node-toggle" data-id="${block.id}" data-field="showIndicator"></button>`, 'shrink')}
+        </div>
+        ${block.useSelect ? nodeField('Texte du menu', `<input class="input" ${bind('selectPlaceholder')} value="${esc(block.selectPlaceholder || '')}" placeholder="Aller à la page…">`) : ''}
+        <p class="hint">Les boutons Précédent / Suivant sont générés automatiquement et se désactivent aux extrémités. Le menu de pages permet d’aller directement à une page (25 pages maximum avec le menu). Le flux continue normalement après l’envoi : la navigation reste disponible pendant le délai choisi, puis les boutons disparaissent.</p>`;
+    case 'hierarchy':
+      return `<div class="fld-row">
+          ${nodeField('Salon', flowChannelSelect(bind('channel'), block.channel), 'grow')}
+          ${nodeField('Actualisation (min)', `<input class="input" type="number" min="5" max="1440" ${bind('refreshMinutes')} value="${block.refreshMinutes || 30}">`, 'shrink')}
+        </div>
+        ${nodeField('Titre de l’embed', `<input class="input" ${bind('title')} value="${esc(block.title || '')}" placeholder="Hiérarchie du serveur">`)}
+        ${renderHierarchy(block)}
+        <div class="fld-row">
+          ${nodeField('Couleur', `<input class="input color-mini" type="color" ${bind('color')} value="${esc(block.color || '#7c5cff')}">`, 'shrink')}
+          ${nodeField('Pied de page', `<input class="input" ${bind('footer')} value="${esc(block.footer || '')}" placeholder="Facultatif">`, 'grow')}
+        </div>
+        <div class="fld-row">
+          ${nodeField('Nombre de membres', `<button class="switch ${block.showCount !== false ? 'on' : ''}" data-action="flow-node-toggle" data-id="${block.id}" data-field="showCount"></button>`, 'shrink')}
+          ${nodeField('Retirer un membre', `<button class="switch ${block.allowRemove !== false ? 'on' : ''}" data-action="flow-node-toggle" data-id="${block.id}" data-field="allowRemove"></button>`, 'shrink')}
+        </div>
+        <p class="hint">Chaque rôle devient une page, dans l’ordre de la liste. Tous les membres sont affichés : si une page est trop longue, elle continue sur la suivante. Le tableau se met à jour tout seul (30 min par défaut) et le bouton « Actualiser » le rafraîchit tout de suite. Retirer un membre demande la permission « Gérer les rôles » ; le rôle du bot doit aussi être au-dessus du rôle visé.</p>`;
     case 'modal':
       return `<div class="fld-row">
           ${nodeField('Salon', flowChannelSelect(bind('channel'), block.channel), 'grow')}
@@ -3397,7 +3572,7 @@ function openSimpleFlowWizard() {
   const flow = flowEditor.flow;
   if (!flow) return;
   const discord = flowDiscord();
-  const channels = (discord.channels || [])
+  const channels = (discord.liveChannels?.length ? discord.liveChannels : discord.channels || [])
     .filter((channel) => channel.type !== 'voice')
     .map((channel) => `#${channel.name}`);
   const form = openModal({
@@ -3610,10 +3785,14 @@ onAction('flow-node-edit-done', () => {
   toast('Bloc mis à jour.', 'success');
 });
 
+const FLOW_TRUE_DEFAULTS = new Set(['showIndicator', 'showCount', 'allowRemove']);
+
 onAction('flow-node-toggle', (el) => {
   const block = flowNode(el.dataset.id);
   if (!block) return;
-  block[el.dataset.field] = !block[el.dataset.field];
+  const field = el.dataset.field;
+  const current = block[field] === undefined ? FLOW_TRUE_DEFAULTS.has(field) : Boolean(block[field]);
+  block[field] = !current;
   if (el.dataset.field === 'variantMode' && block.variantMode && !Array.isArray(block.variants)) {
     block.variants = [];
   }
@@ -3819,6 +3998,84 @@ onAction('flow-add-option', (el) => {
     return;
   }
   render();
+});
+
+function refreshPagesEditor(block) {
+  flowEditor.dirty = true;
+  if (flowEditor.editBlockId === block.id && document.getElementById('modalForm')) {
+    refreshBlockEditor(block.id);
+    return;
+  }
+  render();
+}
+
+onAction('flow-add-page', (el) => {
+  const block = flowNode(el.dataset.id);
+  if (!block || block.type !== 'pages') return;
+  if (!Array.isArray(block.pages)) block.pages = [];
+  if (block.pages.length >= 20) return toast('20 pages maximum par bloc.', 'error');
+  block.pages.push({ id: flowUid(), title: `Page ${block.pages.length + 1}`, description: '', image: '' });
+  refreshPagesEditor(block);
+});
+
+onAction('flow-del-page', (el) => {
+  const block = flowNode(el.dataset.id);
+  if (!block || block.type !== 'pages' || !Array.isArray(block.pages)) return;
+  const index = Number(el.dataset.index);
+  if (index < 0 || index >= block.pages.length) return;
+  if (block.pages.length <= 1) return toast('Garde au moins une page.', 'error');
+  block.pages.splice(index, 1);
+  refreshPagesEditor(block);
+});
+
+onAction('flow-move-page', (el) => {
+  const block = flowNode(el.dataset.id);
+  if (!block || block.type !== 'pages' || !Array.isArray(block.pages)) return;
+  const index = Number(el.dataset.index);
+  const target = index + (Number(el.dataset.dir) || 0);
+  if (index < 0 || index >= block.pages.length || target < 0 || target >= block.pages.length) return;
+  [block.pages[index], block.pages[target]] = [block.pages[target], block.pages[index]];
+  refreshPagesEditor(block);
+});
+
+function refreshHierarchyEditor(block) {
+  flowEditor.dirty = true;
+  if (flowEditor.editBlockId === block.id && document.getElementById('modalForm')) {
+    refreshBlockEditor(block.id);
+    return;
+  }
+  render();
+}
+
+onAction('flow-add-hierarchy-role', (el) => {
+  const block = flowNode(el.dataset.id);
+  if (!block || block.type !== 'hierarchy') return;
+  if (!Array.isArray(block.roles)) block.roles = [];
+  if (block.roles.length >= 25) return toast('25 rôles maximum par bloc.', 'error');
+  const used = new Set(block.roles.map((role) => String(role).toLowerCase()));
+  const next = flowDiscord().roles.map((role) => role.name).find((name) => !used.has(String(name).toLowerCase()));
+  if (!next) return toast('Tous les rôles du serveur sont déjà dans le bloc.', 'error');
+  block.roles.push(next);
+  refreshHierarchyEditor(block);
+});
+
+onAction('flow-del-hierarchy-role', (el) => {
+  const block = flowNode(el.dataset.id);
+  if (!block || block.type !== 'hierarchy' || !Array.isArray(block.roles)) return;
+  const index = Number(el.dataset.index);
+  if (index < 0 || index >= block.roles.length) return;
+  block.roles.splice(index, 1);
+  refreshHierarchyEditor(block);
+});
+
+onAction('flow-move-hierarchy-role', (el) => {
+  const block = flowNode(el.dataset.id);
+  if (!block || block.type !== 'hierarchy' || !Array.isArray(block.roles)) return;
+  const index = Number(el.dataset.index);
+  const target = index + (Number(el.dataset.dir) || 0);
+  if (index < 0 || index >= block.roles.length || target < 0 || target >= block.roles.length) return;
+  [block.roles[index], block.roles[target]] = [block.roles[target], block.roles[index]];
+  refreshHierarchyEditor(block);
 });
 
 onAction('flow-add-button', (el) => {
@@ -4178,6 +4435,14 @@ document.addEventListener('input', (event) => {
       variant[el.dataset.variantField] =
         el.dataset.variantField === 'weight' ? Math.min(100, Math.max(1, Number(el.value) || 1)) : el.value;
     }
+  } else if (el.dataset.page !== undefined) {
+    if (!Array.isArray(block.pages)) block.pages = [];
+    const page = block.pages[Number(el.dataset.page)];
+    if (page) page[el.dataset.pageField] = el.value;
+  } else if (el.dataset.hrole !== undefined) {
+    if (!Array.isArray(block.roles)) block.roles = [];
+    const index = Number(el.dataset.hrole);
+    if (index >= 0 && index < block.roles.length) block.roles[index] = el.value;
   } else if (el.dataset.field) {
     block[el.dataset.field] =
       el.dataset.field === 'seconds' || el.dataset.field === 'count' ? Number(el.value) || 1 : el.value;
@@ -4248,6 +4513,16 @@ document.addEventListener('change', (event) => {
     const button = block.buttons[Number(el.dataset.button)];
     if (button) button[el.dataset.buttonField] = el.value;
   } else if (el.dataset.rule !== undefined) block.rules[Number(el.dataset.rule)][el.dataset.ruleField] = el.value;
+  else if (el.dataset.page !== undefined) {
+    if (!Array.isArray(block.pages)) block.pages = [];
+    const page = block.pages[Number(el.dataset.page)];
+    if (page) page[el.dataset.pageField] = el.value;
+  }
+  else if (el.dataset.hrole !== undefined) {
+    if (!Array.isArray(block.roles)) block.roles = [];
+    const index = Number(el.dataset.hrole);
+    if (index >= 0 && index < block.roles.length) block.roles[index] = el.value;
+  }
   else if (el.dataset.option !== undefined) {
     const index = Number(el.dataset.option);
     const field = el.dataset.optionField || 'next';

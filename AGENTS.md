@@ -5,6 +5,11 @@
 - `curl http://localhost:12000/healthz` doit répondre `{"ok":true,...}`.
 - Pas de framework de test : utiliser `node --check <fichier>` et de petits scripts `.mjs` jetables.
 
+## Version affichée (règle)
+- La version affichée reste **1.1.6** : `package.json`, `package-lock.json`, `APP_VERSION` (core.js), badges `index.html` et nom de cache `sw.js`.
+- Ne jamais incrémenter le numéro sans demande explicite de l'utilisateur. Pour forcer un rafraîchissement du navigateur, changer seulement le suffixe du cache (`-live-AAAAMMJJ-N`) et garder `1.1.6`.
+- `APP_CHANGELOG` garde une seule entrée `1.1.6` : les nouveautés s'y ajoutent, sans créer de version 1.1.7+.
+
 ## Architecture serveur
 - `server/index.js` : routes Express, auth, orchestration (preview/apply/delete du constructeur de serveur).
 - `server/server-builder.js` : générateur local heuristique `buildServerPlan` + `filterServerPlan` (validation finale) + `recomputePlanStats`.
@@ -41,6 +46,28 @@
 - Aucune option active → bloc ignoré, le flux continue sur `next`.
 - Éditeur : lignes éditables (emoji, libellé, description, interrupteur, sortie, supprimer) + « Ajouter une option ».
 - Variables après interaction : `{{select}}`, `{{selection}}`, et le namespace `pers.*` (`{{pers.declancher}}` = mention de la personne qui a cliqué, `pers.name`, `pers.pseudo`, `pers.id`, `pers.roles`) — alias de `user.*` via `PERSON_VAR_FIELDS` dans `resolvePath`.
+
+## Bloc « Pages » (pages)
+- Pages stockées en tableau `pages[]` : `{ id, title (120), description (1800), image }`, 20 max (`MAX_PAGES` dans server/flows.js).
+- Sortie `kind: 'pages'` : le flux **continue** après l'envoi (contrairement à `select` qui attend le choix).
+- Rendu Discord : `pagesPayload(flowId, blockId, config, pages, index)` (discord-runtime.js) construit l'embed + une ligne de boutons `kfpage:<flow>:<bloc>:<index>` + un menu `kfpagesel:` si `useSelect`.
+- État de navigation dans `pendingPages` (clé `flowId:blockId`, partagée entre membres, TTL = `timeout`), lu avec `peekPending` ; `interaction.update()` remplace embed + composants ; un `setTimeout` retire les boutons à l'expiration.
+- Variables interpolées une seule fois à l'envoi : les pages stockées dans `pendingPages` gardent le texte résolu.
+
+## Bloc « Hiérarchie » (hierarchy)
+- `roles[]` = noms de rôles (ordre = ordre des pages), 25 max (`MAX_HIERARCHY_ROLES`), normalisés (sans `@`, sans doublon, vides retirés) dans `normalizeBlock`.
+- Autres champs : `channel`, `title` (100), `color`, `footer`, `showCount`, `allowRemove`, `refreshMinutes` (5–1440, défaut 30).
+- Sortie `kind: 'hierarchy'` : le flux **continue** après l'envoi, comme `pages`.
+- `buildHierarchyPages(entries, { maxChars })` (server/flows.js, exporté, pur) : trie les membres par nom, découpe en pages ≤ 3800 caractères — **aucune limite de membres**, un rôle très rempli continue sur `Rôle (2/3)`.
+- Rendu Discord : `hierarchyPayload(board, pages, index)` (discord-runtime.js) → embed (titre = rôle, description = mentions) + boutons `kfhier:<board>:<index>` / `kfhierupd:<board>` + menu `kfhierdel:<board>:<index>` si `allowRemove`.
+- Les tableaux sont persistés dans `bot.hierarchyBoards[]` (`{ id, guildId, channelId, messageId, flowId, blockId, roles, …, lastRefreshAt }`, 20 max par bot) : un nouvel envoi du même bloc dans le même salon remplace l'ancien.
+- `startHierarchyRefresher()` (index.js) : toutes les 60 s, `runHierarchyRefresh()` réédite les tableaux dont `lastRefreshAt` dépasse `refreshMinutes` (variable d'env `HIERARCHY_REFRESH=0` pour couper).
+- Retrait d'un membre : menu → confirmation éphémère `kfhierok:` / `kfhierko:`, état dans `pendingHierarchy` (clé `boardId:userId`, TTL 120 s). Exige `Gérer les rôles` côté membre **et** un rôle de bot au-dessus du rôle visé.
+
+## Sélecteurs de salons (vrais salons vs studio)
+- `discordChannelBuckets(discord)` (public/js/core.js) sépare les salons **réels** (ID neige Discord) des salons seulement connus du studio (modèle ou construction automatique, ID `ch-*`).
+- Les listes utilisent `.live` en priorité, rangent `.stored` dans le groupe « ⚠️ Enregistrés, pas sur le serveur » et isolent une valeur enregistrée introuvable dans « ⚠️ Plus sur le serveur » (`flowSelectGroups`).
+- Ne jamais concaténer `bot.discord.channels` brut dans un `<select>` : passer par `discordChannelBuckets` ou `flowChannelSelect`.
 
 ## 24/7 des bots
 - `startBotWatchdog()` (discord-runtime.js) : toutes les 60 s, relance les bots `tokenEnc` + `status !== 'offline'` qui ne sont pas `client.isReady()`, backoff 20 s → 10 min.
