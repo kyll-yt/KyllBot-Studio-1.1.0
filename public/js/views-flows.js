@@ -266,19 +266,34 @@ function setFlowRoles(block, key, list) {
 
 function flowSelectOptions(values, selected, emptyLabel = '') {
   const value = String(selected || '');
-  const list = [...new Set(values.map((entry) => String(entry)).filter(Boolean))];
-  const extra = value && !list.includes(value) ? [value] : [];
+  const entries = values
+    .map((entry) => (entry && typeof entry === 'object'
+      ? { value: String(entry.value ?? ''), label: String(entry.label ?? entry.value ?? '') }
+      : { value: String(entry), label: String(entry) }))
+    .filter((entry) => entry.value);
+  const seen = new Set();
+  const list = entries.filter((entry) => (seen.has(entry.value) ? false : seen.add(entry.value)));
+  const extra = value && !seen.has(value) ? [{ value, label: value }] : [];
   return `${emptyLabel ? `<option value="">${esc(emptyLabel)}</option>` : ''}${[...list, ...extra]
-    .map((entry) => `<option value="${esc(entry)}" ${entry === value ? 'selected' : ''}>${esc(entry)}</option>`)
+    .map((entry) => `<option value="${esc(entry.value)}" ${entry.value === value ? 'selected' : ''}>${esc(entry.label)}</option>`)
     .join('')}`;
+}
+
+const CHANNEL_ICONS = { voice: '🔊', forum: '🧵', announcement: '📣', stage: '🎙️' };
+
+function flowChannelEntry(channel) {
+  const name = String(channel.name || '').replace(/^#/, '');
+  const icon = CHANNEL_ICONS[channel.type] ? `${CHANNEL_ICONS[channel.type]} ` : '';
+  const category = channel.category ? ` · ${channel.category}` : '';
+  return { value: `#${name}`, label: `${icon}#${name}${category}` };
 }
 
 function flowChannelSelect(bind, value, options = {}) {
   const meta = flowDiscord();
-  const types = options.types || ['text', 'forum'];
+  const types = options.types || ['text', 'forum', 'voice', 'announcement', 'stage'];
   const channels = meta.channels
     .filter((channel) => types.includes(channel.type || 'text'))
-    .map((channel) => `#${channel.name}`);
+    .map(flowChannelEntry);
   return `<select class="select" ${bind}>${flowSelectOptions(channels, value, options.emptyLabel ?? 'Salon du déclencheur')}</select>`;
 }
 
@@ -979,7 +994,7 @@ function renderTriggerCard(flow) {
   const type = trigger.type || 'slash';
   const discord = flowDiscord();
   const channelOptions = discord.channels
-    .filter((channel) => channel.type !== 'voice')
+    .filter((channel) => channel.type !== 'category')
     .map((channel) => `#${channel.name}`);
   let fields = '';
 

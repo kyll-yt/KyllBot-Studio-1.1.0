@@ -83,11 +83,30 @@ function presetFor(bot) {
 
 const str = (value, max) => String(value ?? '').trim().slice(0, max);
 
+const CHANNEL_TYPES = new Set(['text', 'voice', 'forum', 'announcement', 'stage', 'category']);
+
+function normalizeChannelType(type) {
+  if (typeof type === 'string') {
+    const value = type.toLowerCase();
+    if (CHANNEL_TYPES.has(value)) return value;
+    if (value === 'news') return 'announcement';
+    if (value === 'media') return 'forum';
+    return 'text';
+  }
+  switch (Number(type)) {
+    case 2: case 13: return 'voice';
+    case 15: case 16: return 'forum';
+    case 4: return 'category';
+    case 5: return 'announcement';
+    default: return 'text';
+  }
+}
+
 function normalizeChannel(channel, index) {
   return {
     id: String(channel?.id || `ch-${index}`).slice(0, 60),
     name: String(channel?.name || '').replace(/^#/, '').trim().slice(0, 60),
-    type: ['text', 'voice', 'forum'].includes(channel?.type) ? channel.type : 'text',
+    type: normalizeChannelType(channel?.type),
     category: String(channel?.category || 'Général').slice(0, 60),
   };
 }
