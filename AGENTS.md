@@ -42,6 +42,13 @@
 - Éditeur : lignes éditables (emoji, libellé, description, interrupteur, sortie, supprimer) + « Ajouter une option ».
 - Variables après interaction : `{{select}}`, `{{selection}}`, et le namespace `pers.*` (`{{pers.declancher}}` = mention de la personne qui a cliqué, `pers.name`, `pers.pseudo`, `pers.id`, `pers.roles`) — alias de `user.*` via `PERSON_VAR_FIELDS` dans `resolvePath`.
 
+## Bloc « Pages » (pages)
+- Pages stockées en tableau `pages[]` : `{ id, title (120), description (1800), image }`, 20 max (`MAX_PAGES` dans server/flows.js).
+- Sortie `kind: 'pages'` : le flux **continue** après l'envoi (contrairement à `select` qui attend le choix).
+- Rendu Discord : `pagesPayload(flowId, blockId, config, pages, index)` (discord-runtime.js) construit l'embed + une ligne de boutons `kfpage:<flow>:<bloc>:<index>` + un menu `kfpagesel:` si `useSelect`.
+- État de navigation dans `pendingPages` (clé `flowId:blockId`, partagée entre membres, TTL = `timeout`), lu avec `peekPending` ; `interaction.update()` remplace embed + composants ; un `setTimeout` retire les boutons à l'expiration.
+- Variables interpolées une seule fois à l'envoi : les pages stockées dans `pendingPages` gardent le texte résolu.
+
 ## 24/7 des bots
 - `startBotWatchdog()` (discord-runtime.js) : toutes les 60 s, relance les bots `tokenEnc` + `status !== 'offline'` qui ne sont pas `client.isReady()`, backoff 20 s → 10 min.
 - `startKeepAlive()` (index.js) : ping `KEEPALIVE_URL` ou `RENDER_EXTERNAL_URL` toutes les 10 min (empêche la veille Render).
