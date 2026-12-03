@@ -809,29 +809,29 @@ function normalizeBlock(block) {
       };
     }
     case 'hierarchy': {
-      const seen = new Set();
       const pages = [];
-      const addRole = (page, entry) => {
-        const name = str(entry, 100).replace(/^@/, '');
-        if (!name || seen.has(name.toLowerCase()) || seen.size >= MAX_HIERARCHY_ROLES) return;
-        seen.add(name.toLowerCase());
-        page.roles.push(name);
-      };
+      let roleCount = 0;
       const rawPages = Array.isArray(block?.pages) ? block.pages : [];
       const sourcePages = rawPages.length
         ? rawPages
         : (Array.isArray(block?.roles) ? block.roles.map((role) => ({ title: '', roles: [role] })) : []);
       for (const rawPage of sourcePages.slice(0, MAX_HIERARCHY_PAGES)) {
         const page = { title: str(rawPage?.title, 100), roles: [] };
-        for (const entry of Array.isArray(rawPage?.roles) ? rawPage.roles : []) addRole(page, entry);
+        for (const entry of Array.isArray(rawPage?.roles) ? rawPage.roles : []) {
+          const name = str(entry, 100).replace(/^@/, '');
+          if (!name || roleCount >= MAX_HIERARCHY_ROLES) continue;
+          if (page.roles.some((role) => role.toLowerCase() === name.toLowerCase())) continue;
+          page.roles.push(name);
+          roleCount += 1;
+        }
         pages.push(page);
-        if (seen.size >= MAX_HIERARCHY_ROLES) break;
+        if (roleCount >= MAX_HIERARCHY_ROLES) break;
       }
       return {
         ...base,
         channel: str(block?.channel, 60),
         pages,
-        roles: pages.flatMap((page) => page.roles),
+        roles: pages.flatMap((page) => page.roles).filter((role, index, all) => all.findIndex((entry) => entry.toLowerCase() === role.toLowerCase()) === index),
         title: str(block?.title, 100) || 'Hiérarchie du serveur',
         color: /^#[0-9a-f]{6}$/i.test(String(block?.color || '')) ? block.color : '#7c5cff',
         footer: str(block?.footer, 80),
@@ -2293,7 +2293,7 @@ export async function runFlow(flow, input = {}) {
           channel: block.channel || ctx.channel,
           blockId: block.id,
           pages,
-          roles: pages.flatMap((page) => page.roles),
+          roles: pages.flatMap((page) => page.roles).filter((role, index, all) => all.findIndex((entry) => entry.toLowerCase() === role.toLowerCase()) === index),
           title: interpolate(block.title, ctx, vars),
           color: block.color,
           footer: interpolate(block.footer, ctx, vars),

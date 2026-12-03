@@ -2243,7 +2243,7 @@ function renderHierarchy(block) {
     </div>
     <div class="button-editor">
       ${pages.map((page, index) => {
-        const available = known.filter((name) => !block.roles.some((role) => role.toLowerCase() === name.toLowerCase()));
+        const available = known.filter((name) => !page.roles.some((role) => role.toLowerCase() === name.toLowerCase()));
         return `<div class="button-editor-row page-editor-row">
         <span class="variant-badge">${index + 1}</span>
         <div class="page-editor-fields">
@@ -4575,7 +4575,7 @@ document.addEventListener('change', (event) => {
     const page = hierarchyPages(block)[Number(el.dataset.hpageAdd)];
     const name = String(el.value || '').trim();
     if (!page || !name) return;
-    if (block.roles.some((role) => role.toLowerCase() === name.toLowerCase())) return toast('Ce rôle est déjà utilisé dans le bloc.', 'error');
+    if (page.roles.some((role) => role.toLowerCase() === name.toLowerCase())) return toast('Ce rôle est déjà sur cette page.', 'error');
     page.roles.push(name);
     hierarchyPages(block);
     refreshHierarchyEditor(block);
