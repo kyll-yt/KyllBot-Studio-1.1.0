@@ -225,6 +225,16 @@
           Vous découvrez ? <a href="#" id="demoLink">Ouvrir un compte de démonstration</a>
         </p>
 
+        <details class="owner-unlock" style="margin-top:10px">
+          <summary>J’ai déjà un compte démo</summary>
+          <p>Entre le code de récupération affiché dans la bannière de ton autre appareil.</p>
+          <div class="field">
+            <label for="demoCodeInput">Code démo</label>
+            <input class="input" id="demoCodeInput" autocomplete="off" spellcheck="false" placeholder="ex. 3f9a2c8e5d1b4a76" />
+          </div>
+          <button class="btn btn-ghost btn-block" type="button" id="demoCodeBtn">Reprendre ce compte démo</button>
+        </details>
+
         <button class="auth-install" type="button" data-install-app>
           <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 3v9M6.5 8.5 10 12l3.5-3.5M4 14.5V16h12v-1.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
           Installer KyllBot Studio

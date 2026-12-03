@@ -51,6 +51,8 @@ const els = {
   devNote: document.getElementById('devNote'),
   devCode: document.getElementById('devCode'),
   demoLink: document.getElementById('demoLink'),
+  demoCodeInput: document.getElementById('demoCodeInput'),
+  demoCodeBtn: document.getElementById('demoCodeBtn'),
   ownerForm: document.getElementById('ownerForm'),
   ownerCode: document.getElementById('ownerCode'),
   ownerSubmit: document.getElementById('ownerSubmit'),
@@ -553,6 +555,24 @@ els.demoLink.addEventListener('click', async (event) => {
     window.location.href = '/app';
   } catch (error) {
     showError(error.message);
+  }
+});
+
+els.demoCodeBtn?.addEventListener('click', async () => {
+  clearError();
+  const code = String(els.demoCodeInput?.value || '').replace(/[^a-z0-9]/gi, '');
+  if (code.length < 16) {
+    showError('Entre le code de récupération complet (au moins 16 caractères).');
+    els.demoCodeInput?.focus();
+    return;
+  }
+  els.demoCodeBtn.disabled = true;
+  try {
+    await api('/api/auth/demo', { method: 'POST', body: JSON.stringify({ code }) });
+    window.location.href = '/app';
+  } catch (error) {
+    showError(error.message);
+    els.demoCodeBtn.disabled = false;
   }
 });
 

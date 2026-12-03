@@ -30,6 +30,11 @@
 - Pas de doublon sémantique : signaler/signalements, support/tickets, entraînement/exercices, rapports/débriefing.
 - `QUALITY_WORDS` évite de créer un salon à partir d'un adjectif (« des salons utiles » → pas de `#utiles`).
 
+## Comptes et appareils
+- Espaces strictement par utilisateur : toute route bot passe par `getWorkspace(req.user.id)` (aucun partage inter-comptes).
+- Compte démo = identité liée à un cookie `kyll_demo` (30 j) → un nouvel appareil crée un **nouveau** compte démo. D'où `demoCode` exposé dans `/api/me` + `/api/workspace` et repris par `POST /api/auth/demo { code }`.
+- `bootstrap()` (views-settings.js) affiche un overlay de chargement, réessaie `/api/me` (0/2,5/5/9 s) en mode `api(..., { quiet: true })` pour ne pas déclencher l'écran « serveur déconnecté » pendant un cold start Render.
+
 ## 24/7 des bots
 - `startBotWatchdog()` (discord-runtime.js) : toutes les 60 s, relance les bots `tokenEnc` + `status !== 'offline'` qui ne sont pas `client.isReady()`, backoff 20 s → 10 min.
 - `startKeepAlive()` (index.js) : ping `KEEPALIVE_URL` ou `RENDER_EXTERNAL_URL` toutes les 10 min (empêche la veille Render).

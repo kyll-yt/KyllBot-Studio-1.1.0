@@ -439,7 +439,7 @@ function showServerDown() {
   }
 }
 
-async function api(path, options = {}) {
+async function api(path, { quiet = false, ...options } = {}) {
   let response;
   try {
     response = await fetch(path, {
@@ -447,14 +447,14 @@ async function api(path, options = {}) {
       ...options,
     });
   } catch (error) {
-    showServerDown();
+    if (!quiet) showServerDown();
     throw new Error('Le site/application est déconnecté.');
   }
   if (response.status === 401) {
     window.location.href = '/login';
     throw new Error('Session expirée.');
   }
-  if ([502, 503, 504].includes(response.status)) showServerDown();
+  if (!quiet && [502, 503, 504].includes(response.status)) showServerDown();
   let data = {};
   try {
     data = await response.json();
@@ -534,6 +534,8 @@ function syncDemoBanner() {
   const isDemo = state.user?.provider === 'demo';
   const dismissed = sessionStorage.getItem('kyll-demo-banner-dismissed') === '1';
   banner.hidden = !isDemo || dismissed;
+  const codeSlot = document.getElementById('demoCode');
+  if (codeSlot) codeSlot.textContent = state.user?.demoCode || '—';
   if (banner.dataset.bound === '1') return;
   banner.dataset.bound = '1';
   banner.querySelector('[data-dismiss-demo]')?.addEventListener('click', () => {

@@ -1088,8 +1088,9 @@ function workspacePayload(user, req) {
   workspace.dailyReward = ws.dailyReward;
   workspace.owner = owner;
   workspace.ownerAccess = owner ? ownerAccessStatus() : null;
+  const demoMatch = /^demo-([a-z0-9]{16,40})@kyllbot\.studio$/i.exec(String(user.email || ''));
   return {
-    user: publicUser(user),
+    user: { ...publicUser(user), demoCode: demoMatch ? demoMatch[1] : null },
     workspace,
     stats: computeStats(ws),
     billing: {
@@ -1172,7 +1173,9 @@ app.post(
   '/api/auth/demo',
   wrap(async (req, res) => {
     const cookieName = 'kyll_demo';
-    const existing = String(parseCookies(req.headers.cookie || '')[cookieName] || '').replace(/[^a-z0-9]/gi, '').slice(0, 40);
+    const requested = String(req.body?.code || '').replace(/[^a-z0-9]/gi, '').toLowerCase().slice(0, 40);
+    const cookieValue = String(parseCookies(req.headers.cookie || '')[cookieName] || '').replace(/[^a-z0-9]/gi, '').slice(0, 40);
+    const existing = requested.length >= 16 ? requested : cookieValue;
     if (!existing && !allowDemoLogin(req.ip)) {
       throw Object.assign(new Error('Trop de comptes démo créés depuis cette connexion. Réessaie dans une heure.'), { status: 429 });
     }

@@ -788,17 +788,74 @@ function renderSearchResults() {
     : '<div class="sh-empty">Aucun résultat pour cette recherche.</div>';
 }
 
+function bootOverlay() {
+  if (document.getElementById('bootOverlay')) return null;
+  const style = document.createElement('style');
+  style.textContent = '@keyframes kbBootSpin{to{transform:rotate(360deg)}}';
+  const overlay = document.createElement('div');
+  overlay.id = 'bootOverlay';
+  overlay.style.cssText =
+    'position:fixed;inset:0;z-index:9000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#0b0b14;color:#e7e7f2;font:500 14px/1.6 system-ui,-apple-system,sans-serif;text-align:center;padding:28px';
+  overlay.innerHTML = `
+    <div style="width:34px;height:34px;border-radius:50%;border:3px solid rgba(124,92,255,.25);border-top-color:#7c5cff;animation:kbBootSpin .9s linear infinite"></div>
+    <div id="bootOverlayText">Chargement de ton studio…</div>
+  `;
+  overlay.appendChild(style);
+  document.body.appendChild(overlay);
+  const slow = window.setTimeout(() => {
+    const text = document.getElementById('bootOverlayText');
+    if (text) text.textContent = 'Le serveur se réveille (jusqu’à 60 s la première fois)…';
+  }, 6000);
+  return {
+    remove() {
+      window.clearTimeout(slow);
+      overlay.remove();
+    },
+    fail() {
+      window.clearTimeout(slow);
+      overlay.innerHTML = `
+        <div style="max-width:420px">
+          <h2 style="margin:0 0 8px;font-size:18px">Impossible de charger ton studio</h2>
+          <p style="margin:0 0 16px;color:#a9a9c4">Le serveur ne répond pas encore. Tes données sont intactes : réessaie dans quelques secondes.</p>
+          <button type="button" id="bootRetry" style="padding:10px 18px;border-radius:10px;border:0;background:#7c5cff;color:#fff;font-weight:600;cursor:pointer">Réessayer</button>
+        </div>
+      `;
+      overlay.querySelector('#bootRetry')?.addEventListener('click', () => window.location.reload());
+    },
+  };
+}
+
+async function loadWorkspace() {
+  const delays = [0, 2500, 5000, 9000];
+  let lastError = null;
+  for (const delay of delays) {
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+    try {
+      return await api('/api/me', { quiet: true });
+    } catch (error) {
+      lastError = error;
+      if (/Session expirée/.test(error.message)) throw error;
+    }
+  }
+  throw lastError || new Error('Chargement impossible.');
+}
+
 async function bootstrap() {
+  const overlay = bootOverlay();
+  let data;
   try {
-    const data = await api('/api/me');
-    state.user = data.user;
-    state.ws = data.workspace;
-    state.stats = data.stats;
-    state.billing = data.billing;
-    state.config = data.config || {};
+    data = await loadWorkspace();
   } catch {
+    if (overlay) overlay.fail();
+    else window.location.href = '/login';
     return;
   }
+  overlay?.remove();
+  state.user = data.user;
+  state.ws = data.workspace;
+  state.stats = data.stats;
+  state.billing = data.billing;
+  state.config = data.config || {};
 
   bindChrome();
   applyAppearance();
