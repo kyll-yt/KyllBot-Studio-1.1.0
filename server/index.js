@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import express from 'express';
-import { db, findUserByEmail, findUserById, flushPersistence, newId, persist, storageStatus } from './db.js';
+import { db, findUserByEmail, findUserById, flushPersistence, newId, persist, storageStats, storageStatus } from './db.js';
 import { remoteStoreInfo } from './supabase-store.js';
 import {
   allowDemoLogin,
@@ -254,6 +254,7 @@ function healthDetails() {
     storageError: storage.error || null,
     storageLastSaveAt: storage.lastSaveAt,
     storagePending: storage.pending,
+    storageUsage: storageStats(),
     storageWarning:
       keySource === 'invalid-env'
         ? 'TOKEN_ENCRYPTION_KEY est invalide : utilise 32 octets en hex (64 caractères) ou en base64.'

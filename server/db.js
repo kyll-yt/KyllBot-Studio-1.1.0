@@ -32,13 +32,19 @@ function stateHasData(state) {
   return Boolean(state && ((state.users || []).length || Object.keys(state.workspaces || {}).length));
 }
 
+let lastBackupSignature = null;
+
 function writeBackup(state) {
   if (!stateHasData(state)) return;
   try {
+    const json = JSON.stringify(state);
+    const signature = crypto.createHash('sha1').update(json).digest('hex');
+    if (signature === lastBackupSignature) return;
     fs.mkdirSync(DATA_DIR, { recursive: true });
     const tmp = `${BACKUP_FILE}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(state, null, 2));
+    fs.writeFileSync(tmp, json);
     fs.renameSync(tmp, BACKUP_FILE);
+    lastBackupSignature = signature;
   } catch (error) {
     console.error(`[db] sauvegarde de secours impossible : ${error.message}`);
   }
@@ -222,6 +228,8 @@ async function saveRemoteWithRetry(snapshot) {
   }
 }
 
+let lastRemoteSignature = null;
+
 function queueRemoteSave() {
   if (!remoteWritesEnabled) return;
   if (!stateHasData(db) && remoteHadData) {
@@ -246,16 +254,22 @@ function queueRemoteSave() {
     });
 }
 
-function writeLocalState() {
+let lastLocalSignature = null;
+
+function writeLocalState(json) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   const tmp = `${DB_FILE}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
+  fs.writeFileSync(tmp, json);
   fs.renameSync(tmp, DB_FILE);
 }
 
-function saveLocalSafely() {
+function saveLocalSafely(json) {
   try {
-    writeLocalState();
+    const payload = json || JSON.stringify(db);
+    const signature = crypto.createHash('sha1').update(payload).digest('hex');
+    if (signature === lastLocalSignature) return;
+    writeLocalState(payload);
+    lastLocalSignature = signature;
   } catch (error) {
     console.error(`[db] écriture locale impossible : ${error.message}`);
   }
@@ -290,23 +304,49 @@ if (remoteStoreEnabled && !remoteWritesEnabled) {
   retry.unref?.();
 }
 
+const PERSIST_DELAY_MS = 400;
+
+function flushNow() {
+  const json = JSON.stringify(db);
+  const signature = crypto.createHash('sha1').update(json).digest('hex');
+  if (signature === lastLocalSignature) return;
+  saveLocalSafely(json);
+  queueRemoteSave();
+}
+
 export function persist() {
   if (timer) return;
   timer = setTimeout(() => {
     timer = null;
-    saveLocalSafely();
-    queueRemoteSave();
-  }, 60);
+    flushNow();
+  }, PERSIST_DELAY_MS);
 }
 
 export async function flushPersistence() {
   if (timer) {
     clearTimeout(timer);
     timer = null;
-    saveLocalSafely();
-    queueRemoteSave();
+    flushNow();
   }
   await remoteQueue;
+}
+
+export function storageStats() {
+  const workspaces = db.workspaces || {};
+  const entries = Object.entries(workspaces).map(([id, ws]) => ({
+    id,
+    name: ws?.name || '',
+    bytes: Buffer.byteLength(JSON.stringify(ws || {})),
+    bots: (ws?.bots || []).length,
+    events: (ws?.events || []).length,
+  })).sort((a, b) => b.bytes - a.bytes);
+  return {
+    bytes: Buffer.byteLength(JSON.stringify(db)),
+    users: (db.users || []).length,
+    workspaces: entries.length,
+    totalWorkspaceBytes: entries.reduce((sum, entry) => sum + entry.bytes, 0),
+    top: entries.slice(0, 5),
+  };
 }
 
 export function storageStatus() {

@@ -1755,6 +1755,21 @@ function interactionInputText(interaction) {
   return '';
 }
 
+const FLOW_DB_MAX_KEYS = 200;
+const FLOW_DB_VALUE_MAX = 1000;
+
+function setFlowDatabaseValue(bot, key, value) {
+  if (!bot.flowDatabase || typeof bot.flowDatabase !== 'object') bot.flowDatabase = {};
+  const cleanKey = String(key).slice(0, 80);
+  const entries = Object.entries(bot.flowDatabase);
+  if (!(cleanKey in bot.flowDatabase) && entries.length >= FLOW_DB_MAX_KEYS) {
+    const oldest = entries.sort((a, b) => String(a[1]).length - String(b[1]).length)[0];
+    if (oldest) delete bot.flowDatabase[oldest[0]];
+  }
+  const text = typeof value === 'string' ? value : JSON.stringify(value ?? '');
+  bot.flowDatabase[cleanKey] = String(text ?? '').slice(0, FLOW_DB_VALUE_MAX);
+}
+
 async function executeFlow({ bot, ws, flow, guild, member, channel, message, interaction, startBlock, vars = {} }) {
   const runtime = ensureRuntime(bot.id);
   const user = member?.user || interaction?.user || message?.author;
@@ -3020,7 +3035,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
         }
         case 'var':
           if (output.databaseAction === 'set' && output.databaseKey) {
-            bot.flowDatabase[output.databaseKey] = output.value;
+            setFlowDatabaseValue(bot, output.databaseKey, output.value);
             persist();
           }
           break;
