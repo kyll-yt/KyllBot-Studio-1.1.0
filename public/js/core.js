@@ -4,9 +4,23 @@
 /* état & utilitaires                                                  */
 /* ------------------------------------------------------------------ */
 
-const APP_VERSION = '1.1.6';
+const APP_VERSION = '1.1.7';
 
 const APP_CHANGELOG = [
+  {
+    version: '1.1.7',
+    date: '2026-12-02',
+    title: 'Bloc Pages : menus et embeds à plusieurs pages',
+    items: [
+      'Nouveau bloc « Pages » dans la catégorie Interactions : chaque page devient un embed, avec titre, texte et image facultatifs.',
+      'Les boutons Précédent et Suivant sont générés automatiquement et se désactivent aux extrémités ; leurs libellés sont modifiables.',
+      'Option « Menu de pages » : un menu déroulant permet d’aller directement à la page voulue.',
+      'Indicateur « Page x/y » dans le pied de page, couleur, pied de page libre et délai de navigation réglable (10 s à 1 h).',
+      'L’éditeur permet d’ajouter, réordonner (monter / descendre) et supprimer les pages, jusqu’à 20 pages par bloc.',
+      'Les variables comme {{user.name}} ou {{server.name}} fonctionnent dans les titres et les textes de page.',
+      'Passé le délai, les boutons disparaissent automatiquement pour ne pas laisser de menu inactif.',
+    ],
+  },
   {
     version: '1.1.6',
     date: '2026-11-21',

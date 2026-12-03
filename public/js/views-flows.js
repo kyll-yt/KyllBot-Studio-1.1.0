@@ -56,6 +56,7 @@ const FLOW_BLOCKS = {
   music: { label: 'Musique', icon: 'music', tone: 'pink', group: 'technique', hint: 'Joue un son en vocal ou en privé' },
   poll: { label: 'Sondage', icon: 'chart', tone: 'amber', group: 'interaction', hint: 'Crée un sondage natif Discord' },
   select: { label: 'Menu déroulant', icon: 'cursor', tone: 'violet', group: 'interaction', hint: 'Menu de choix interactif' },
+  pages: { label: 'Pages', icon: 'layers', tone: 'violet', group: 'interaction', hint: 'Embed multi-pages avec navigation' },
   modal: { label: 'Formulaire', icon: 'template', tone: 'violet', group: 'interaction', hint: 'Ouvre une fenêtre de saisie' },
   giveaway: { label: 'Giveaway', icon: 'award', tone: 'pink', group: 'interaction', hint: 'Tirage au sort avec durée' },
   await: { label: 'Attendre interaction', icon: 'clock', tone: 'grey', group: 'interaction', hint: 'Attend un clic, une réaction ou un message' },
@@ -630,6 +631,23 @@ function flowNewBlock(type, x = 120, y = 120) {
       return { ...base, channel: '', question: 'Votre avis ?', options: 'Oui\nNon\nPeut-être', duration: 24, multiple: false };
     case 'select':
       return { ...base, channel: '', placeholder: 'Choisissez…', options: 'Option 1\nOption 2', optionTargets: [], min: 1, max: 1 };
+    case 'pages':
+      return {
+        ...base,
+        channel: '',
+        pages: [
+          { id: flowUid(), title: 'Page 1', description: '', image: '' },
+          { id: flowUid(), title: 'Page 2', description: '', image: '' },
+        ],
+        color: '#7c5cff',
+        footer: '',
+        showIndicator: true,
+        prevLabel: '◀ Précédent',
+        nextLabel: 'Suivant ▶',
+        useSelect: false,
+        selectPlaceholder: 'Aller à la page…',
+        timeout: 180,
+      };
     case 'modal':
       return {
         ...base,
@@ -1372,6 +1390,12 @@ function flowBlockRows(block) {
         ['Choix', `${block.min || 1}–${block.max || 1}`],
       ]);
     }
+    case 'pages':
+      return flowSummaryRows([
+        ['Pages', `${(block.pages || []).length}`],
+        ['Navigation', block.useSelect ? 'boutons + menu' : 'boutons'],
+        ['Délai', `${block.timeout || 180} s`],
+      ]);
     case 'modal': {
       const fields = normalizeModalFields(block);
       return flowSummaryRows([
@@ -2101,6 +2125,31 @@ function renderSelectOptions(block) {
     <p class="hint">Chaque option a sa propre sortie. Une option désactivée reste enregistrée mais n’apparaît plus dans le menu Discord. Si une sortie est vide, le flux continue avec la sortie de secours du bloc. Si plusieurs choix sont autorisés, la première option choisie décide de la sortie. Après le choix, la suite du flux connaît <code>{{select}}</code> (l’option choisie), <code>{{selection}}</code> (tous les choix) et <code>{{pers.declancher}}</code> (la personne qui a cliqué) — pratique pour un MP ou un ping.</p>`;
 }
 
+function renderPages(block) {
+  const pages = Array.isArray(block.pages) ? block.pages : [];
+  const bind = (index, field) => `data-node="${block.id}" data-page="${index}" data-page-field="${field}"`;
+  return `<div class="button-editor-head">
+      <b>${pages.length} page(s)</b>
+      <span>Chaque page devient un embed ; les boutons de navigation sont automatiques</span>
+    </div>
+    <div class="button-editor">
+      ${pages.map((page, index) => `<div class="button-editor-row page-editor-row">
+        <span class="variant-badge">${index + 1}</span>
+        <div class="page-editor-fields">
+          <input class="input" ${bind(index, 'title')} value="${esc(page.title || '')}" placeholder="Titre de la page" maxlength="120">
+          <textarea class="textarea" rows="2" ${bind(index, 'description')} placeholder="Texte de la page">${esc(page.description || '')}</textarea>
+          <input class="input" ${bind(index, 'image')} value="${esc(page.image || '')}" placeholder="Image (URL, facultatif)" maxlength="500">
+        </div>
+        <div class="page-editor-actions">
+          <button class="mini-btn" data-action="flow-move-page" data-id="${block.id}" data-index="${index}" data-dir="-1" ${index === 0 ? 'disabled' : ''} title="Monter">${icon('up')}</button>
+          <button class="mini-btn" data-action="flow-move-page" data-id="${block.id}" data-index="${index}" data-dir="1" ${index === pages.length - 1 ? 'disabled' : ''} title="Descendre">${icon('down')}</button>
+          <button class="mini-btn danger" data-action="flow-del-page" data-id="${block.id}" data-index="${index}" title="Supprimer">${icon('x')}</button>
+        </div>
+      </div>`).join('')}
+    </div>
+    <button class="link-btn" data-action="flow-add-page" data-id="${block.id}" ${pages.length >= 20 ? 'disabled' : ''}>${icon('plus')} Ajouter une page</button>`;
+}
+
 function renderTicketButtons(block) {
   const buttons = ensureFlowButtons(block);
   const outputs = buttons.length + 1;
@@ -2520,6 +2569,26 @@ function renderNodeFieldsDirect(block) {
           ${nodeField('Max', `<input class="input" type="number" min="1" max="25" ${bind('max')} value="${block.max || 1}">`, 'shrink')}
         </div>
         <p class="hint">Le flux attend le choix puis reprend avec <b>{{select}}</b> et <b>{{selection}}</b>.</p>`;
+    case 'pages':
+      return `<div class="fld-row">
+          ${nodeField('Salon', flowChannelSelect(bind('channel'), block.channel), 'grow')}
+          ${nodeField('Délai (s)', `<input class="input" type="number" min="10" max="3600" ${bind('timeout')} value="${block.timeout || 180}">`, 'shrink')}
+        </div>
+        ${renderPages(block)}
+        <div class="fld-row">
+          ${nodeField('Couleur', `<input class="input color-mini" type="color" ${bind('color')} value="${esc(block.color || '#7c5cff')}">`, 'shrink')}
+          ${nodeField('Pied de page', `<input class="input" ${bind('footer')} value="${esc(block.footer || '')}" placeholder="Facultatif">`, 'grow')}
+        </div>
+        <div class="fld-row">
+          ${nodeField('Bouton précédent', `<input class="input" ${bind('prevLabel')} value="${esc(block.prevLabel || '◀ Précédent')}">`, 'grow')}
+          ${nodeField('Bouton suivant', `<input class="input" ${bind('nextLabel')} value="${esc(block.nextLabel || 'Suivant ▶')}">`, 'grow')}
+        </div>
+        <div class="fld-row">
+          ${nodeField('Menu de pages', `<button class="switch ${block.useSelect ? 'on' : ''}" data-action="flow-node-toggle" data-id="${block.id}" data-field="useSelect"></button>`, 'shrink')}
+          ${nodeField('Indicateur Page x/y', `<button class="switch ${block.showIndicator !== false ? 'on' : ''}" data-action="flow-node-toggle" data-id="${block.id}" data-field="showIndicator"></button>`, 'shrink')}
+        </div>
+        ${block.useSelect ? nodeField('Texte du menu', `<input class="input" ${bind('selectPlaceholder')} value="${esc(block.selectPlaceholder || '')}" placeholder="Aller à la page…">`) : ''}
+        <p class="hint">Les boutons Précédent / Suivant sont générés automatiquement et se désactivent aux extrémités. Le menu de pages permet d’aller directement à une page (25 pages maximum avec le menu). Le flux continue normalement après l’envoi : la navigation reste disponible pendant le délai choisi, puis les boutons disparaissent.</p>`;
     case 'modal':
       return `<div class="fld-row">
           ${nodeField('Salon', flowChannelSelect(bind('channel'), block.channel), 'grow')}
@@ -3821,6 +3890,44 @@ onAction('flow-add-option', (el) => {
   render();
 });
 
+function refreshPagesEditor(block) {
+  flowEditor.dirty = true;
+  if (flowEditor.editBlockId === block.id && document.getElementById('modalForm')) {
+    refreshBlockEditor(block.id);
+    return;
+  }
+  render();
+}
+
+onAction('flow-add-page', (el) => {
+  const block = flowNode(el.dataset.id);
+  if (!block || block.type !== 'pages') return;
+  if (!Array.isArray(block.pages)) block.pages = [];
+  if (block.pages.length >= 20) return toast('20 pages maximum par bloc.', 'error');
+  block.pages.push({ id: flowUid(), title: `Page ${block.pages.length + 1}`, description: '', image: '' });
+  refreshPagesEditor(block);
+});
+
+onAction('flow-del-page', (el) => {
+  const block = flowNode(el.dataset.id);
+  if (!block || block.type !== 'pages' || !Array.isArray(block.pages)) return;
+  const index = Number(el.dataset.index);
+  if (index < 0 || index >= block.pages.length) return;
+  if (block.pages.length <= 1) return toast('Garde au moins une page.', 'error');
+  block.pages.splice(index, 1);
+  refreshPagesEditor(block);
+});
+
+onAction('flow-move-page', (el) => {
+  const block = flowNode(el.dataset.id);
+  if (!block || block.type !== 'pages' || !Array.isArray(block.pages)) return;
+  const index = Number(el.dataset.index);
+  const target = index + (Number(el.dataset.dir) || 0);
+  if (index < 0 || index >= block.pages.length || target < 0 || target >= block.pages.length) return;
+  [block.pages[index], block.pages[target]] = [block.pages[target], block.pages[index]];
+  refreshPagesEditor(block);
+});
+
 onAction('flow-add-button', (el) => {
   const block = flowNode(el.dataset.id);
   if (!block) return;
@@ -4178,6 +4285,10 @@ document.addEventListener('input', (event) => {
       variant[el.dataset.variantField] =
         el.dataset.variantField === 'weight' ? Math.min(100, Math.max(1, Number(el.value) || 1)) : el.value;
     }
+  } else if (el.dataset.page !== undefined) {
+    if (!Array.isArray(block.pages)) block.pages = [];
+    const page = block.pages[Number(el.dataset.page)];
+    if (page) page[el.dataset.pageField] = el.value;
   } else if (el.dataset.field) {
     block[el.dataset.field] =
       el.dataset.field === 'seconds' || el.dataset.field === 'count' ? Number(el.value) || 1 : el.value;
@@ -4248,6 +4359,11 @@ document.addEventListener('change', (event) => {
     const button = block.buttons[Number(el.dataset.button)];
     if (button) button[el.dataset.buttonField] = el.value;
   } else if (el.dataset.rule !== undefined) block.rules[Number(el.dataset.rule)][el.dataset.ruleField] = el.value;
+  else if (el.dataset.page !== undefined) {
+    if (!Array.isArray(block.pages)) block.pages = [];
+    const page = block.pages[Number(el.dataset.page)];
+    if (page) page[el.dataset.pageField] = el.value;
+  }
   else if (el.dataset.option !== undefined) {
     const index = Number(el.dataset.option);
     const field = el.dataset.optionField || 'next';

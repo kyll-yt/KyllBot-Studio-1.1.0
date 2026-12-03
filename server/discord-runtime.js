@@ -46,6 +46,7 @@ const guardPunished = new Map();
 const flowCooldowns = new Map();
 const activeFlowRuns = new Set();
 const pendingSelects = new Map();
+const pendingPages = new Map();
 const pendingModals = new Map();
 const pendingAwaits = new Map();
 const pendingCaptchas = new Map();
@@ -1770,6 +1771,57 @@ function setFlowDatabaseValue(bot, key, value) {
   bot.flowDatabase[cleanKey] = String(text ?? '').slice(0, FLOW_DB_VALUE_MAX);
 }
 
+function pageEmbed(config, page, index, total) {
+  const embed = new EmbedBuilder()
+    .setColor(config.color || '#7c5cff')
+    .setTitle(String(page.title || `Page ${index + 1}`).slice(0, 256))
+    .setDescription(String(page.description || '').slice(0, 4096));
+  if (page.image) {
+    try {
+      embed.setImage(page.image);
+    } catch {
+      /* URL d’image invalide : on garde le texte */
+    }
+  }
+  const footer = [String(config.footer || '').trim(), config.showIndicator === false ? '' : `Page ${index + 1}/${total}`]
+    .filter(Boolean)
+    .join(' · ');
+  if (footer) embed.setFooter({ text: footer.slice(0, 2048) });
+  return embed;
+}
+
+function pagesPayload(flowId, blockId, config, pages, index) {
+  const total = pages.length;
+  const current = Math.max(0, Math.min(total - 1, Number(index) || 0));
+  const rows = [];
+  if (total > 1) {
+    rows.push(new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`kfpage:${flowId}:${blockId}:${current - 1}`.slice(0, 100))
+        .setLabel(String(config.prevLabel || '◀ Précédent').slice(0, 80))
+        .setStyle(ButtonStyle.Secondary)
+        .setDisabled(current <= 0),
+      new ButtonBuilder()
+        .setCustomId(`kfpage:${flowId}:${blockId}:${current + 1}`.slice(0, 100))
+        .setLabel(String(config.nextLabel || 'Suivant ▶').slice(0, 80))
+        .setStyle(ButtonStyle.Primary)
+        .setDisabled(current >= total - 1),
+    ));
+  }
+  if (config.useSelect && total <= 25) {
+    rows.push(new ActionRowBuilder().addComponents(
+      new StringSelectMenuBuilder()
+        .setCustomId(`kfpagesel:${flowId}:${blockId}`.slice(0, 100))
+        .setPlaceholder(String(config.selectPlaceholder || 'Aller à la page…').slice(0, 150))
+        .addOptions(pages.map((page, i) => new StringSelectMenuOptionBuilder()
+          .setLabel(String(page.title || `Page ${i + 1}`).slice(0, 100))
+          .setValue(String(i))
+          .setDefault(i === current))),
+    ));
+  }
+  return { embeds: [pageEmbed(config, pages[current], current, total)], components: rows };
+}
+
 async function executeFlow({ bot, ws, flow, guild, member, channel, message, interaction, startBlock, vars = {} }) {
   const runtime = ensureRuntime(bot.id);
   const user = member?.user || interaction?.user || message?.author;
@@ -2755,6 +2807,42 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           sent = true;
           break;
         }
+        case 'pages': {
+          const target = resolveChannel(guild, output.channel) || channel;
+          const pages = Array.isArray(output.pages) ? output.pages.slice(0, 20) : [];
+          if (!target || !pages.length) break;
+          const ttl = Math.min(Math.max(Number(output.timeout) || 180, 10), 3600);
+          rememberPending(
+            pendingPages,
+            `${flow.id}:${output.blockId}`,
+            {
+              flowId: flow.id,
+              blockId: output.blockId,
+              botId: bot.id,
+              index: 0,
+              pages,
+              config: {
+                color: output.color,
+                footer: output.footer,
+                showIndicator: output.showIndicator,
+                prevLabel: output.prevLabel,
+                nextLabel: output.nextLabel,
+                useSelect: output.useSelect,
+                selectPlaceholder: output.selectPlaceholder,
+              },
+            },
+            ttl,
+          );
+          const pageMessage = await target.send(pagesPayload(flow.id, output.blockId, output, pages, 0));
+          lastMessage = pageMessage;
+          lastChannel = target;
+          sent = true;
+          const pageTimer = setTimeout(() => {
+            pageMessage.edit({ components: [] }).catch(() => {});
+          }, ttl * 1000);
+          pageTimer.unref?.();
+          break;
+        }
         case 'select': {
           const target = resolveChannel(guild, output.channel) || channel;
           const options = [...new Set((output.options || []).map((option) => String(option).trim()).filter(Boolean))].slice(0, 25);
@@ -3426,6 +3514,19 @@ async function handleInteraction(botId, interaction) {
     return;
   }
 
+  if (interaction.isStringSelectMenu() && interaction.customId.startsWith('kfpagesel:')) {
+    const [, flowId, blockId] = interaction.customId.split(':');
+    const pending = peekPending(pendingPages, `${flowId}:${blockId}`);
+    if (!pending) {
+      await interaction.reply({ content: 'Ces pages ont expiré. Relance la commande pour les rouvrir.', ephemeral: true }).catch(() => {});
+      return;
+    }
+    const index = Number((interaction.values || [])[0]) || 0;
+    pending.index = index;
+    await interaction.update(pagesPayload(flowId, blockId, pending.config, pending.pages, index)).catch(() => {});
+    return;
+  }
+
   if (interaction.isStringSelectMenu() && interaction.customId.startsWith('kfsel:')) {
     const [, flowId, blockId] = interaction.customId.split(':');
     const flow = (bot.flows || []).find((entry) => entry.id === flowId);
@@ -3760,6 +3861,19 @@ async function handleInteraction(botId, interaction) {
       );
       const { modal } = buildModal(flow, block, page);
       await interaction.showModal(modal);
+      return;
+    }
+
+    if (prefix === 'kfpage') {
+      const pending = peekPending(pendingPages, `${flowId}:${blockId}`);
+      if (!pending) {
+        await interaction.reply({ content: 'Ces pages ont expiré. Relance la commande pour les rouvrir.', ephemeral: true }).catch(() => {});
+        return;
+      }
+      const requested = Number(rawIndex);
+      const index = Number.isFinite(requested) ? requested : pending.index || 0;
+      pending.index = index;
+      await interaction.update(pagesPayload(flowId, blockId, pending.config, pending.pages, index)).catch(() => {});
       return;
     }
 

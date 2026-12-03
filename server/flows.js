@@ -59,6 +59,7 @@ export const BLOCKS = {
   image: { label: 'Image / GIF', group: 'message' },
   poll: { label: 'Sondage', group: 'interaction' },
   select: { label: 'Menu déroulant', group: 'interaction' },
+  pages: { label: 'Pages', group: 'interaction' },
   modal: { label: 'Formulaire', group: 'interaction' },
   giveaway: { label: 'Giveaway', group: 'interaction' },
   await: { label: 'Attendre interaction', group: 'interaction' },
@@ -100,6 +101,7 @@ export const OPERATORS = {
 
 const MAX_BLOCKS = 200;
 const MAX_BUTTONS = 5;
+const MAX_PAGES = 20;
 const MAX_STEPS = 400;
 
 const str = (value, max = 300) => String(value ?? '').trim().slice(0, max);
@@ -283,6 +285,15 @@ function normalizeButton(button, index) {
     url: str(button?.url, 500),
     target: str(button?.target, 60),
     next: str(button?.next, 40) || null,
+  };
+}
+
+function normalizePage(page, index) {
+  return {
+    id: str(page?.id, 40) || newId(),
+    title: str(page?.title, 120) || `Page ${index + 1}`,
+    description: str(page?.description, 1800),
+    image: str(page?.image, 500),
   };
 }
 
@@ -652,6 +663,22 @@ function normalizeBlock(block) {
         optionEmojis: alignOptionList(block?.optionEmojis, count, '').map((item) => str(item, 60)),
         min: num(block?.min, 1, 25, 1),
         max: num(block?.max, 1, 25, 1),
+      };
+    }
+    case 'pages': {
+      const source = Array.isArray(block?.pages) && block.pages.length ? block.pages : [{}, {}];
+      return {
+        ...base,
+        channel: str(block?.channel, 60),
+        pages: source.slice(0, MAX_PAGES).map(normalizePage),
+        color: /^#[0-9a-f]{6}$/i.test(String(block?.color || '')) ? block.color : '#7c5cff',
+        footer: str(block?.footer, 80),
+        showIndicator: block?.showIndicator !== false,
+        prevLabel: str(block?.prevLabel, 40) || '◀ Précédent',
+        nextLabel: str(block?.nextLabel, 40) || 'Suivant ▶',
+        useSelect: Boolean(block?.useSelect),
+        selectPlaceholder: str(block?.selectPlaceholder, 80) || 'Aller à la page…',
+        timeout: num(block?.timeout, 10, 3600, 180),
       };
     }
     case 'modal':
@@ -2062,6 +2089,34 @@ export async function runFlow(flow, input = {}) {
         const options = block.options.split(/\r?\n/).map((item) => item.trim()).filter(Boolean).slice(0, 10);
         outputs.push({ kind: 'poll', channel: block.channel || ctx.channel, question: interpolate(block.question, ctx, vars), options, duration: block.duration, multiple: block.multiple });
         entry.detail = `sondage · ${options.length} option(s)`;
+        break;
+      }
+      case 'pages': {
+        const pages = (block.pages || []).map((page) => ({
+          id: page.id,
+          title: interpolate(page.title, ctx, vars),
+          description: interpolate(page.description, ctx, vars),
+          image: interpolate(page.image, ctx, vars),
+        }));
+        if (!pages.length) {
+          entry.detail = 'pages · aucune page (bloc ignoré)';
+          break;
+        }
+        outputs.push({
+          kind: 'pages',
+          channel: block.channel || ctx.channel,
+          blockId: block.id,
+          pages,
+          color: block.color,
+          footer: interpolate(block.footer, ctx, vars),
+          showIndicator: block.showIndicator,
+          prevLabel: interpolate(block.prevLabel, ctx, vars),
+          nextLabel: interpolate(block.nextLabel, ctx, vars),
+          useSelect: block.useSelect,
+          selectPlaceholder: block.selectPlaceholder,
+          timeout: block.timeout,
+        });
+        entry.detail = `pages · ${pages.length} page(s) · ${block.useSelect ? 'boutons + menu' : 'boutons'}`;
         break;
       }
       case 'select': {
