@@ -120,42 +120,123 @@ export function formatDuration(ms) {
 
 const HIERARCHY_PAGE_CHARS = 3800;
 
+function hierarchyMembers(list) {
+  return (Array.isArray(list) ? list : [])
+    .map((member) => ({ id: str(member?.id, 30), name: str(member?.name, 80) }))
+    .filter((member) => member.id)
+    .sort((a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' }));
+}
+
 /**
- * Découpe les membres d'un rôle en pages d'embed : aucune limite de membres,
- * on continue sur une nouvelle page quand le texte dépasse la place disponible.
+ * Remplit les pages avec les sections de rôles : une page peut regrouper
+ * plusieurs rôles, et une section trop longue continue sur la page suivante.
+ */
+function splitHierarchySections(sections, maxChars) {
+  const chunks = [];
+  let current = [];
+  let length = 0;
+  const flush = () => {
+    if (current.length) {
+      chunks.push(current);
+      current = [];
+      length = 0;
+    }
+  };
+
+  for (const section of sections) {
+    const header = section.role.length + 10;
+    if (!section.members.length) {
+      if (length && length + header + 26 > maxChars) flush();
+      current.push({ ...section, members: [], continued: false });
+      length += header + 26;
+      continue;
+    }
+    let remaining = section.members;
+    let continued = false;
+    while (remaining.length) {
+      const room = maxChars - length - header;
+      const take = [];
+      let used = 0;
+      for (const member of remaining) {
+        const cost = member.id.length + 5;
+        if (take.length && used + cost > room) break;
+        take.push(member);
+        used += cost;
+      }
+      if (!take.length) {
+        if (current.length) {
+          flush();
+          continue;
+        }
+        take.push(remaining[0]);
+        used = remaining[0].id.length + 5;
+      }
+      current.push({
+        role: section.role,
+        roleId: section.roleId,
+        total: section.members.length,
+        members: take,
+        continued,
+      });
+      length += header + used;
+      remaining = remaining.slice(take.length);
+      continued = true;
+      if (remaining.length) flush();
+    }
+  }
+  flush();
+  return chunks;
+}
+
+/**
+ * Construit les pages du tableau de hiérarchie.
+ * `entries` accepte deux formes : la liste plate historique
+ * `[{ role, roleId, members }]` (une page par rôle) ou des pages groupées
+ * `[{ title, roles: [{ role, roleId, members }] }]`.
  */
 export function buildHierarchyPages(entries, options = {}) {
   const maxChars = Math.min(Math.max(Number(options.maxChars) || HIERARCHY_PAGE_CHARS, 500), 4000);
+  const list = Array.isArray(entries) ? entries : [];
+  const pageDefs = list.map((entry) => {
+    if (Array.isArray(entry?.roles)) {
+      return {
+        title: str(entry?.title, 100),
+        roles: entry.roles.map((role) => ({
+          role: str(role?.role, 100) || 'Rôle',
+          roleId: str(role?.roleId, 30),
+          members: hierarchyMembers(role?.members),
+        })),
+      };
+    }
+    return {
+      title: '',
+      roles: [{
+        role: str(entry?.role, 100) || 'Rôle',
+        roleId: str(entry?.roleId, 30),
+        members: hierarchyMembers(entry?.members),
+      }],
+    };
+  });
+
   const pages = [];
   let totalMembers = 0;
-  for (const entry of Array.isArray(entries) ? entries : []) {
-    const role = str(entry?.role, 100) || 'Rôle';
-    const roleId = str(entry?.roleId, 30);
-    const members = (Array.isArray(entry?.members) ? entry.members : [])
-      .map((member) => ({ id: str(member?.id, 30), name: str(member?.name, 80) }))
-      .filter((member) => member.id)
-      .sort((a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' }));
-    totalMembers += members.length;
-    if (!members.length) {
-      pages.push({ roleId, role, chunk: 1, chunks: 1, count: 0, members: [] });
-      continue;
-    }
-    const chunks = [];
-    let current = [];
-    let length = 0;
-    for (const member of members) {
-      const cost = member.id.length + 5;
-      if (current.length && length + cost > maxChars) {
-        chunks.push(current);
-        current = [];
-        length = 0;
-      }
-      current.push(member);
-      length += cost;
-    }
-    if (current.length) chunks.push(current);
-    chunks.forEach((chunk, index) => {
-      pages.push({ roleId, role, chunk: index + 1, chunks: chunks.length, count: members.length, members: chunk });
+  for (const def of pageDefs) {
+    if (!def.roles.length) continue;
+    totalMembers += def.roles.reduce((sum, role) => sum + role.members.length, 0);
+    const chunks = splitHierarchySections(def.roles, maxChars);
+    chunks.forEach((sections, index) => {
+      const members = sections.flatMap((section) => section.members);
+      pages.push({
+        title: def.title || sections.map((section) => section.role).join(' · '),
+        role: sections[0]?.role || def.title || 'Rôle',
+        roleId: sections[0]?.roleId || '',
+        roleIds: [...new Set(sections.map((section) => section.roleId).filter(Boolean))],
+        sections,
+        count: members.length,
+        chunk: index + 1,
+        chunks: chunks.length,
+        members,
+      });
     });
   }
   return { pages, totalMembers };
@@ -728,18 +809,33 @@ function normalizeBlock(block) {
     }
     case 'hierarchy': {
       const seen = new Set();
-      const roles = [];
-      for (const entry of Array.isArray(block?.roles) ? block.roles : []) {
+      const pages = [];
+      const addRole = (page, entry) => {
         const name = str(entry, 100).replace(/^@/, '');
-        if (!name || seen.has(name.toLowerCase())) continue;
+        if (!name || seen.has(name.toLowerCase()) || seen.size >= MAX_HIERARCHY_ROLES) return;
         seen.add(name.toLowerCase());
-        roles.push(name);
-        if (roles.length >= MAX_HIERARCHY_ROLES) break;
+        page.roles.push(name);
+      };
+      const rawPages = Array.isArray(block?.pages) ? block.pages : [];
+      for (const rawPage of rawPages) {
+        const page = { title: str(rawPage?.title, 100), roles: [] };
+        for (const entry of Array.isArray(rawPage?.roles) ? rawPage.roles : []) addRole(page, entry);
+        if (page.roles.length) pages.push(page);
+        if (seen.size >= MAX_HIERARCHY_ROLES) break;
+      }
+      if (!pages.length) {
+        for (const entry of Array.isArray(block?.roles) ? block.roles : []) {
+          const page = { title: '', roles: [] };
+          addRole(page, entry);
+          if (page.roles.length) pages.push(page);
+          if (seen.size >= MAX_HIERARCHY_ROLES) break;
+        }
       }
       return {
         ...base,
         channel: str(block?.channel, 60),
-        roles,
+        pages,
+        roles: pages.flatMap((page) => page.roles),
         title: str(block?.title, 100) || 'Hiérarchie du serveur',
         color: /^#[0-9a-f]{6}$/i.test(String(block?.color || '')) ? block.color : '#7c5cff',
         footer: str(block?.footer, 80),
@@ -2187,7 +2283,12 @@ export async function runFlow(flow, input = {}) {
         break;
       }
       case 'hierarchy': {
-        if (!block.roles.length) {
+        const pages = (Array.isArray(block.pages) && block.pages.length
+          ? block.pages
+          : (block.roles || []).map((role) => ({ title: '', roles: [role] })))
+          .map((page) => ({ title: page.title || '', roles: page.roles || [] }))
+          .filter((page) => page.roles.length);
+        if (!pages.length) {
           entry.detail = 'hiérarchie · aucun rôle (bloc ignoré)';
           break;
         }
@@ -2195,7 +2296,8 @@ export async function runFlow(flow, input = {}) {
           kind: 'hierarchy',
           channel: block.channel || ctx.channel,
           blockId: block.id,
-          roles: block.roles,
+          pages,
+          roles: pages.flatMap((page) => page.roles),
           title: interpolate(block.title, ctx, vars),
           color: block.color,
           footer: interpolate(block.footer, ctx, vars),
@@ -2203,7 +2305,7 @@ export async function runFlow(flow, input = {}) {
           allowRemove: block.allowRemove,
           refreshMinutes: block.refreshMinutes,
         });
-        entry.detail = `hiérarchie · ${block.roles.length} rôle(s) · actualisation ${block.refreshMinutes} min`;
+        entry.detail = `hiérarchie · ${pages.length} page(s) · ${pages.reduce((sum, page) => sum + page.roles.length, 0)} rôle(s) · actualisation ${block.refreshMinutes} min`;
         break;
       }
       case 'select': {

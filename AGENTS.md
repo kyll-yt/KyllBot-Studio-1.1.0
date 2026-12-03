@@ -16,6 +16,12 @@
 - Une valeur enregistrée absente de la liste reste isolée dans « ⚠️ Plus sur le serveur » (jamais mélangée).
 - Le constructeur automatique ne stocke rien côté client : `saveBuilderStored`/`loadBuilderStored` sont neutralisés (`views-bots.js`), et `builderHistory` est retiré de `publicBot` (serveur uniquement).
 
+## Bloc Hiérarchie (pages + retrait)
+- Modèle : `block.pages = [{ title, roles: ['Admin', 'Modérateur'] }]`. Plusieurs rôles par page, un rôle ne peut apparaître que sur une page (dédupliqué côté serveur). `block.roles` reste la liste plate reconstruite pour la compatibilité.
+- `sanitizeFlow` (server/flows.js) convertit l'ancien format `roles: [...]` en pages d'un rôle.
+- `buildHierarchyPages` accepte les deux formes : liste plate (une page par rôle) ou pages groupées (`{ title, roles: [{ role, roleId, members }] }`). Une section trop longue continue sur la page suivante (`continued: true`, en-tête « (suite) »).
+- Retrait Discord : menu `UserSelectMenu` (`kfhierdel:<board>:<page>`) → choix des rôles de la page (`StringSelectMenu` `kfhierrole:`) → confirmation (`kfhierok:`/`kfhierko:`). Le retrait se fait membre par membre et rôle par rôle ; permission « Gérer les rôles » requise.
+
 ## Architecture serveur
 - `server/index.js` : routes Express, auth, orchestration (preview/apply/delete du constructeur de serveur).
 - `server/server-builder.js` : générateur local heuristique `buildServerPlan` + `filterServerPlan` (validation finale) + `recomputePlanStats`.

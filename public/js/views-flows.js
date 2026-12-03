@@ -57,7 +57,7 @@ const FLOW_BLOCKS = {
   poll: { label: 'Sondage', icon: 'chart', tone: 'amber', group: 'interaction', hint: 'Crée un sondage natif Discord' },
   select: { label: 'Menu déroulant', icon: 'cursor', tone: 'violet', group: 'interaction', hint: 'Menu de choix interactif' },
   pages: { label: 'Pages', icon: 'layers', tone: 'violet', group: 'interaction', hint: 'Embed multi-pages avec navigation' },
-  hierarchy: { label: 'Hiérarchie', icon: 'users', tone: 'green', group: 'gestion', hint: 'Liste des membres par rôle, actualisée' },
+  hierarchy: { label: 'Hiérarchie', icon: 'users', tone: 'green', group: 'gestion', hint: 'Membres par rôle, plusieurs rôles par page, actualisée' },
   modal: { label: 'Formulaire', icon: 'template', tone: 'violet', group: 'interaction', hint: 'Ouvre une fenêtre de saisie' },
   giveaway: { label: 'Giveaway', icon: 'award', tone: 'pink', group: 'interaction', hint: 'Tirage au sort avec durée' },
   await: { label: 'Attendre interaction', icon: 'clock', tone: 'grey', group: 'interaction', hint: 'Attend un clic, une réaction ou un message' },
@@ -696,6 +696,7 @@ function flowNewBlock(type, x = 120, y = 120) {
       return {
         ...base,
         channel: '',
+        pages: [{ title: '', roles: [] }],
         roles: [],
         title: 'Hiérarchie du serveur',
         color: '#7c5cff',
@@ -1454,12 +1455,14 @@ function flowBlockRows(block) {
         ['Navigation', block.useSelect ? 'boutons + menu' : 'boutons'],
         ['Délai', `${block.timeout || 180} s`],
       ]);
-    case 'hierarchy':
+    case 'hierarchy': {
+      const pages = Array.isArray(block.pages) && block.pages.length ? block.pages : (block.roles || []).map(() => ({}));
       return flowSummaryRows([
         ['Rôles', `${(block.roles || []).length}`],
+        ['Pages', `${pages.length} · rôles multiples`],
         ['Actualisation', `toutes les ${block.refreshMinutes || 30} min`],
-        ['Pages', 'une par rôle'],
       ]);
+    }
     case 'modal': {
       const fields = normalizeModalFields(block);
       return flowSummaryRows([
@@ -2214,26 +2217,55 @@ function renderPages(block) {
     <button class="link-btn" data-action="flow-add-page" data-id="${block.id}" ${pages.length >= 20 ? 'disabled' : ''}>${icon('plus')} Ajouter une page</button>`;
 }
 
+function hierarchyPages(block) {
+  if (!Array.isArray(block.pages) || !block.pages.length) {
+    block.pages = (Array.isArray(block.roles) ? block.roles : []).map((role) => ({ title: '', roles: [String(role)] }));
+  }
+  block.pages = block.pages.map((page) => {
+    const roles = [];
+    for (const entry of Array.isArray(page?.roles) ? page.roles : []) {
+      const name = String(entry || '').trim().replace(/^@/, '');
+      if (name && !roles.some((role) => role.toLowerCase() === name.toLowerCase())) roles.push(name);
+    }
+    return { title: String(page?.title || ''), roles };
+  });
+  if (!block.pages.length) block.pages = [{ title: '', roles: [] }];
+  block.roles = [...new Set(block.pages.flatMap((page) => page.roles))];
+  return block.pages;
+}
+
 function renderHierarchy(block) {
-  const roles = Array.isArray(block.roles) ? block.roles : [];
+  const pages = hierarchyPages(block);
+  const known = flowDiscord().roles.map((entry) => entry.name);
   return `<div class="button-editor-head">
-      <b>${roles.length} rôle(s)</b>
-      <span>Une page par rôle, dans l’ordre de la liste</span>
+      <b>${pages.length} page(s) · ${block.roles.length} rôle(s)</b>
+      <span>Plusieurs rôles possibles sur une même page</span>
     </div>
     <div class="button-editor">
-      ${roles.map((role, index) => `<div class="button-editor-row page-editor-row">
+      ${pages.map((page, index) => {
+        const available = known.filter((name) => !block.roles.some((role) => role.toLowerCase() === name.toLowerCase()));
+        return `<div class="button-editor-row page-editor-row">
         <span class="variant-badge">${index + 1}</span>
         <div class="page-editor-fields">
-          <select class="select" data-hrole="${index}">${flowSelectOptions(flowDiscord().roles.map((entry) => entry.name), role, 'Choisir un rôle…')}</select>
+          <input class="input" data-node="${block.id}" data-hpage-title="${index}" value="${esc(page.title || '')}" placeholder="Titre de la page (facultatif)">
+          <div class="role-chips">
+            ${page.roles.map((role) => `<span class="role-chip">${esc(role)}<button type="button" class="role-chip-x" data-action="flow-del-hierarchy-page-role" data-id="${block.id}" data-page="${index}" data-role="${esc(role)}" title="Retirer ce rôle">${icon('x')}</button></span>`).join('')}
+            ${page.roles.length ? '' : '<span class="hint">Aucun rôle sur cette page.</span>'}
+          </div>
+          <select class="select" data-node="${block.id}" data-hpage-add="${index}" ${available.length ? '' : 'disabled'}>
+            <option value="">${available.length ? 'Ajouter un rôle…' : 'Tous les rôles sont déjà utilisés'}</option>
+            ${available.map((name) => `<option value="${esc(name)}">${esc(name)}</option>`).join('')}
+          </select>
         </div>
         <div class="page-editor-actions">
-          <button class="mini-btn" data-action="flow-move-hierarchy-role" data-id="${block.id}" data-index="${index}" data-dir="-1" ${index === 0 ? 'disabled' : ''} title="Monter">${icon('up')}</button>
-          <button class="mini-btn" data-action="flow-move-hierarchy-role" data-id="${block.id}" data-index="${index}" data-dir="1" ${index === roles.length - 1 ? 'disabled' : ''} title="Descendre">${icon('down')}</button>
-          <button class="mini-btn danger" data-action="flow-del-hierarchy-role" data-id="${block.id}" data-index="${index}" title="Supprimer">${icon('x')}</button>
+          <button class="mini-btn" data-action="flow-move-hierarchy-page" data-id="${block.id}" data-index="${index}" data-dir="-1" ${index === 0 ? 'disabled' : ''} title="Monter">${icon('up')}</button>
+          <button class="mini-btn" data-action="flow-move-hierarchy-page" data-id="${block.id}" data-index="${index}" data-dir="1" ${index === pages.length - 1 ? 'disabled' : ''} title="Descendre">${icon('down')}</button>
+          <button class="mini-btn danger" data-action="flow-del-hierarchy-page" data-id="${block.id}" data-index="${index}" title="Supprimer la page">${icon('x')}</button>
         </div>
-      </div>`).join('')}
+      </div>`;
+      }).join('')}
     </div>
-    <button class="link-btn" data-action="flow-add-hierarchy-role" data-id="${block.id}" ${roles.length >= 25 ? 'disabled' : ''}>${icon('plus')} Ajouter un rôle</button>`;
+    <button class="link-btn" data-action="flow-add-hierarchy-page" data-id="${block.id}" ${pages.length >= 25 ? 'disabled' : ''}>${icon('plus')} Ajouter une page</button>`;
 }
 
 function renderTicketButtons(block) {
@@ -2690,7 +2722,7 @@ function renderNodeFieldsDirect(block) {
           ${nodeField('Nombre de membres', `<button class="switch ${block.showCount !== false ? 'on' : ''}" data-action="flow-node-toggle" data-id="${block.id}" data-field="showCount"></button>`, 'shrink')}
           ${nodeField('Retirer un membre', `<button class="switch ${block.allowRemove !== false ? 'on' : ''}" data-action="flow-node-toggle" data-id="${block.id}" data-field="allowRemove"></button>`, 'shrink')}
         </div>
-        <p class="hint">Chaque rôle devient une page, dans l’ordre de la liste. Tous les membres sont affichés : si une page est trop longue, elle continue sur la suivante. Le tableau se met à jour tout seul (30 min par défaut) et le bouton « Actualiser » le rafraîchit tout de suite. Retirer un membre demande la permission « Gérer les rôles » ; le rôle du bot doit aussi être au-dessus du rôle visé.</p>`;
+        <p class="hint">Chaque page peut regrouper plusieurs rôles : les membres sont listés rôle par rôle, et si une page est trop longue elle continue sur la suivante. Le tableau se met à jour tout seul (30 min par défaut) et le bouton « Actualiser » le rafraîchit tout de suite. Le menu « Retirer un ou plusieurs membres… » sert à choisir la personne, puis les rôles à lui retirer : il faut la permission « Gérer les rôles », et le rôle du bot doit être au-dessus des rôles visés.</p>`;
     case 'modal':
       return `<div class="fld-row">
           ${nodeField('Salon', flowChannelSelect(bind('channel'), block.channel), 'grow')}
@@ -4057,34 +4089,46 @@ function refreshHierarchyEditor(block) {
   render();
 }
 
-onAction('flow-add-hierarchy-role', (el) => {
+onAction('flow-add-hierarchy-page', (el) => {
   const block = flowNode(el.dataset.id);
   if (!block || block.type !== 'hierarchy') return;
-  if (!Array.isArray(block.roles)) block.roles = [];
-  if (block.roles.length >= 25) return toast('25 rôles maximum par bloc.', 'error');
-  const used = new Set(block.roles.map((role) => String(role).toLowerCase()));
-  const next = flowDiscord().roles.map((role) => role.name).find((name) => !used.has(String(name).toLowerCase()));
-  if (!next) return toast('Tous les rôles du serveur sont déjà dans le bloc.', 'error');
-  block.roles.push(next);
+  const pages = hierarchyPages(block);
+  if (pages.length >= 25) return toast('25 pages maximum par bloc.', 'error');
+  pages.push({ title: '', roles: [] });
   refreshHierarchyEditor(block);
 });
 
-onAction('flow-del-hierarchy-role', (el) => {
+onAction('flow-del-hierarchy-page', (el) => {
   const block = flowNode(el.dataset.id);
-  if (!block || block.type !== 'hierarchy' || !Array.isArray(block.roles)) return;
+  if (!block || block.type !== 'hierarchy') return;
+  const pages = hierarchyPages(block);
   const index = Number(el.dataset.index);
-  if (index < 0 || index >= block.roles.length) return;
-  block.roles.splice(index, 1);
+  if (index < 0 || index >= pages.length) return;
+  pages.splice(index, 1);
+  hierarchyPages(block);
   refreshHierarchyEditor(block);
 });
 
-onAction('flow-move-hierarchy-role', (el) => {
+onAction('flow-move-hierarchy-page', (el) => {
   const block = flowNode(el.dataset.id);
-  if (!block || block.type !== 'hierarchy' || !Array.isArray(block.roles)) return;
+  if (!block || block.type !== 'hierarchy') return;
+  const pages = hierarchyPages(block);
   const index = Number(el.dataset.index);
   const target = index + (Number(el.dataset.dir) || 0);
-  if (index < 0 || index >= block.roles.length || target < 0 || target >= block.roles.length) return;
-  [block.roles[index], block.roles[target]] = [block.roles[target], block.roles[index]];
+  if (index < 0 || index >= pages.length || target < 0 || target >= pages.length) return;
+  [pages[index], pages[target]] = [pages[target], pages[index]];
+  hierarchyPages(block);
+  refreshHierarchyEditor(block);
+});
+
+onAction('flow-del-hierarchy-page-role', (el) => {
+  const block = flowNode(el.dataset.id);
+  if (!block || block.type !== 'hierarchy') return;
+  const page = hierarchyPages(block)[Number(el.dataset.page)];
+  if (!page) return;
+  const name = String(el.dataset.role || '').toLowerCase();
+  page.roles = page.roles.filter((role) => role.toLowerCase() !== name);
+  hierarchyPages(block);
   refreshHierarchyEditor(block);
 });
 
@@ -4449,10 +4493,9 @@ document.addEventListener('input', (event) => {
     if (!Array.isArray(block.pages)) block.pages = [];
     const page = block.pages[Number(el.dataset.page)];
     if (page) page[el.dataset.pageField] = el.value;
-  } else if (el.dataset.hrole !== undefined) {
-    if (!Array.isArray(block.roles)) block.roles = [];
-    const index = Number(el.dataset.hrole);
-    if (index >= 0 && index < block.roles.length) block.roles[index] = el.value;
+  } else if (el.dataset.hpageTitle !== undefined) {
+    const page = hierarchyPages(block)[Number(el.dataset.hpageTitle)];
+    if (page) page.title = el.value;
   } else if (el.dataset.field) {
     block[el.dataset.field] =
       el.dataset.field === 'seconds' || el.dataset.field === 'count' ? Number(el.value) || 1 : el.value;
@@ -4528,10 +4571,15 @@ document.addEventListener('change', (event) => {
     const page = block.pages[Number(el.dataset.page)];
     if (page) page[el.dataset.pageField] = el.value;
   }
-  else if (el.dataset.hrole !== undefined) {
-    if (!Array.isArray(block.roles)) block.roles = [];
-    const index = Number(el.dataset.hrole);
-    if (index >= 0 && index < block.roles.length) block.roles[index] = el.value;
+  else if (el.dataset.hpageAdd !== undefined) {
+    const page = hierarchyPages(block)[Number(el.dataset.hpageAdd)];
+    const name = String(el.value || '').trim();
+    if (!page || !name) return;
+    if (block.roles.some((role) => role.toLowerCase() === name.toLowerCase())) return toast('Ce rôle est déjà utilisé dans le bloc.', 'error');
+    page.roles.push(name);
+    hierarchyPages(block);
+    refreshHierarchyEditor(block);
+    return;
   }
   else if (el.dataset.option !== undefined) {
     const index = Number(el.dataset.option);

@@ -48,6 +48,7 @@ const activeFlowRuns = new Set();
 const pendingSelects = new Map();
 const pendingPages = new Map();
 const pendingHierarchy = new Map();
+const pendingHierarchyRoles = new Map();
 const pendingModals = new Map();
 const pendingAwaits = new Map();
 const pendingCaptchas = new Map();
@@ -1858,19 +1859,49 @@ async function collectHierarchyEntries(guild, roles) {
   });
 }
 
+function hierarchyPageDefs(board) {
+  const pages = Array.isArray(board?.pages) && board.pages.length
+    ? board.pages
+    : (Array.isArray(board?.roles) ? board.roles : []).map((role) => ({ title: '', roles: [role] }));
+  return pages
+    .map((page) => ({
+      title: String(page?.title || '').slice(0, 100),
+      roles: (Array.isArray(page?.roles) ? page.roles : []).map((role) => String(role || '')).filter(Boolean),
+    }))
+    .filter((page) => page.roles.length);
+}
+
+async function buildHierarchyBoardPages(board, guild) {
+  const pageDefs = hierarchyPageDefs(board);
+  if (!pageDefs.length) return [];
+  const names = [...new Set(pageDefs.flatMap((page) => page.roles))];
+  const entries = await collectHierarchyEntries(guild, names);
+  const byName = new Map(entries.map((entry) => [String(entry.role).toLowerCase(), entry]));
+  const grouped = pageDefs.map((page) => ({
+    title: page.title,
+    roles: page.roles.map((name) => byName.get(name.toLowerCase()) || { role: name, roleId: '', members: [] }),
+  }));
+  return buildHierarchyPages(grouped).pages;
+}
+
 function hierarchyPayload(board, pages, index) {
   const total = Math.max(1, pages.length);
   const current = Math.max(0, Math.min(total - 1, Number(index) || 0));
-  const page = pages[current] || { role: board.title, roleId: '', count: 0, chunk: 1, chunks: 1, members: [] };
-  const heading = page.chunks > 1 ? `${page.role} (${page.chunk}/${page.chunks})` : page.role;
+  const page = pages[current] || { title: board.title, sections: [], count: 0, chunk: 1, chunks: 1, members: [] };
+  const heading = `${page.title || board.title || 'Hiérarchie'}${page.chunks > 1 ? ` (${page.chunk}/${page.chunks})` : ''}`;
   const countLine = board.showCount === false ? '' : `**${page.count} membre${page.count > 1 ? 's' : ''}**`;
-  const list = page.members.length
-    ? page.members.map((member) => `• <@${member.id}>`).join('\n')
-    : '_Personne pour le moment._';
+  const sections = (page.sections || []).map((section) => {
+    const totalMembers = Number.isFinite(section.total) ? section.total : section.members.length;
+    const label = board.showCount === false ? `**${section.role}**` : `**${section.role}** · ${totalMembers}`;
+    const lines = section.members.length
+      ? section.members.map((member) => `• <@${member.id}>`).join('\n')
+      : '_Personne pour le moment._';
+    return `${label}${section.continued ? ' (suite)' : ''}\n${lines}`;
+  }).join('\n\n');
   const embed = new EmbedBuilder()
     .setColor(board.color || '#7c5cff')
     .setTitle(String(heading || board.title || 'Hiérarchie').slice(0, 256))
-    .setDescription([countLine, list].filter(Boolean).join('\n').slice(0, 4096))
+    .setDescription([countLine, sections].filter(Boolean).join('\n').slice(0, 4096))
     .setFooter({
       text: [
         String(board.footer || '').trim(),
@@ -1902,16 +1933,15 @@ function hierarchyPayload(board, pages, index) {
   );
 
   const rows = [new ActionRowBuilder().addComponents(nav)];
-  if (board.allowRemove !== false && page.roleId && page.members.length) {
-    rows.push(new ActionRowBuilder().addComponents(
-      new StringSelectMenuBuilder()
-        .setCustomId(`kfhierdel:${board.id}:${current}`.slice(0, 100))
-        .setPlaceholder('Retirer un membre de ce rôle…')
-        .addOptions(page.members.slice(0, 25).map((member) => ({
-          label: String(member.name || member.id).slice(0, 100),
-          value: member.id,
-        }))),
-    ));
+  const memberIds = [...new Set((page.members || []).map((member) => member.id))];
+  if (board.allowRemove !== false && memberIds.length) {
+    const menu = new UserSelectMenuBuilder()
+      .setCustomId(`kfhierdel:${board.id}:${current}`.slice(0, 100))
+      .setPlaceholder('Retirer un ou plusieurs membres…')
+      .setMinValues(1)
+      .setMaxValues(Math.min(10, memberIds.length));
+    menu.addDefaultUsers(...memberIds.slice(0, 25));
+    rows.push(new ActionRowBuilder().addComponents(menu));
   }
   return { embeds: [embed], components: rows };
 }
@@ -1924,8 +1954,7 @@ async function renderHierarchyBoard(board, index = 0) {
   const guild = client.guilds.cache.get(board.guildId);
   const channel = guild?.channels?.cache?.get(board.channelId);
   if (!guild || !channel) return null;
-  const entries = await collectHierarchyEntries(guild, board.roles);
-  const { pages } = buildHierarchyPages(entries);
+  const pages = await buildHierarchyBoardPages(board, guild);
   if (!pages.length) return null;
   return { pages, payload: hierarchyPayload(board, pages, index), channel, guild };
 }
@@ -2964,9 +2993,19 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
         }
         case 'hierarchy': {
           const target = resolveChannel(guild, output.channel) || channel;
-          if (!target || !guild || !Array.isArray(output.roles) || !output.roles.length) break;
-          const entries = await collectHierarchyEntries(guild, output.roles);
-          const { pages } = buildHierarchyPages(entries);
+          const pageDefs = (Array.isArray(output.pages) && output.pages.length ? output.pages : [])
+            .map((page) => ({
+              title: String(page?.title || ''),
+              roles: (Array.isArray(page?.roles) ? page.roles : []).map(String).filter(Boolean),
+            }))
+            .filter((page) => page.roles.length);
+          if (!target || !guild || !pageDefs.length) break;
+          const entries = await collectHierarchyEntries(guild, [...new Set(pageDefs.flatMap((page) => page.roles))]);
+          const byName = new Map(entries.map((entry) => [String(entry.role).toLowerCase(), entry]));
+          const { pages } = buildHierarchyPages(pageDefs.map((page) => ({
+            title: page.title,
+            roles: page.roles.map((name) => byName.get(name.toLowerCase()) || { role: name, roleId: '', members: [] }),
+          })));
           if (!pages.length) break;
           const board = {
             id: `h${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
@@ -2975,7 +3014,8 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
             messageId: '',
             flowId: flow.id,
             blockId: output.blockId,
-            roles: output.roles,
+            pages: pageDefs,
+            roles: pageDefs.flatMap((page) => page.roles),
             title: output.title,
             color: output.color,
             footer: output.footer,
@@ -3682,7 +3722,7 @@ async function handleInteraction(botId, interaction) {
     return;
   }
 
-  if (interaction.isStringSelectMenu() && interaction.customId.startsWith('kfhierdel:')) {
+  if (interaction.isUserSelectMenu() && interaction.customId.startsWith('kfhierdel:')) {
     const [, boardId, rawIndex] = interaction.customId.split(':');
     const found = findHierarchyBoard(boardId);
     if (!found) {
@@ -3693,32 +3733,70 @@ async function handleInteraction(botId, interaction) {
       await interaction.reply({ content: 'Il faut la permission « Gérer les rôles » pour retirer quelqu’un.', ephemeral: true }).catch(() => {});
       return;
     }
-    const memberId = String((interaction.values || [])[0] || '');
     const index = Math.max(0, Number(rawIndex) || 0);
     const rendered = await renderHierarchyBoard(found.board, index);
     const page = rendered?.pages?.[index];
-    if (!page?.roleId || !memberId) {
-      await interaction.reply({ content: 'Ce rôle n’est plus disponible, actualise le tableau.', ephemeral: true }).catch(() => {});
+    const memberIds = (interaction.values || []).map(String).filter(Boolean).slice(0, 10);
+    if (!page || !memberIds.length) {
+      await interaction.reply({ content: 'Cette page n’est plus disponible, actualise le tableau.', ephemeral: true }).catch(() => {});
       return;
     }
-    const targetMember = await interaction.guild?.members.fetch(memberId).catch(() => null);
-    if (!targetMember) {
-      await interaction.reply({ content: 'Ce membre n’est plus sur le serveur.', ephemeral: true }).catch(() => {});
+    const roles = [];
+    const seenRoles = new Set();
+    for (const section of page.sections || []) {
+      if (!section.roleId || seenRoles.has(section.roleId)) continue;
+      seenRoles.add(section.roleId);
+      roles.push({ id: section.roleId, name: section.role });
+    }
+    if (!roles.length) {
+      await interaction.reply({ content: 'Aucun rôle de cette page ne peut être retiré, actualise le tableau.', ephemeral: true }).catch(() => {});
       return;
     }
-    if (!targetMember.roles.cache.has(page.roleId)) {
-      await interaction.reply({ content: 'Ce membre n’a plus ce rôle.', ephemeral: true }).catch(() => {});
+    rememberPending(
+      pendingHierarchyRoles,
+      `${boardId}:${interaction.user.id}`,
+      { boardId, memberIds, index, roles },
+      180,
+    );
+    await interaction.reply({
+      content: `Quels rôles retirer à ${memberIds.map((id) => `<@${id}>`).join(', ')} ?`,
+      ephemeral: true,
+      components: [new ActionRowBuilder().addComponents(
+        new StringSelectMenuBuilder()
+          .setCustomId(`kfhierrole:${boardId}:${index}`.slice(0, 100))
+          .setPlaceholder('Choisir le ou les rôles…')
+          .setMinValues(1)
+          .setMaxValues(roles.length)
+          .addOptions(roles.slice(0, 25).map((role) => ({
+            label: String(role.name || role.id).slice(0, 100),
+            value: role.id,
+          }))),
+      )],
+    }).catch(() => {});
+    return;
+  }
+
+  if (interaction.isStringSelectMenu() && interaction.customId.startsWith('kfhierrole:')) {
+    const [, boardId] = interaction.customId.split(':');
+    const pending = takePending(pendingHierarchyRoles, `${boardId}:${interaction.user.id}`);
+    if (!pending) {
+      await interaction.reply({ content: 'Ce choix a expiré, recommence depuis le tableau.', ephemeral: true }).catch(() => {});
+      return;
+    }
+    const selected = new Set((interaction.values || []).map(String));
+    const roles = (pending.roles || []).filter((role) => selected.has(role.id));
+    if (!roles.length) {
+      await interaction.reply({ content: 'Choisis au moins un rôle.', ephemeral: true }).catch(() => {});
       return;
     }
     rememberPending(
       pendingHierarchy,
       `${boardId}:${interaction.user.id}`,
-      { boardId, memberId, roleId: page.roleId, roleName: page.role, index },
-      120,
+      { boardId, memberIds: pending.memberIds, index: pending.index, roles },
+      180,
     );
-    await interaction.reply({
-      content: `Retirer **${targetMember.displayName || targetMember.user?.username || 'ce membre'}** du rôle **${page.role}** ?`,
-      ephemeral: true,
+    await interaction.update({
+      content: `Retirer ${pending.memberIds.map((id) => `<@${id}>`).join(', ')} ${roles.length > 1 ? 'des rôles' : 'du rôle'} ${roles.map((role) => `**${role.name}**`).join(', ')} ?`,
       components: [new ActionRowBuilder().addComponents(
         new ButtonBuilder()
           .setCustomId(`kfhierok:${boardId}`.slice(0, 100))
@@ -4050,6 +4128,7 @@ async function handleInteraction(botId, interaction) {
 
     if (boardPrefix === 'kfhierko') {
       takePending(pendingHierarchy, `${boardArg}:${interaction.user.id}`);
+      takePending(pendingHierarchyRoles, `${boardArg}:${interaction.user.id}`);
       await interaction.update({ content: 'Retrait annulé.', components: [] }).catch(() => {});
       return;
     }
@@ -4066,23 +4145,46 @@ async function handleInteraction(botId, interaction) {
       }
       await interaction.deferReply({ ephemeral: true }).catch(() => {});
       const found = findHierarchyBoard(pending.boardId);
-      const targetMember = await interaction.guild?.members.fetch(pending.memberId).catch(() => null);
-      if (!found || !targetMember) {
-        await interaction.editReply({ content: 'Ce membre n’est plus disponible sur le serveur.' }).catch(() => {});
+      const memberIds = (pending.memberIds || (pending.memberId ? [pending.memberId] : [])).map(String);
+      const roles = Array.isArray(pending.roles) && pending.roles.length
+        ? pending.roles
+        : (pending.roleId ? [{ id: pending.roleId, name: pending.roleName }] : []);
+      if (!found || !memberIds.length || !roles.length) {
+        await interaction.editReply({ content: 'Ce retrait n’est plus disponible, actualise le tableau.' }).catch(() => {});
         return;
       }
-      const removed = await targetMember.roles.remove(pending.roleId, `Hiérarchie — retiré par ${interaction.user.tag || interaction.user.username}`)
-        .then(() => true)
-        .catch((error) => {
-          log(ensureRuntime(found.bot.id), 'warn', `Retrait du rôle impossible : ${error.message}`);
-          return false;
-        });
-      if (!removed) {
-        await interaction.editReply({ content: 'Je n’ai pas pu retirer ce rôle : vérifie que mon rôle est au-dessus de celui visé.' }).catch(() => {});
-        return;
+      const author = interaction.user.tag || interaction.user.username;
+      let removed = 0;
+      let failed = 0;
+      const names = [];
+      for (const memberId of memberIds) {
+        const targetMember = await interaction.guild?.members.fetch(memberId).catch(() => null);
+        if (!targetMember) {
+          failed += 1;
+          continue;
+        }
+        names.push(targetMember.displayName || targetMember.user?.username || 'Membre');
+        for (const role of roles) {
+          const ok = await targetMember.roles.remove(role.id, `Hiérarchie — retiré par ${author}`)
+            .then(() => true)
+            .catch((error) => {
+              log(ensureRuntime(found.bot.id), 'warn', `Retrait du rôle impossible : ${error.message}`);
+              return false;
+            });
+          if (ok) removed += 1;
+          else failed += 1;
+        }
       }
       await refreshHierarchyBoard(found.board, pending.index || 0).catch(() => {});
-      await interaction.editReply({ content: `✅ **${targetMember.displayName || targetMember.user?.username || 'Membre'}** a été retiré du rôle **${pending.roleName}**.` }).catch(() => {});
+      const roleLabel = roles.map((role) => `**${role.name}**`).join(', ');
+      const who = names.length ? names.map((name) => `**${name}**`).join(', ') : 'ce membre';
+      if (!removed) {
+        await interaction.editReply({ content: 'Je n’ai pas pu retirer ces rôles : vérifie que mon rôle est au-dessus de ceux visés.' }).catch(() => {});
+        return;
+      }
+      await interaction.editReply({
+        content: `✅ ${who} ${roles.length > 1 ? 'ont été retirés des rôles' : 'a été retiré du rôle'} ${roleLabel}.${failed ? ` (${failed} action(s) impossible(s))` : ''}`,
+      }).catch(() => {});
       return;
     }
 

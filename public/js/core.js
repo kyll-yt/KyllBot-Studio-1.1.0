@@ -14,7 +14,7 @@ const APP_CHANGELOG = [
     items: [
       'Salons : les listes de choix ne montrent que les vrais salons de ton serveur Discord ; les salons internes du studio n’apparaissent plus jamais, et le constructeur automatique ne garde plus rien après la page.',
       'Nouveau bloc « Pages » : plusieurs embeds dans un seul message, avec boutons Précédent / Suivant, menu de pages, indicateur « Page x/y » et délai de navigation (jusqu’à 20 pages).',
-      'Nouveau bloc « Hiérarchie » : une page par rôle avec la liste des membres, navigation, bouton Actualiser et mise à jour automatique toutes les 30 minutes (menu pour retirer un membre).',
+      'Bloc « Hiérarchie » : plusieurs rôles par page (titre de page facultatif, membres listés rôle par rôle) et retrait d’un ou plusieurs membres via un sélecteur de personne puis de rôles.',
       'Salons : les vrais salons de ton serveur Discord passent en premier ; ceux qui viennent seulement du studio sont rangés à part dans le groupe « ⚠️ Enregistrés, pas sur le serveur », et un salon disparu est isolé dans « ⚠️ Plus sur le serveur ».',
       'Nouveau thème « Personnalisé » dans Paramètres → Style du site : couleur principale, couleur secondaire, fond, panneaux, arrondi des cartes et intensité du halo.',
       'L’aperçu du thème libre est immédiat, puis le thème est enregistré avec ton studio et rechargé sur tous tes appareils.',
