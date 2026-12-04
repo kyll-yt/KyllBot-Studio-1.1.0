@@ -2249,7 +2249,7 @@ function renderHierarchy(block) {
         <div class="page-editor-fields">
           <input class="input" data-node="${block.id}" data-hpage-title="${index}" value="${esc(page.title || '')}" placeholder="Titre de la page (facultatif)">
           <div class="role-chips">
-            ${page.roles.map((role) => `<span class="role-chip">${esc(role)}<button type="button" class="role-chip-x" data-action="flow-del-hierarchy-page-role" data-id="${block.id}" data-page="${index}" data-role="${esc(role)}" title="Retirer ce rôle">${icon('x')}</button></span>`).join('')}
+            ${page.roles.map((role, roleIndex) => `<span class="role-chip"><button type="button" class="role-chip-move" data-action="flow-move-hierarchy-page-role" data-id="${block.id}" data-page="${index}" data-role-index="${roleIndex}" data-dir="-1" ${roleIndex === 0 ? 'disabled' : ''} title="Monter ce rôle">${icon('up')}</button>${esc(role)}<button type="button" class="role-chip-move" data-action="flow-move-hierarchy-page-role" data-id="${block.id}" data-page="${index}" data-role-index="${roleIndex}" data-dir="1" ${roleIndex === page.roles.length - 1 ? 'disabled' : ''} title="Descendre ce rôle">${icon('down')}</button><button type="button" class="role-chip-x" data-action="flow-del-hierarchy-page-role" data-id="${block.id}" data-page="${index}" data-role="${esc(role)}" title="Retirer ce rôle">${icon('x')}</button></span>`).join('')}
             ${page.roles.length ? '' : '<span class="hint">Aucun rôle : cette page ne sera pas publiée.</span>'}
           </div>
           <select class="select" data-node="${block.id}" data-hpage-add="${index}" ${available.length ? '' : 'disabled'}>
@@ -4128,6 +4128,19 @@ onAction('flow-del-hierarchy-page-role', (el) => {
   if (!page) return;
   const name = String(el.dataset.role || '').toLowerCase();
   page.roles = page.roles.filter((role) => role.toLowerCase() !== name);
+  hierarchyPages(block);
+  refreshHierarchyEditor(block);
+});
+
+onAction('flow-move-hierarchy-page-role', (el) => {
+  const block = flowNode(el.dataset.id);
+  if (!block || block.type !== 'hierarchy') return;
+  const page = hierarchyPages(block)[Number(el.dataset.page)];
+  if (!page) return;
+  const index = Number(el.dataset.roleIndex);
+  const target = index + (Number(el.dataset.dir) || 0);
+  if (index < 0 || index >= page.roles.length || target < 0 || target >= page.roles.length) return;
+  [page.roles[index], page.roles[target]] = [page.roles[target], page.roles[index]];
   hierarchyPages(block);
   refreshHierarchyEditor(block);
 });
