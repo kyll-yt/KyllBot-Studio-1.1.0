@@ -2931,12 +2931,15 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           const options = [...new Set((output.options || []).map((option) => String(option).trim()).filter(Boolean))]
             .slice(0, POLL_MAX_OPTIONS)
             .map((option) => option.slice(0, 80));
-          if (!target || options.length < 2) break;
+          if (!target || options.length < 2) {
+            log(runtime, 'warn', `Bloc « poll » ignoré : ${options.length < 2 ? 'il faut au moins 2 options' : 'salon introuvable'}.`);
+            break;
+          }
           const hours = Math.min(Math.max(Number(output.duration) || 24, 1), 168);
           const createdAt = Date.now();
           const poll = {
             flowId: flow.id,
-            blockId: output.blockId || block.id,
+            blockId: output.blockId || '',
             botId: bot.id,
             guildId: guild?.id || '',
             channelId: target.id,

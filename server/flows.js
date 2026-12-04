@@ -2246,7 +2246,7 @@ export async function runFlow(flow, input = {}) {
       }
       case 'poll': {
         const options = block.options.split(/\r?\n/).map((item) => item.trim()).filter(Boolean).slice(0, 10);
-        outputs.push({ kind: 'poll', channel: block.channel || ctx.channel, question: interpolate(block.question, ctx, vars), options, duration: block.duration, multiple: block.multiple });
+        outputs.push({ kind: 'poll', channel: block.channel || ctx.channel, question: interpolate(block.question, ctx, vars), options, duration: block.duration, multiple: block.multiple, blockId: block.id });
         entry.detail = `sondage · ${options.length} option(s)`;
         break;
       }
