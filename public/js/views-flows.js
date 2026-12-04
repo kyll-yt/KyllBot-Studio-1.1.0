@@ -2239,7 +2239,7 @@ function renderHierarchy(block) {
   const known = flowDiscord().roles.map((entry) => entry.name);
   return `<div class="button-editor-head">
       <b>${pages.length} page(s) · ${block.roles.length} rôle(s)</b>
-      <span>Plusieurs rôles possibles sur une même page</span>
+      <span>Un rôle par ligne · l'ordre de haut en bas est celui du message</span>
     </div>
     <div class="button-editor">
       ${pages.map((page, index) => {
@@ -2248,8 +2248,8 @@ function renderHierarchy(block) {
         <span class="variant-badge">${index + 1}</span>
         <div class="page-editor-fields">
           <input class="input" data-node="${block.id}" data-hpage-title="${index}" value="${esc(page.title || '')}" placeholder="Titre de la page (facultatif)">
-          <div class="role-chips">
-            ${page.roles.map((role, roleIndex) => `<span class="role-chip"><button type="button" class="role-chip-move" data-action="flow-move-hierarchy-page-role" data-id="${block.id}" data-page="${index}" data-role-index="${roleIndex}" data-dir="-1" ${roleIndex === 0 ? 'disabled' : ''} title="Monter ce rôle">${icon('up')}</button>${esc(role)}<button type="button" class="role-chip-move" data-action="flow-move-hierarchy-page-role" data-id="${block.id}" data-page="${index}" data-role-index="${roleIndex}" data-dir="1" ${roleIndex === page.roles.length - 1 ? 'disabled' : ''} title="Descendre ce rôle">${icon('down')}</button><button type="button" class="role-chip-x" data-action="flow-del-hierarchy-page-role" data-id="${block.id}" data-page="${index}" data-role="${esc(role)}" title="Retirer ce rôle">${icon('x')}</button></span>`).join('')}
+          <div class="hier-roles">
+            ${page.roles.map((role, roleIndex) => `<div class="hier-role-row"><span class="hier-role-rank">${roleIndex + 1}</span><span class="hier-role-name">${esc(role)}</span><span class="hier-role-actions"><button type="button" class="hier-role-btn" data-action="flow-move-hierarchy-page-role" data-id="${block.id}" data-page="${index}" data-role-index="${roleIndex}" data-dir="-1" ${roleIndex === 0 ? 'disabled' : ''} title="Monter ${esc(role)}" aria-label="Monter ${esc(role)}">${icon('up')}</button><button type="button" class="hier-role-btn" data-action="flow-move-hierarchy-page-role" data-id="${block.id}" data-page="${index}" data-role-index="${roleIndex}" data-dir="1" ${roleIndex === page.roles.length - 1 ? 'disabled' : ''} title="Descendre ${esc(role)}" aria-label="Descendre ${esc(role)}">${icon('down')}</button><button type="button" class="hier-role-btn danger" data-action="flow-del-hierarchy-page-role" data-id="${block.id}" data-page="${index}" data-role="${esc(role)}" title="Retirer ${esc(role)}" aria-label="Retirer ${esc(role)}">${icon('x')}</button></span></div>`).join('')}
             ${page.roles.length ? '' : '<span class="hint">Aucun rôle : cette page ne sera pas publiée.</span>'}
           </div>
           <select class="select" data-node="${block.id}" data-hpage-add="${index}" ${available.length ? '' : 'disabled'}>

@@ -21,7 +21,7 @@
 - `sanitizeFlow` (server/flows.js) convertit l'ancien format `roles: [...]` en pages d'un rôle.
 - Les pages sans rôle sont conservées telles quelles (50 pages max) pour ne pas perdre le travail de l'éditeur ; elles sont ignorées à l'envoi (`runFlow` filtre, `hierarchyPageDefs` filtre).
 - Un même rôle peut figurer sur plusieurs pages (dédoublonnage uniquement à l'intérieur d'une page) ; `block.roles` reste une liste plate sans doublon (première occurrence gardée).
-- L'ordre des rôles dans une page se règle dans l'éditeur (flèches haut/bas par pastille, `flow-move-hierarchy-page-role`) ; cet ordre est celui des sections du message Discord.
+- L'ordre des rôles dans une page se règle dans l'éditeur (un rôle par ligne, rang numéroté, flèches haut/bas, `flow-move-hierarchy-page-role`) ; cet ordre est celui des sections du message Discord.
 - `buildHierarchyPages` accepte les deux formes : liste plate (une page par rôle) ou pages groupées (`{ title, roles: [{ role, roleId, members }] }`). Une section trop longue continue sur la page suivante (`continued: true`, en-tête « (suite) »).
 - Retrait Discord : menu `UserSelectMenu` (`kfhierdel:<board>:<page>`) → choix des rôles de la page (`StringSelectMenu` `kfhierrole:`) → confirmation (`kfhierok:`/`kfhierko:`). Le retrait se fait membre par membre et rôle par rôle ; permission « Gérer les rôles » requise.
 
