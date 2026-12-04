@@ -31,6 +31,7 @@ import { decryptSecret } from './secrets.js';
 import { safeFetch } from './url-safety.js';
 import { activeDiscordServer, itemMatchesGuild, resolveDiscordServer, scopedServerId, upsertDiscordServer } from './discord.js';
 import { savedMessageHasEmbed } from './messages.js';
+import { POLL_MAX_OPTIONS, castPollVote, pollExpired, pollPayload, prunePolls } from './polls.js';
 import { scheduledMessageDue } from './scheduled.js';
 import { normalizePlanName } from './server-builder.js';
 import { addServicePenalty, applyServiceTokens, applyServiceTokensDeep, ensureServiceState, safeTimezone, serviceDisplayName, serviceEntry, servicePeriodLabel, serviceResetLabel, serviceTokens, serviceTotals } from './service.js';
@@ -2927,30 +2928,30 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
         }
         case 'poll': {
           const target = resolveChannel(guild, output.channel) || channel;
-          const options = [...new Set((output.options || []).map((option) => String(option).trim()).filter(Boolean))].slice(0, 10);
-          if (!target || !options.length) break;
-          if (options.length >= 2) {
-            try {
-              lastMessage = await target.send({
-                poll: {
-                  question: { text: String(output.question || 'Sondage').slice(0, 300) },
-                  answers: options.map((option) => ({ text: String(option).slice(0, 55) })),
-                  duration: Math.min(Math.max(Number(output.duration) || 24, 1), 768),
-                  allowMultiselect: Boolean(output.multiple),
-                },
-              });
-              lastChannel = target;
-              sent = true;
-              break;
-            } catch (error) {
-              log(runtime, 'warn', `Sondage natif indisponible : ${error.message}. Repli sur les réactions.`);
-            }
-          }
-          const text = `**${output.question || 'Sondage'}**\n${options.map((option, index) => `${index + 1}. ${option}`).join('\n')}`;
-          lastMessage = await sendInChunks((chunk) => target.send(chunk), { content: text });
-          for (let index = 0; index < Math.min(options.length, 9); index += 1) {
-            await lastMessage.react(`${index + 1}\u20e3`).catch(() => {});
-          }
+          const options = [...new Set((output.options || []).map((option) => String(option).trim()).filter(Boolean))]
+            .slice(0, POLL_MAX_OPTIONS)
+            .map((option) => option.slice(0, 80));
+          if (!target || options.length < 2) break;
+          const hours = Math.min(Math.max(Number(output.duration) || 24, 1), 168);
+          const createdAt = Date.now();
+          const poll = {
+            flowId: flow.id,
+            blockId: output.blockId || block.id,
+            botId: bot.id,
+            guildId: guild?.id || '',
+            channelId: target.id,
+            question: String(output.question || 'Sondage').slice(0, 300),
+            options,
+            multiple: Boolean(output.multiple),
+            votes: {},
+            createdAt,
+            endsAt: createdAt + hours * 3600000,
+          };
+          lastMessage = await target.send(pollPayload(poll));
+          if (!bot.polls || typeof bot.polls !== 'object') bot.polls = {};
+          bot.polls[lastMessage.id] = poll;
+          prunePolls(bot);
+          persist();
           lastChannel = target;
           sent = true;
           break;
@@ -4359,6 +4360,36 @@ async function handleInteraction(botId, interaction) {
       if (!result.interactionUsed && !interaction.replied && !interaction.deferred) {
         await interaction.reply({ content: 'Vérification réussie ✅', ephemeral: true }).catch(() => {});
       }
+      return;
+    }
+
+    if (prefix === 'kfpoll') {
+      const poll = bot.polls?.[interaction.message?.id];
+      if (!poll) {
+        await interaction.reply({ content: 'Ce sondage n’est plus disponible.', ephemeral: true }).catch(() => {});
+        return;
+      }
+      if (pollExpired(poll)) {
+        await interaction.update(pollPayload(poll, { closed: true })).catch(() => {});
+        await interaction
+          .followUp({ content: 'Ce sondage est terminé, les votes sont fermés.', ephemeral: true })
+          .catch(() => {});
+        return;
+      }
+      const picks = castPollVote(poll, interaction.user?.id, Number(rawIndex));
+      if (!picks) {
+        await interaction.reply({ content: 'Cette option n’existe plus dans le sondage.', ephemeral: true }).catch(() => {});
+        return;
+      }
+      persist();
+      await interaction.update(pollPayload(poll)).catch(() => {});
+      const label = poll.options[Number(rawIndex)];
+      await interaction
+        .followUp({
+          content: picks.length ? `Vote enregistré : **${label}** ✅` : `Vote retiré : **${label}**`,
+          ephemeral: true,
+        })
+        .catch(() => {});
       return;
     }
 

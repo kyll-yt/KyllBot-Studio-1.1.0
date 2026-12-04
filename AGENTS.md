@@ -79,6 +79,14 @@
 - `startHierarchyRefresher()` (index.js) : toutes les 60 s, `runHierarchyRefresh()` réédite les tableaux dont `lastRefreshAt` dépasse `refreshMinutes` (variable d'env `HIERARCHY_REFRESH=0` pour couper).
 - Retrait d'un membre : menu → confirmation éphémère `kfhierok:` / `kfhierko:`, état dans `pendingHierarchy` (clé `boardId:userId`, TTL 120 s). Exige `Gérer les rôles` côté membre **et** un rôle de bot au-dessus du rôle visé.
 
+## Bloc « Sondage » (poll)
+- Champs : `channel`, `question` (200), `options` (une par ligne, 10 max, 80 car. par option), `duration` (1–168 h), `multiple`.
+- Rendu Discord : message texte + **boutons** `kfpoll:<flow>:<bloc>:<index>` (5 par rangée), pourcentages recalculés à chaque clic — pas de sondage natif ni de réactions.
+- État persisté dans `bot.polls[messageId]` (`{ flowId, blockId, question, options, multiple, votes: { userId: [index] }, createdAt, endsAt }`) ; `publicBot` retire `polls` de la charge client.
+- Logique pure dans `server/polls.js` : `pollPayload` (contenu + boutons), `castPollVote` (bascule le vote, choix unique ou multiple), `pollTallies` (comptes + votants), `pollExpired`, `prunePolls` (30 jours / 200 sondages max).
+- Fin de sondage : à l'expiration (`endsAt`), le premier clic suivant réédite le message sans boutons (« Sondage terminé ») ; aucune tâche planifiée.
+- `interaction.update()` rafraîchit le message pour tout le monde, puis un `followUp` éphémère confirme « Vote enregistré / Vote retiré ».
+
 ## Sélecteurs de salons (vrais salons vs studio)
 - `discordChannelBuckets(discord)` (public/js/core.js) sépare les salons **réels** (ID neige Discord) des salons seulement connus du studio (modèle ou construction automatique, ID `ch-*`).
 - Les listes utilisent `.live` en priorité, rangent `.stored` dans le groupe « ⚠️ Enregistrés, pas sur le serveur » et isolent une valeur enregistrée introuvable dans « ⚠️ Plus sur le serveur » (`flowSelectGroups`).

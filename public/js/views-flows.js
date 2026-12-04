@@ -54,7 +54,7 @@ const FLOW_BLOCKS = {
   ai: { label: 'Réponse IA', icon: 'spark', tone: 'cyan', group: 'message', hint: 'Répond sans clé API obligatoire' },
   image: { label: 'Image / GIF', icon: 'file', tone: 'cyan', group: 'message', hint: 'Envoie une image ou un GIF' },
   music: { label: 'Musique', icon: 'music', tone: 'pink', group: 'technique', hint: 'Joue un son en vocal ou en privé' },
-  poll: { label: 'Sondage', icon: 'chart', tone: 'amber', group: 'interaction', hint: 'Crée un sondage natif Discord' },
+  poll: { label: 'Sondage', icon: 'chart', tone: 'amber', group: 'interaction', hint: 'Sondage à boutons avec pourcentages en direct' },
   select: { label: 'Menu déroulant', icon: 'cursor', tone: 'violet', group: 'interaction', hint: 'Menu de choix interactif' },
   pages: { label: 'Pages', icon: 'layers', tone: 'violet', group: 'interaction', hint: 'Embed multi-pages avec navigation' },
   hierarchy: { label: 'Hiérarchie', icon: 'users', tone: 'green', group: 'gestion', hint: 'Membres par rôle, plusieurs rôles par page, actualisée' },
@@ -1438,7 +1438,7 @@ function flowBlockRows(block) {
     case 'music':
       return flowSummaryRows([['Action', block.action === 'stop' ? 'arrêter' : 'jouer'], ['Mode', block.mode === 'personal' ? 'privé' : 'vocal'], ['Source', block.url]]);
     case 'poll':
-      return flowSummaryRows([['Question', block.question], ['Options', `${flowOptions(block.options).length}`], ['Durée', `${block.duration || 24} h`]]);
+      return flowSummaryRows([['Question', block.question], ['Options', `${flowOptions(block.options).length} bouton(s)`], ['Durée', `${block.duration || 24} h`], ['Votes', block.multiple ? 'plusieurs choix' : 'un choix']]);
     case 'select': {
       const state = selectOptionState(block);
       const active = state.labels.filter((_, index) => !state.disabled[index]).length;

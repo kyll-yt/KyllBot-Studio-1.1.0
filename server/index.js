@@ -580,7 +580,7 @@ function publicSavedMessage(message) {
 }
 
 function publicBot(bot) {
-  const { tokenHash, tokenEnc, aiLog, builderHistory, ...rest } = bot;
+  const { tokenHash, tokenEnc, aiLog, builderHistory, polls, ...rest } = bot;
   return {
     ...rest,
     scheduledMessages: (bot.scheduledMessages || []).map((message) => ({
