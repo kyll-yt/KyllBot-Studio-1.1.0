@@ -2927,12 +2927,19 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           break;
         }
         case 'poll': {
-          const target = resolveChannel(guild, output.channel) || channel;
           const options = [...new Set((output.options || []).map((option) => String(option).trim()).filter(Boolean))]
             .slice(0, POLL_MAX_OPTIONS)
             .map((option) => option.slice(0, 80));
-          if (!target || options.length < 2) {
-            log(runtime, 'warn', `Bloc « poll » ignoré : ${options.length < 2 ? 'il faut au moins 2 options' : 'salon introuvable'}.`);
+          const targets = [resolveChannel(guild, output.channel), channel]
+            .filter((entry) => entry && typeof entry.send === 'function')
+            .filter((entry, index, list) => list.indexOf(entry) === index);
+          if (!targets.length) {
+            log(runtime, 'warn', `Bloc « poll » ignoré : aucun salon disponible pour le bloc ${output.blockId || '?'}.`);
+            break;
+          }
+          if (options.length < 2) {
+            log(runtime, 'warn', `Bloc « poll » ignoré : il faut au moins 2 options (bloc ${output.blockId || '?'}).`);
+            await targets[0].send({ content: '⚠️ **Sondage** : ajoute au moins 2 options dans le bloc.' }).catch(() => {});
             break;
           }
           const hours = Math.min(Math.max(Number(output.duration) || 24, 1), 168);
@@ -2942,7 +2949,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
             blockId: output.blockId || '',
             botId: bot.id,
             guildId: guild?.id || '',
-            channelId: target.id,
+            channelId: targets[0].id,
             question: String(output.question || 'Sondage').slice(0, 300),
             options,
             multiple: Boolean(output.multiple),
@@ -2950,12 +2957,26 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
             createdAt,
             endsAt: createdAt + hours * 3600000,
           };
-          lastMessage = await target.send(pollPayload(poll));
+          let delivered = null;
+          for (const entry of targets) {
+            try {
+              delivered = await entry.send(pollPayload(poll));
+              lastChannel = entry;
+              break;
+            } catch (error) {
+              log(runtime, 'warn', `Sondage : envoi impossible dans #${entry.name || entry.id} (${error.message}).`);
+            }
+          }
+          if (!delivered) {
+            log(runtime, 'warn', 'Sondage non envoyé : aucun salon accessible par le bot.');
+            break;
+          }
+          lastMessage = delivered;
+          poll.channelId = delivered.channelId || poll.channelId;
           if (!bot.polls || typeof bot.polls !== 'object') bot.polls = {};
-          bot.polls[lastMessage.id] = poll;
+          bot.polls[delivered.id] = poll;
           prunePolls(bot);
           persist();
-          lastChannel = target;
           sent = true;
           break;
         }
