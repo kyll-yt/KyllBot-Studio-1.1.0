@@ -3711,8 +3711,12 @@ async function handleInteraction(botId, interaction) {
       await replyInteractionInChunks(interaction, commandPayload(command, { guild, member, interaction, client: ensureRuntime(botId).client }));
       bumpCommand(ws, bot, command, 'discord:slash', interaction.user);
     } else if (slashFlows.length) {
-      // Acknowledge immediately so a flow that only sends channel messages does not leave the slash command hanging.
-      await interaction.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
+      // Deferring kills the window in which a modal can be opened, so flows with a form stay undeferred.
+      const hasModal = slashFlows.some((entry) => (entry.blocks || []).some((item) => item.type === 'modal'));
+      if (!hasModal) {
+        // Acknowledge immediately so a flow that only sends channel messages does not leave the slash command hanging.
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
+      }
     }
     let flowUsedInteraction = false;
     let flowSent = false;
@@ -3723,10 +3727,9 @@ async function handleInteraction(botId, interaction) {
       bumpFlow(ws, bot, flow, 'discord:slash', interaction.user);
     }
     if (!command && slashFlows.length && !flowUsedInteraction) {
-      if (flowSent) {
-        if (interaction.deferred) await interaction.deleteReply().catch(() => {});
-      } else if (interaction.deferred) {
-        await interaction.editReply({ content: 'Flux exécuté.' }).catch(() => {});
+      if (interaction.deferred) {
+        if (flowSent) await interaction.deleteReply().catch(() => {});
+        else await interaction.editReply({ content: 'Flux exécuté.' }).catch(() => {});
       } else if (!interaction.replied) {
         await interaction.reply({ content: 'Flux exécuté.', ephemeral: true }).catch(() => {});
       }
