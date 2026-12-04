@@ -19,7 +19,7 @@
 ## Bloc Hiérarchie (pages + retrait)
 - Modèle : `block.pages = [{ title, roles: ['Admin', 'Modérateur'] }]`. Plusieurs rôles par page, un rôle ne peut apparaître que sur une page (dédupliqué côté serveur). `block.roles` reste la liste plate reconstruite pour la compatibilité.
 - `sanitizeFlow` (server/flows.js) convertit l'ancien format `roles: [...]` en pages d'un rôle.
-- Les pages sans rôle sont conservées telles quelles (25 pages max) pour ne pas perdre le travail de l'éditeur ; elles sont ignorées à l'envoi (`runFlow` filtre, `hierarchyPageDefs` filtre).
+- Les pages sans rôle sont conservées telles quelles (50 pages max) pour ne pas perdre le travail de l'éditeur ; elles sont ignorées à l'envoi (`runFlow` filtre, `hierarchyPageDefs` filtre).
 - Un même rôle peut figurer sur plusieurs pages (dédoublonnage uniquement à l'intérieur d'une page) ; `block.roles` reste une liste plate sans doublon (première occurrence gardée).
 - `buildHierarchyPages` accepte les deux formes : liste plate (une page par rôle) ou pages groupées (`{ title, roles: [{ role, roleId, members }] }`). Une section trop longue continue sur la page suivante (`continued: true`, en-tête « (suite) »).
 - Retrait Discord : menu `UserSelectMenu` (`kfhierdel:<board>:<page>`) → choix des rôles de la page (`StringSelectMenu` `kfhierrole:`) → confirmation (`kfhierok:`/`kfhierko:`). Le retrait se fait membre par membre et rôle par rôle ; permission « Gérer les rôles » requise.
@@ -69,7 +69,7 @@
 - Variables interpolées une seule fois à l'envoi : les pages stockées dans `pendingPages` gardent le texte résolu.
 
 ## Bloc « Hiérarchie » (hierarchy)
-- `roles[]` = noms de rôles (ordre = ordre des pages), 25 max (`MAX_HIERARCHY_ROLES`), normalisés (sans `@`, sans doublon, vides retirés) dans `normalizeBlock`.
+- `roles[]` = noms de rôles (liste plate dédoublonnée, ordre des pages), 200 max (`MAX_HIERARCHY_ROLES`), normalisés (sans `@`, sans doublon dans une page, vides retirés) dans `normalizeBlock` ; `pages[]` = 50 max (`MAX_HIERARCHY_PAGES`).
 - Autres champs : `channel`, `title` (100), `color`, `footer`, `showCount`, `allowRemove`, `refreshMinutes` (5–1440, défaut 30).
 - Sortie `kind: 'hierarchy'` : le flux **continue** après l'envoi, comme `pages`.
 - `buildHierarchyPages(entries, { maxChars })` (server/flows.js, exporté, pur) : trie les membres par nom, découpe en pages ≤ 3800 caractères — **aucune limite de membres**, un rôle très rempli continue sur `Rôle (2/3)`.

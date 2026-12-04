@@ -103,8 +103,8 @@ export const OPERATORS = {
 const MAX_BLOCKS = 200;
 const MAX_BUTTONS = 5;
 const MAX_PAGES = 20;
-const MAX_HIERARCHY_ROLES = 25;
-const MAX_HIERARCHY_PAGES = 25;
+const MAX_HIERARCHY_ROLES = 200;
+const MAX_HIERARCHY_PAGES = 50;
 const MAX_STEPS = 400;
 
 const str = (value, max = 300) => String(value ?? '').trim().slice(0, max);

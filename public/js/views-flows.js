@@ -2265,7 +2265,7 @@ function renderHierarchy(block) {
       </div>`;
       }).join('')}
     </div>
-    <button class="link-btn" data-action="flow-add-hierarchy-page" data-id="${block.id}" ${pages.length >= 25 ? 'disabled' : ''}>${icon('plus')} Ajouter une page</button>`;
+    <button class="link-btn" data-action="flow-add-hierarchy-page" data-id="${block.id}" ${pages.length >= 50 ? 'disabled' : ''}>${icon('plus')} Ajouter une page</button>`;
 }
 
 function renderTicketButtons(block) {
@@ -4093,7 +4093,7 @@ onAction('flow-add-hierarchy-page', (el) => {
   const block = flowNode(el.dataset.id);
   if (!block || block.type !== 'hierarchy') return;
   const pages = hierarchyPages(block);
-  if (pages.length >= 25) return toast('25 pages maximum par bloc.', 'error');
+  if (pages.length >= 50) return toast('50 pages maximum par bloc.', 'error');
   pages.push({ title: '', roles: [] });
   refreshHierarchyEditor(block);
 });
@@ -4575,6 +4575,7 @@ document.addEventListener('change', (event) => {
     const page = hierarchyPages(block)[Number(el.dataset.hpageAdd)];
     const name = String(el.value || '').trim();
     if (!page || !name) return;
+    if (block.roles.length >= 200) return toast('200 rôles maximum par bloc.', 'error');
     if (page.roles.some((role) => role.toLowerCase() === name.toLowerCase())) return toast('Ce rôle est déjà sur cette page.', 'error');
     page.roles.push(name);
     hierarchyPages(block);
