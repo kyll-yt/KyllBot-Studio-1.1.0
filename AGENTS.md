@@ -112,6 +112,14 @@
 - `publicBot` retire `flowDatabase` de la charge client (données par membre, pas besoin dans le navigateur).
 - Astuce historique durable : `get` `hist-{{user.id}}` → variable `historique`, bloc Nombre aléatoire avec `historyVariable: historique` + `unique`, puis `set` `hist-{{user.id}}` = `{{historique}}`.
 
+## Bloc « Page de validation » (checklist)
+- Champs : `channel`, `title`, `intro`, `buttonLabel`, `rows` (une personne par ligne : `Nom | @mention` ou `Nom | ID`), `acceptText`/`denyText` (MP), `acceptLinkUrl`/`denyLinkUrl` + `linkLabel` (bouton lien dans le MP).
+- Runtime (`server/discord-runtime.js`, `case 'checklist'`) : résout chaque ligne via `resolveMember`, crée la session `createChecklist(bot, …)` (stockée dans `bot.checklists[token]`, TTL 14 j, max 120/bot), puis poste un embed + bouton lien vers `${PUBLIC_URL}/c/<token>`.
+- Routes publiques (`server/index.js`) : `GET /c/:token` (page, `no-store`, `noindex`) et `POST /c/:token/mark` (`{ row, action: 'ok'|'no' }`, limite 40 req/min/IP). `markChecklist` enregistre l'état puis envoie le MP au membre via `sendBotDirectMessage` (bot hors ligne → `delivered.ok = false`, l'état est quand même gardé).
+- Page : `server/checklists.js` (`renderChecklistPage`) + `public/js/checklist.js` (le CSP `script-src 'self'` interdit les scripts inline).
+- Jetons des MP : `{{name}}`, `{{member}}`, `{{title}}`.
+- `publicBot()` exclut `checklists` : les jetons ne doivent jamais partir vers le client.
+
 ## Bloc « Service : retirer une personne » (serviceRemove)
 - Champs : `target` (ID, mention, pseudo ou variable ; défaut `{{user.mention}}`), `mode` (`stop` = arrêter le chrono en gardant le temps, `clear` = supprimer la personne du service), `channel`, `text`, `emptyText`, `notFoundText`, `ephemeral`, `dm`, `silent`.
 - Runtime : `resolveMember(guild, target)` puis repli sur `state.members` (ID ou nom) pour les membres partis ; `stop` ajoute le temps écoulé à `serviceMs`, `clear` supprime l'entrée ; puis `persist()` + `refreshServicePanels`.

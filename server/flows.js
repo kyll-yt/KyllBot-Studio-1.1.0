@@ -1,6 +1,7 @@
 import { askAI } from './ai.js';
 import { newId } from './db.js';
 import { localAIResponse } from './local-ai.js';
+import { CHECKLIST_MAX_ROWS, parseChecklistRows } from './checklists.js';
 
 /* ------------------------------------------------------------------ */
 /* vocabulaire                                                         */
@@ -27,6 +28,7 @@ export const BLOCKS = {
   button: { label: 'Boutons interactifs', group: 'message' },
   react: { label: 'Ajouter une réaction', group: 'message' },
   random: { label: 'Variante aléatoire', group: 'message' },
+  checklist: { label: 'Page de validation (✅/❌)', group: 'message' },
   role: { label: 'Rôle', group: 'gestion' },
   channel: { label: 'Créer un salon', group: 'gestion' },
   pin: { label: 'Épingler le message', group: 'gestion' },
@@ -498,6 +500,20 @@ function normalizeBlock(block) {
         buttons: source.slice(0, MAX_BUTTONS).map(normalizeButton),
       };
     }
+    case 'checklist':
+      return {
+        ...base,
+        channel: str(block?.channel, 60),
+        title: str(block?.title, 80) || 'Validation',
+        intro: str(block?.intro, 400),
+        buttonLabel: str(block?.buttonLabel, 80) || 'Ouvrir la page',
+        rows: String(block?.rows || '').split(/\r?\n/).slice(0, CHECKLIST_MAX_ROWS).join('\n'),
+        acceptText: str(block?.acceptText, 900),
+        denyText: str(block?.denyText, 900),
+        linkLabel: str(block?.linkLabel, 80),
+        acceptLinkUrl: str(block?.acceptLinkUrl, 400),
+        denyLinkUrl: str(block?.denyLinkUrl, 400),
+      };
     case 'react':
       return { ...base, emoji: str(block?.emoji, 8) || '👍' };
     case 'random': {
@@ -1970,6 +1986,30 @@ export async function runFlow(flow, input = {}) {
         outputs.push({ kind: 'buttons', channel: block.channel || ctx.channel, buttons, blockId: block.id });
         next = null;
         entry.detail = `${buttons.length} bouton(s) · en attente d’un clic · ${buttons.map((button) => button.label).join(', ')}`;
+        break;
+      }
+      case 'checklist': {
+        const rows = parseChecklistRows(interpolate(block.rows, ctx, vars));
+        outputs.push({
+          kind: 'checklist',
+          channel: block.channel || ctx.channel,
+          blockId: block.id,
+          title: interpolate(block.title, ctx, vars),
+          intro: interpolate(block.intro, ctx, vars),
+          buttonLabel: interpolate(block.buttonLabel, ctx, vars),
+          rows,
+          accept: {
+            text: interpolate(block.acceptText, ctx, vars),
+            linkLabel: interpolate(block.linkLabel, ctx, vars),
+            linkUrl: interpolate(block.acceptLinkUrl, ctx, vars),
+          },
+          deny: {
+            text: interpolate(block.denyText, ctx, vars),
+            linkLabel: interpolate(block.linkLabel, ctx, vars),
+            linkUrl: interpolate(block.denyLinkUrl, ctx, vars),
+          },
+        });
+        entry.detail = `page de validation · ${rows.length} personne(s)`;
         break;
       }
       case 'react': {

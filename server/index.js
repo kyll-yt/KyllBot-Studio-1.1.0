@@ -55,6 +55,7 @@ import {
   listBotGuilds,
   refreshBotSnapshots,
   runAutomationTrigger,
+  sendBotDirectMessage,
   sendSavedMessageNow,
   sendScheduledMessageNow,
   sendTestMessage,
@@ -68,6 +69,7 @@ import {
   testBotConnection,
   validateDiscordToken,
 } from './discord-runtime.js';
+import { findChecklist, markChecklist, renderChecklistNotFound, renderChecklistPage } from './checklists.js';
 import {
   OWNER_LIMITS,
   canAttemptOwnerUnlock,
@@ -580,7 +582,7 @@ function publicSavedMessage(message) {
 }
 
 function publicBot(bot) {
-  const { tokenHash, tokenEnc, aiLog, builderHistory, polls, flowDatabase, ...rest } = bot;
+  const { tokenHash, tokenEnc, aiLog, builderHistory, polls, flowDatabase, checklists, ...rest } = bot;
   return {
     ...rest,
     scheduledMessages: (bot.scheduledMessages || []).map((message) => ({
@@ -3079,6 +3081,44 @@ app.delete(
     db.feedback = (db.feedback || []).filter((entry) => entry.id !== item.id);
     persist();
     res.json({ ok: true });
+  }),
+);
+
+/* ------------------------------------------------------------------ */
+/* pages publiques de validation (bloc « Page de validation »)          */
+/* ------------------------------------------------------------------ */
+
+const checklistHits = new Map();
+
+function checklistRateLimited(ip) {
+  const key = String(ip || 'inconnu');
+  const now = Date.now();
+  const hits = (checklistHits.get(key) || []).filter((at) => now - at < 60000);
+  hits.push(now);
+  checklistHits.set(key, hits);
+  if (checklistHits.size > 5000) checklistHits.clear();
+  return hits.length > 40;
+}
+
+app.get('/c/:token', (req, res) => {
+  const found = findChecklist(req.params.token);
+  res.set('Cache-Control', 'no-store');
+  res.set('X-Robots-Tag', 'noindex');
+  res.type('html');
+  if (!found) return res.status(404).send(renderChecklistNotFound());
+  return res.send(renderChecklistPage(found.checklist));
+});
+
+app.post(
+  '/c/:token/mark',
+  wrap(async (req, res) => {
+    if (checklistRateLimited(req.ip)) {
+      return res.status(429).json({ ok: false, error: 'Trop de clics, réessaie dans une minute.' });
+    }
+    const body = req.body || {};
+    const result = await markChecklist(req.params.token, body.row, body.action, sendBotDirectMessage);
+    if (!result.ok) return res.status(result.status || 400).json({ ok: false, error: result.error });
+    return res.json({ ok: true, row: result.row, delivered: result.delivered });
   }),
 );
 

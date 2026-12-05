@@ -23,6 +23,7 @@ const FLOW_BLOCKS = {
   button: { label: 'Boutons', icon: 'cursor', tone: 'violet', group: 'message', hint: 'Jusqu’à 5 boutons cliquables' },
   react: { label: 'Réaction', icon: 'smile', tone: 'grey', group: 'message', hint: 'Ajoute un emoji' },
   random: { label: 'Variantes', icon: 'shuffle', tone: 'pink', group: 'message', hint: 'Réponses aléatoires pondérées' },
+  checklist: { label: 'Page de validation (✅/❌)', icon: 'check', tone: 'green', group: 'message', hint: 'Message + bouton vers une page où valider des personnes' },
   role: { label: 'Rôle', icon: 'shield', tone: 'green', group: 'gestion', hint: 'Ajoute ou retire un rôle' },
   channel: { label: 'Salon', icon: 'hashtag', tone: 'green', group: 'gestion', hint: 'Crée un salon textuel ou vocal' },
   pin: { label: 'Épingler', icon: 'pin', tone: 'green', group: 'gestion', hint: 'Épingle le message' },
@@ -664,6 +665,20 @@ function flowNewBlock(type, x = 120, y = 120) {
         tts: false,
         silent: false,
         suppressEmbeds: false,
+      };
+    case 'checklist':
+      return {
+        ...base,
+        channel: '',
+        title: 'Validation',
+        intro: 'Clique sur ✅ ou ❌ pour chaque personne.',
+        buttonLabel: 'Ouvrir la page',
+        rows: '',
+        acceptText: '✅ {{name}}, c’est validé !',
+        denyText: '❌ {{name}}, ce n’est pas validé.',
+        linkLabel: 'Ouvrir',
+        acceptLinkUrl: '',
+        denyLinkUrl: '',
       };
     case 'react':
       return { ...base, emoji: '👍' };
@@ -1405,6 +1420,13 @@ function flowBlockRows(block) {
         ['Action', buttons.some((button) => button.url) ? 'lien' : 'interaction'],
       ]);
     }
+    case 'checklist':
+      return flowSummaryRows([
+        ['Page', block.title || 'Validation'],
+        ['Bouton', block.buttonLabel || 'Ouvrir la page'],
+        ['Personnes', String(String(block.rows || '').split('\n').filter((line) => line.trim()).length)],
+        ['Salon', block.channel || 'salon du déclencheur'],
+      ]);
     case 'react':
       return flowSummaryRows([['Emoji', block.emoji || '👍']]);
     case 'random':
@@ -2613,6 +2635,24 @@ function renderNodeFieldsDirect(block) {
         <p class="hint">Le flux s’arrête après l’envoi et reprend quand un bouton est cliqué. « Flux déclenché » permet de lancer un autre flux.</p>
         <button class="link-btn" data-action="flow-add-button" data-id="${block.id}">${icon('plus')} Ajouter un bouton</button>`;
     }
+    case 'checklist':
+      return `<div class="fld-row">
+          ${nodeField('Salon', flowChannelSelect(bind('channel'), block.channel, { emptyLabel: 'Salon du déclencheur' }), 'grow')}
+          ${nodeField('Bouton', `<input class="input" ${bind('buttonLabel')} value="${esc(block.buttonLabel || '')}" placeholder="Ouvrir la page">`, 'grow')}
+        </div>
+        ${nodeField('Titre de la page', `<input class="input" ${bind('title')} value="${esc(block.title || '')}" placeholder="Validation">`)}
+        ${nodeField('Introduction', `<textarea class="textarea" rows="2" ${bind('intro')} placeholder="Clique sur ✅ ou ❌ pour chaque personne.">${esc(block.intro || '')}</textarea>`)}
+        ${nodeField('Personnes (une par ligne : Nom | @mention)', `<textarea class="textarea" rows="7" ${bind('rows')} placeholder="Léa | @lea&#10;Noah | 123456789012345678">${esc(block.rows || '')}</textarea>`)}
+        <div class="fld-row">
+          ${nodeField('MP si ✅', `<textarea class="textarea" rows="3" ${bind('acceptText')} placeholder="✅ {{name}}, c’est validé !">${esc(block.acceptText || '')}</textarea>`, 'grow')}
+          ${nodeField('MP si ❌', `<textarea class="textarea" rows="3" ${bind('denyText')} placeholder="❌ {{name}}, ce n’est pas validé.">${esc(block.denyText || '')}</textarea>`, 'grow')}
+        </div>
+        <div class="fld-row">
+          ${nodeField('Bouton du MP ✅ (lien)', `<input class="input" ${bind('acceptLinkUrl')} value="${esc(block.acceptLinkUrl || '')}" placeholder="https://…">`, 'grow')}
+          ${nodeField('Bouton du MP ❌ (lien)', `<input class="input" ${bind('denyLinkUrl')} value="${esc(block.denyLinkUrl || '')}" placeholder="https://…">`, 'grow')}
+        </div>
+        ${nodeField('Texte du bouton du MP', `<input class="input" ${bind('linkLabel')} value="${esc(block.linkLabel || '')}" placeholder="Ouvrir">`)}
+        <p class="hint">Le bot poste un message avec un bouton vers une page web privée. Sur la page, chaque personne a ✅ et ❌ : ✅ envoie le MP « si ✅ », ❌ envoie le MP « si ❌ » (laisse vide pour ne rien envoyer). Jetons : <code>{{name}}</code>, <code>{{member}}</code>, <code>{{title}}</code>.</p>`;
     case 'react':
       return nodeField('Emoji', `<input class="input" ${bind('emoji')} value="${esc(block.emoji || '')}" placeholder="👍">`, 'shrink');
     case 'random':

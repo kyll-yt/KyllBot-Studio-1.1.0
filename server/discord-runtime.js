@@ -24,6 +24,7 @@ import {
 import { Readable } from 'node:stream';
 import ffmpegPath from 'ffmpeg-static';
 import { db, persist } from './db.js';
+import { createChecklist, publicBaseUrl } from './checklists.js';
 import { recordEvent } from './activity.js';
 import { activeSelectOptions, buildHierarchyPages, formatDuration, formatSignedDuration, normalizeModalFields, parseDurationInput, runFlow } from './flows.js';
 import { aiHistoryKey, appendAIConversation, readAIHistory, rememberAIMessage } from './ai.js';
@@ -212,6 +213,25 @@ function log(runtime, level, message) {
   if (level === 'error') console.error(prefix, message);
   else if (level === 'warn') console.warn(prefix, message);
   else console.log(prefix, message);
+}
+
+export async function sendBotDirectMessage({ botId, guildId, memberId, payload }) {
+  const runtime = runtimes.get(botId);
+  const client = runtime?.client;
+  if (!client) return { ok: false, reason: 'Bot hors ligne.' };
+  const id = String(memberId || '').trim();
+  if (!/^\d{17,20}$/.test(id)) return { ok: false, reason: 'Destinataire invalide.' };
+  const guild = client.guilds?.cache?.get?.(String(guildId || '')) || null;
+  let target = guild?.members?.cache?.get?.(id) || null;
+  if (!target && guild?.members?.fetch) target = await guild.members.fetch(id).catch(() => null);
+  if (!target) target = await client.users.fetch(id).catch(() => null);
+  if (!target) return { ok: false, reason: 'Membre introuvable.' };
+  try {
+    const message = await target.send(payload);
+    return { ok: true, messageId: message?.id || null };
+  } catch (error) {
+    return { ok: false, reason: String(error?.message || 'Envoi impossible.').slice(0, 200) };
+  }
 }
 
 export function getBotRuntime(botId) {
@@ -2214,6 +2234,60 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
             { vars: result.variables },
             3600,
           );
+          sent = true;
+          break;
+        }
+        case 'checklist': {
+          const target = resolveChannel(guild, output.channel) || channel;
+          if (!target) {
+            log(runtime, 'warn', `Bloc « page de validation » ignoré : salon introuvable (bloc ${output.blockId || '?'}).`);
+            break;
+          }
+          const rows = [];
+          for (const row of output.rows || []) {
+            const found = await resolveMember(guild, row.ref);
+            rows.push({
+              name: row.name || serviceDisplayName(found, found?.user) || row.ref,
+              memberId: found?.id || row.ref.match(/\d{17,20}/)?.[0] || '',
+              state: null,
+            });
+          }
+          const base = publicBaseUrl();
+          if (!base) log(runtime, 'warn', 'PUBLIC_URL manquant : le lien de la page de validation ne sera pas cliquable.');
+          const checklist = createChecklist(bot, {
+            flowId: flow.id,
+            blockId: output.blockId,
+            guildId: guild?.id || 'dm',
+            channelId: target.id,
+            title: output.title,
+            intro: output.intro,
+            rows,
+            accept: output.accept,
+            deny: output.deny,
+          });
+          const url = `${base}/c/${checklist.token}`;
+          const embed = new EmbedBuilder()
+            .setColor(0x7c5cff)
+            .setTitle(String(checklist.title || 'Validation').slice(0, 250))
+            .setDescription(
+              String(output.intro || 'Clique sur le bouton ci-dessous pour ouvrir la page de validation.').slice(0, 4000),
+            )
+            .setFooter({ text: `${rows.length} personne(s) à valider` });
+          const payload = { embeds: [embed] };
+          if (base) {
+            payload.components = [
+              new ActionRowBuilder().addComponents(
+                new ButtonBuilder()
+                  .setStyle(ButtonStyle.Link)
+                  .setURL(url)
+                  .setLabel(String(output.buttonLabel || 'Ouvrir la page').slice(0, 80)),
+              ),
+            ];
+          } else {
+            payload.content = url;
+          }
+          lastMessage = await target.send(payload);
+          lastChannel = target;
           sent = true;
           break;
         }
