@@ -63,6 +63,7 @@ export const BLOCKS = {
   hierarchy: { label: 'Hiérarchie', group: 'gestion' },
   modal: { label: 'Formulaire', group: 'interaction' },
   giveaway: { label: 'Giveaway', group: 'interaction' },
+  event: { label: 'Événement', group: 'interaction' },
   await: { label: 'Attendre interaction', group: 'interaction' },
   accountCheck: { label: 'Vérifier le compte', group: 'moderation' },
   automationRun: { label: 'Lancer une automatisation', group: 'moderation' },
@@ -972,9 +973,45 @@ function normalizeBlock(block) {
     case 'randomNumber':
       return {
         ...base,
+        mode: ['number', 'decimal', 'letter', 'list', 'dice', 'coin'].includes(block?.mode) ? block.mode : 'number',
         min: num(block?.min, -100000, 100000, 1),
         max: num(block?.max, -100000, 100000, 100),
+        decimals: num(block?.decimals, 0, 6, 2),
+        charset: ['letters', 'digits', 'alnum', 'hex', 'symbols', 'custom'].includes(block?.charset)
+          ? block.charset
+          : 'letters',
+        customChars: str(block?.customChars, 60),
+        letters: num(block?.letters, 1, 12, 1),
+        letterCase: ['upper', 'lower'].includes(block?.letterCase) ? block.letterCase : 'upper',
+        items: str(block?.items, 2000),
+        dice: num(block?.dice, 1, 10, 1),
+        faces: num(block?.faces, 2, 100, 6),
+        coinA: str(block?.coinA, 20) || 'Pile',
+        coinB: str(block?.coinB, 20) || 'Face',
+        count: num(block?.count, 1, 20, 1),
+        unique: Boolean(block?.unique),
         variable: str(block?.variable, 40).replace(/[^\w.-]/g, '') || 'nombre',
+        historyVariable: str(block?.historyVariable, 40).replace(/[^\w.-]/g, ''),
+        announce: Boolean(block?.announce),
+        announceText: str(block?.announceText, 500),
+        channel: str(block?.channel, 60),
+      };
+    case 'event':
+      return {
+        ...base,
+        variant: ['tirage', 'annonce', 'rendez-vous'].includes(block?.variant) ? block.variant : 'tirage',
+        channel: str(block?.channel, 60),
+        title: str(block?.title, 200) || 'Événement',
+        description: str(block?.description, 1800),
+        image: str(block?.image, 500),
+        color: /^#[0-9a-f]{6}$/i.test(String(block?.color || '')) ? block.color : '#7c5cff',
+        footer: str(block?.footer, 100),
+        pingRole: str(block?.pingRole, 60),
+        date: str(block?.date, 40),
+        duration: num(block?.duration, 1, 720, 24),
+        winners: num(block?.winners, 1, 50, 1),
+        emoji: str(block?.emoji, 8) || '🎉',
+        remindMinutes: num(block?.remindMinutes, 0, 10080, 60),
       };
     case 'string':
       return {
@@ -1567,6 +1604,113 @@ function resolvePath(expr, ctx, vars) {
   if (expr === 'bot.name' || expr === 'bot') return ctx.bot;
   if (Object.prototype.hasOwnProperty.call(vars, expr)) return vars[expr];
   return `{{${expr}}}`;
+}
+
+export const RANDOM_CHARSETS = {
+  letters: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
+  digits: '0123456789',
+  alnum: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
+  hex: '0123456789ABCDEF',
+  symbols: '!?@#$%&*+-=',
+};
+
+export const RANDOM_MODE_LABELS = {
+  number: 'nombre entier',
+  decimal: 'nombre décimal',
+  letter: 'lettres / caractères',
+  list: 'liste',
+  dice: 'dés',
+  coin: 'pile ou face',
+};
+
+export function drawRandomValues(block = {}, { history = '' } = {}) {
+  const count = Math.min(Math.max(Number(block.count) || 1, 1), 20);
+  const mode = RANDOM_MODE_LABELS[block.mode] ? block.mode : 'number';
+  const results = [];
+
+  if (mode === 'decimal') {
+    const a = Number(block.min ?? 0);
+    const b = Number(block.max ?? 1);
+    const min = Math.min(Number.isFinite(a) ? a : 0, Number.isFinite(b) ? b : 1);
+    const max = Math.max(Number.isFinite(a) ? a : 0, Number.isFinite(b) ? b : 1);
+    const decimals = Math.min(Math.max(Number(block.decimals) || 0, 0), 6);
+    for (let i = 0; i < count; i += 1) results.push((Math.random() * (max - min) + min).toFixed(decimals));
+    return results;
+  }
+
+  if (mode === 'letter') {
+    const charset =
+      block.charset === 'custom'
+        ? String(block.customChars || 'ABC').slice(0, 60)
+        : RANDOM_CHARSETS[block.charset] || RANDOM_CHARSETS.letters;
+    const length = Math.min(Math.max(Number(block.letters) || 1, 1), 12);
+    for (let i = 0; i < count; i += 1) {
+      let word = '';
+      for (let j = 0; j < length; j += 1) {
+        const char = charset[Math.floor(Math.random() * charset.length)];
+        word += block.letterCase === 'lower' ? char.toLowerCase() : char;
+      }
+      results.push(word);
+    }
+    return results;
+  }
+
+  if (mode === 'list') {
+    const items = String(block.items || '')
+      .split(/\r?\n/)
+      .map((item) => item.trim())
+      .filter(Boolean)
+      .slice(0, 100);
+    if (!items.length) return [];
+    const used = new Set(
+      String(history || '')
+        .split(/\s*·\s*/)
+        .map((item) => item.trim())
+        .filter(Boolean),
+    );
+    let pool = block.unique ? items.filter((item) => !used.has(item)) : [...items];
+    if (!pool.length) pool = [...items];
+    for (let i = 0; i < count; i += 1) {
+      if (!pool.length) pool = [...items];
+      const index = Math.floor(Math.random() * pool.length);
+      results.push(pool[index]);
+      if (block.unique) pool.splice(index, 1);
+    }
+    return results;
+  }
+
+  if (mode === 'dice') {
+    const faces = Math.min(Math.max(Number(block.faces) || 6, 2), 100);
+    const dice = Math.min(Math.max(Number(block.dice) || 1, 1), 10);
+    for (let i = 0; i < count; i += 1) {
+      const rolls = [];
+      for (let j = 0; j < dice; j += 1) rolls.push(Math.floor(Math.random() * faces) + 1);
+      results.push(dice === 1 ? String(rolls[0]) : `${rolls.join('+')} = ${rolls.reduce((sum, roll) => sum + roll, 0)}`);
+    }
+    return results;
+  }
+
+  if (mode === 'coin') {
+    const sideA = String(block.coinA || 'Pile').slice(0, 20);
+    const sideB = String(block.coinB || 'Face').slice(0, 20);
+    for (let i = 0; i < count; i += 1) results.push(Math.random() < 0.5 ? sideA : sideB);
+    return results;
+  }
+
+  const min = Math.min(Number(block.min ?? 1), Number(block.max ?? 100));
+  const max = Math.max(Number(block.min ?? 1), Number(block.max ?? 100));
+  const low = Number.isFinite(min) ? Math.trunc(min) : 1;
+  const high = Number.isFinite(max) ? Math.trunc(max) : 100;
+  for (let i = 0; i < count; i += 1) results.push(String(Math.floor(Math.random() * (high - low + 1)) + low));
+  return results;
+}
+
+function parseEventDate(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return null;
+  const iso = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? `${raw}T00:00` : raw.replace(' ', 'T');
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? null : date;
 }
 
 function interpolate(text, ctx, vars) {
@@ -2508,12 +2652,67 @@ export async function runFlow(flow, input = {}) {
         break;
       }
       case 'randomNumber': {
-        const min = Math.min(block.min, block.max);
-        const max = Math.max(block.min, block.max);
-        const value = String(Math.floor(Math.random() * (max - min + 1)) + min);
-        vars[block.variable] = value;
-        outputs.push({ kind: 'var', name: block.variable, value });
-        entry.detail = `${block.variable} = ${value} (${min}–${max})`;
+        const history = block.historyVariable ? String(vars[block.historyVariable] || '') : '';
+        const results = drawRandomValues(block, { history });
+        if (!results.length) {
+          entry.detail = 'aucune valeur à tirer (liste vide)';
+          break;
+        }
+        const value = results.join(', ');
+        vars[block.variable] = value.slice(0, 300);
+        outputs.push({ kind: 'var', name: block.variable, value: value.slice(0, 300) });
+        if (block.historyVariable) {
+          const previous = history ? history.split(' · ').filter(Boolean) : [];
+          vars[block.historyVariable] = [...previous, ...results].slice(-50).join(' · ').slice(-900);
+        }
+        if (block.announce) {
+          const template = block.announceText || '🎲 {variable} : **{values}**';
+          const text = template
+            .split('{value}').join(results[0] ?? '')
+            .split('{values}').join(value)
+            .split('{count}').join(String(results.length))
+            .split('{variable}').join(block.variable)
+            .split('{history}').join(vars[block.historyVariable] || value);
+          outputs.push({
+            kind: 'message',
+            channel: block.channel || ctx.channel,
+            text: interpolate(text, ctx, vars).slice(0, 1900),
+          });
+        }
+        entry.detail = `${block.variable} = ${value.slice(0, 120)} (${RANDOM_MODE_LABELS[block.mode]})`;
+        break;
+      }
+      case 'event': {
+        const title = interpolate(block.title, ctx, vars);
+        if (block.variant === 'tirage') {
+          outputs.push({
+            kind: 'giveaway',
+            channel: block.channel || ctx.channel,
+            prize: title,
+            duration: block.duration,
+            winners: block.winners,
+            emoji: block.emoji,
+            blockId: block.id,
+          });
+          entry.detail = `tirage · ${title} · ${block.duration} h`;
+          break;
+        }
+        const start = parseEventDate(interpolate(block.date, ctx, vars));
+        outputs.push({
+          kind: 'event',
+          variant: block.variant,
+          channel: block.channel || ctx.channel,
+          title,
+          description: interpolate(block.description, ctx, vars),
+          image: block.image,
+          color: block.color,
+          footer: block.footer,
+          pingRole: block.pingRole,
+          timestamp: start ? Math.floor(start.getTime() / 1000) : 0,
+          remindMinutes: block.remindMinutes,
+          blockId: block.id,
+        });
+        entry.detail = `${block.variant} · ${title}${start ? ` · ${start.toISOString().slice(0, 16).replace('T', ' ')}` : ''}`;
         break;
       }
       case 'string': {

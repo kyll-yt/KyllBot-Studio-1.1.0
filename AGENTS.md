@@ -87,6 +87,21 @@
 - Fin de sondage : à l'expiration (`endsAt`), le premier clic suivant réédite le message sans boutons (« Sondage terminé ») ; aucune tâche planifiée.
 - `interaction.update()` rafraîchit le message pour tout le monde, puis un `followUp` éphémère confirme « Vote enregistré / Vote retiré ».
 
+## Bloc « Nombre aléatoire » (randomNumber)
+- Six modes via `mode` : `number`, `decimal`, `letter`, `list`, `dice`, `coin`.
+- Champs communs : `variable` (résultat), `count` (1–20 tirages), `historyVariable` (cumul des tirages), `announce` + `announceText` + `channel` (message de résultat).
+- Spécifiques : `min`/`max`/`decimals` ; `charset` (`letters`, `digits`, `alnum`, `hex`, `symbols`, `custom`) + `customChars` + `letters` + `letterCase` ; `items` (une entrée par ligne, 100 max) + `unique` (sans doublon, l'historique est exclu) ; `dice` + `faces` ; `coinA`/`coinB`.
+- Tirage pur dans `drawRandomValues(block, { history })` (server/flows.js), testable sans Discord.
+- Message d'annonce : `{value}`, `{values}`, `{count}`, `{variable}`, `{history}` remplacés avant l'interpolation `{{…}}`.
+- `historyVariable` garde les 50 derniers tirages séparés par ` · ` (900 caractères max) et sert d'exclusion quand `unique` est actif.
+
+## Bloc « Événement » (event)
+- Variantes `variant` : `tirage`, `annonce`, `rendez-vous`.
+- `tirage` réutilise la sortie `kind: 'giveaway'` (message + réaction + tirage planifié) avec `title` comme lot, `duration`, `winners`, `emoji`.
+- `annonce` et `rendez-vous` produisent `kind: 'event'` : embed (`title`, `description`, `image`, `color`, `footer`) + champ « Quand » (`<t:…:F> · <t:…:R>`) si `date` est fournie.
+- `date` accepte `AAAA-MM-JJ` ou `AAAA-MM-JJ HH:mm` (heure du serveur) ; `pingRole` mentionne le rôle configuré dans le message d'accompagnement.
+- Runtime : `case 'event'` dans `server/discord-runtime.js`, à côté de `giveaway`.
+
 ## Sélecteurs de salons (vrais salons vs studio)
 - `discordChannelBuckets(discord)` (public/js/core.js) sépare les salons **réels** (ID neige Discord) des salons seulement connus du studio (modèle ou construction automatique, ID `ch-*`).
 - Les listes utilisent `.live` en priorité, rangent `.stored` dans le groupe « ⚠️ Enregistrés, pas sur le serveur » et isolent une valeur enregistrée introuvable dans « ⚠️ Plus sur le serveur » (`flowSelectGroups`).

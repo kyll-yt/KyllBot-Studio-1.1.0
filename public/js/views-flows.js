@@ -60,6 +60,7 @@ const FLOW_BLOCKS = {
   hierarchy: { label: 'Hiérarchie', icon: 'users', tone: 'green', group: 'gestion', hint: 'Membres par rôle, plusieurs rôles par page, actualisée' },
   modal: { label: 'Formulaire', icon: 'template', tone: 'violet', group: 'interaction', hint: 'Ouvre une fenêtre de saisie' },
   giveaway: { label: 'Giveaway', icon: 'award', tone: 'pink', group: 'interaction', hint: 'Tirage au sort avec durée' },
+  event: { label: 'Événement', icon: 'spark', tone: 'pink', group: 'interaction', hint: 'Tirage, annonce ou rendez-vous avec beaucoup d’options' },
   await: { label: 'Attendre interaction', icon: 'clock', tone: 'grey', group: 'interaction', hint: 'Attend un clic, une réaction ou un message' },
   accountCheck: { label: 'Vérifier le compte', icon: 'shield', tone: 'amber', group: 'moderation', hint: 'Âge, avatar et comptes bots' },
   automationRun: { label: 'Lancer une automatisation', icon: 'zap', tone: 'pink', group: 'moderation', hint: 'Déclenche une automatisation du bot' },
@@ -72,7 +73,7 @@ const FLOW_BLOCKS = {
   invite: { label: 'Invitation', icon: 'link', tone: 'green', group: 'gestion', hint: 'Créer, voir ou envoyer un lien d’invitation' },
   ticket: { label: 'Gérer un ticket', icon: 'ticket', tone: 'green', group: 'gestion', hint: 'Ouvre, réclame ou ferme un ticket' },
   level: { label: 'Ajouter de l’XP', icon: 'zap', tone: 'green', group: 'gestion', hint: 'Ajoute ou retire de l’XP' },
-  randomNumber: { label: 'Nombre aléatoire', icon: 'shuffle', tone: 'violet', group: 'logique', hint: 'Tire un nombre entre deux bornes' },
+  randomNumber: { label: 'Nombre aléatoire', icon: 'shuffle', tone: 'violet', group: 'logique', hint: 'Nombres, dés, lettres, liste, pile ou face, historique' },
   string: { label: 'Manipuler le texte', icon: 'code', tone: 'violet', group: 'logique', hint: 'Majuscules, minuscules, remplacement…' },
   json: { label: 'Extraire du JSON', icon: 'code', tone: 'violet', group: 'logique', hint: 'Lit une valeur dans une réponse JSON' },
   date: { label: 'Date / heure', icon: 'clock', tone: 'violet', group: 'logique', hint: 'Formate la date et l’heure actuelles' },
@@ -718,6 +719,23 @@ function flowNewBlock(type, x = 120, y = 120) {
       };
     case 'giveaway':
       return { ...base, channel: '', prize: 'Un mois de Nitro', duration: 24, winners: 1, emoji: '🎉' };
+    case 'event':
+      return {
+        ...base,
+        variant: 'tirage',
+        channel: '',
+        title: 'Soirée jeux',
+        description: 'On se retrouve sur le serveur pour une soirée jeux !',
+        image: '',
+        color: '#7c5cff',
+        footer: '',
+        pingRole: '',
+        date: '',
+        duration: 24,
+        winners: 1,
+        emoji: '🎉',
+        remindMinutes: 60,
+      };
     case 'await':
       return { ...base, kind: 'button', timeout: 60 };
     case 'automationRun':
@@ -803,7 +821,29 @@ function flowNewBlock(type, x = 120, y = 120) {
     case 'level':
       return { ...base, amount: 10, variable: 'xp' };
     case 'randomNumber':
-      return { ...base, min: 1, max: 100, variable: 'nombre' };
+      return {
+        ...base,
+        mode: 'number',
+        min: 1,
+        max: 100,
+        decimals: 2,
+        charset: 'letters',
+        customChars: '',
+        letters: 1,
+        letterCase: 'upper',
+        items: 'Minecraft\nValorant\nRocket League',
+        dice: 1,
+        faces: 6,
+        coinA: 'Pile',
+        coinB: 'Face',
+        count: 1,
+        unique: false,
+        variable: 'nombre',
+        historyVariable: '',
+        announce: false,
+        announceText: '🎲 {variable} : **{values}**',
+        channel: '',
+      };
     case 'string':
       return { ...base, operation: 'upper', source: '{{message}}', search: '', replace: '', variable: 'texte' };
     case 'json':
@@ -1472,6 +1512,15 @@ function flowBlockRows(block) {
     }
     case 'giveaway':
       return flowSummaryRows([['Lot', block.prize], ['Durée', `${block.duration || 24} h`], ['Gagnants', `${block.winners || 1}`]]);
+    case 'event':
+      return flowSummaryRows([
+        ['Variante', block.variant || 'tirage'],
+        ['Titre', block.title],
+        ['Salon', block.channel],
+        ['Quand', block.variant === 'tirage' ? `${block.duration || 24} h` : block.date],
+        ['Gagnants', block.variant === 'tirage' ? `${block.winners || 1}` : ''],
+        ['Mention', block.pingRole],
+      ]);
     case 'await':
       return flowSummaryRows([['Interaction', block.kind || 'button'], ['Délai', `${block.timeout || 60} s`]]);
     case 'automationRun':
@@ -1531,8 +1580,34 @@ function flowBlockRows(block) {
     }
     case 'level':
       return flowSummaryRows([['XP', `${block.amount || 10}`], ['Variable', block.variable]]);
-    case 'randomNumber':
-      return flowSummaryRows([['Bornes', `${block.min ?? 1}–${block.max ?? 100}`], ['Variable', block.variable]]);
+    case 'randomNumber': {
+      const mode = block.mode || 'number';
+      const modeLabels = {
+        number: 'Nombre entier',
+        decimal: 'Nombre décimal',
+        letter: 'Lettres / caractères',
+        list: 'Élément de liste',
+        dice: 'Dés',
+        coin: 'Pile ou face',
+      };
+      const source =
+        mode === 'number' || mode === 'decimal'
+          ? `${block.min ?? 1}–${block.max ?? 100}${mode === 'decimal' ? ` (${block.decimals ?? 2} déc.)` : ''}`
+          : mode === 'letter'
+            ? `${block.letters || 1} caractère(s) · ${block.charset || 'letters'}`
+            : mode === 'list'
+              ? `${String(block.items || '').split('\n').filter(Boolean).length} élément(s)${block.unique ? ' · sans doublon' : ''}`
+              : mode === 'dice'
+                ? `${block.dice || 1} dé(s) à ${block.faces || 6} faces`
+                : `${block.coinA || 'Pile'} / ${block.coinB || 'Face'}`;
+      return flowSummaryRows([
+        ['Mode', modeLabels[mode] || mode],
+        ['Tirage', source],
+        ['Variable', block.variable],
+        ['Historique', block.historyVariable],
+        ['Message', block.announce ? 'oui' : ''],
+      ]);
+    }
     case 'string':
       return flowSummaryRows([['Opération', block.operation || 'upper'], ['Variable', block.variable], ['Source', block.source]]);
     case 'json':
@@ -2741,6 +2816,40 @@ function renderNodeFieldsDirect(block) {
           ${nodeField('Gagnants', `<input class="input" type="number" min="1" max="50" ${bind('winners')} value="${block.winners || 1}">`, 'shrink')}
           ${nodeField('Emoji', `<input class="input" ${bind('emoji')} value="${esc(block.emoji || '🎉')}" placeholder="🎉">`, 'shrink')}
         </div>`;
+    case 'event': {
+      const variant = block.variant || 'tirage';
+      const variantField = `<select class="select" ${bind('variant')}>
+            <option value="tirage" ${variant === 'tirage' ? 'selected' : ''}>Tirage au sort</option>
+            <option value="annonce" ${variant === 'annonce' ? 'selected' : ''}>Annonce</option>
+            <option value="rendez-vous" ${variant === 'rendez-vous' ? 'selected' : ''}>Rendez-vous</option>
+          </select>`;
+      const common = `<div class="fld-row">
+          ${nodeField('Variante', variantField, 'shrink')}
+          ${nodeField('Salon', flowChannelSelect(bind('channel'), block.channel), 'grow')}
+        </div>
+        ${nodeField(variant === 'tirage' ? 'Lot à gagner' : 'Titre', `<input class="input" ${bind('title')} value="${esc(block.title || '')}" placeholder="${variant === 'tirage' ? 'Un mois de Nitro' : 'Soirée jeux'}">`)}
+        ${nodeField('Description', `<textarea class="textarea" rows="3" ${bind('description')} placeholder="On se retrouve sur le serveur…">${esc(block.description || '')}</textarea>`)}`;
+      const tirage = `<div class="fld-row">
+          ${nodeField('Durée (heures)', `<input class="input" type="number" min="1" max="720" ${bind('duration')} value="${block.duration || 24}">`, 'shrink')}
+          ${nodeField('Gagnants', `<input class="input" type="number" min="1" max="50" ${bind('winners')} value="${block.winners || 1}">`, 'shrink')}
+          ${nodeField('Emoji', `<input class="input" ${bind('emoji')} value="${esc(block.emoji || '🎉')}" placeholder="🎉">`, 'shrink')}
+        </div>`;
+      const planning = `<div class="fld-row">
+          ${nodeField('Date et heure', `<input class="input" type="datetime-local" ${bind('date')} value="${esc(block.date || '')}">`, 'grow')}
+          ${nodeField('Mentionner un rôle', flowRoleSelect(bind('pingRole'), block.pingRole), 'grow')}
+        </div>`;
+      const style = `<div class="fld-row">
+          ${nodeField('Couleur', `<input class="input" type="color" ${bind('color')} value="${esc(block.color || '#7c5cff')}">`, 'shrink')}
+          ${nodeField('Image (URL)', `<input class="input" ${bind('image')} value="${esc(block.image || '')}" placeholder="https://…">`, 'grow')}
+          ${nodeField('Pied de page', `<input class="input" ${bind('footer')} value="${esc(block.footer || '')}" placeholder="KyllBot Studio">`, 'grow')}
+        </div>`;
+      return `${common}
+        ${variant === 'tirage' ? tirage : planning}
+        ${style}
+        <p class="hint">${variant === 'tirage'
+          ? 'Le bot poste un message avec l’emoji de participation et tire les gagnants à la fin du délai.'
+          : 'Le bot poste un embed avec le titre, la description et la date au format Discord (jour, heure et « dans … »).'}</p>`;
+    }
     case 'await':
       return `<div class="fld-row">
           ${nodeField('Interaction', `<select class="select" ${bind('kind')}>
@@ -3134,12 +3243,83 @@ function renderNodeFieldsB(block) {
           ${nodeField('XP', `<input class="input" type="number" min="-10000" max="10000" ${bind('amount')} value="${block.amount || 10}">`, 'shrink')}
           ${nodeField('Variable', `<input class="input" ${bind('variable')} value="${esc(block.variable || '')}" placeholder="xp">`, 'grow')}
         </div>`;
-    case 'randomNumber':
-      return `<div class="fld-row">
+    case 'randomNumber': {
+      const mode = block.mode || 'number';
+      const switchOn = (field) => `<button class="switch ${block[field] ? 'on' : ''}" data-action="flow-node-toggle" data-id="${block.id}" data-field="${field}"></button>`;
+      const modeField = `<select class="select" ${bind('mode')}>
+            <option value="number" ${mode === 'number' ? 'selected' : ''}>Nombre entier</option>
+            <option value="decimal" ${mode === 'decimal' ? 'selected' : ''}>Nombre décimal</option>
+            <option value="letter" ${mode === 'letter' ? 'selected' : ''}>Lettres / caractères</option>
+            <option value="list" ${mode === 'list' ? 'selected' : ''}>Élément d’une liste</option>
+            <option value="dice" ${mode === 'dice' ? 'selected' : ''}>Dés</option>
+            <option value="coin" ${mode === 'coin' ? 'selected' : ''}>Pile ou face</option>
+          </select>`;
+      const rangeFields =
+        mode === 'number' || mode === 'decimal'
+          ? `<div class="fld-row">
           ${nodeField('Minimum', `<input class="input" type="number" ${bind('min')} value="${block.min ?? 1}">`, 'shrink')}
           ${nodeField('Maximum', `<input class="input" type="number" ${bind('max')} value="${block.max ?? 100}">`, 'shrink')}
-          ${nodeField('Variable', `<input class="input" ${bind('variable')} value="${esc(block.variable || '')}" placeholder="nombre">`, 'grow')}
-        </div>`;
+          ${mode === 'decimal' ? nodeField('Décimales', `<input class="input" type="number" min="0" max="6" ${bind('decimals')} value="${block.decimals ?? 2}">`, 'shrink') : ''}
+        </div>`
+          : '';
+      const letterFields =
+        mode === 'letter'
+          ? `<div class="fld-row">
+          ${nodeField('Caractères', `<select class="select" ${bind('charset')}>
+            <option value="letters" ${(block.charset || 'letters') === 'letters' ? 'selected' : ''}>A → Z</option>
+            <option value="digits" ${block.charset === 'digits' ? 'selected' : ''}>0 → 9</option>
+            <option value="alnum" ${block.charset === 'alnum' ? 'selected' : ''}>Lettres + chiffres</option>
+            <option value="hex" ${block.charset === 'hex' ? 'selected' : ''}>Hexadécimal (0-9 A-F)</option>
+            <option value="symbols" ${block.charset === 'symbols' ? 'selected' : ''}>Symboles</option>
+            <option value="custom" ${block.charset === 'custom' ? 'selected' : ''}>Personnalisé…</option>
+          </select>`, 'grow')}
+          ${nodeField('Longueur', `<input class="input" type="number" min="1" max="12" ${bind('letters')} value="${block.letters || 1}">`, 'shrink')}
+          ${nodeField('Casse', `<select class="select" ${bind('letterCase')}>
+            <option value="upper" ${block.letterCase !== 'lower' ? 'selected' : ''}>MAJUSCULES</option>
+            <option value="lower" ${block.letterCase === 'lower' ? 'selected' : ''}>minuscules</option>
+          </select>`, 'shrink')}
+        </div>
+        ${block.charset === 'custom' ? nodeField('Caractères autorisés', `<input class="input" ${bind('customChars')} value="${esc(block.customChars || '')}" placeholder="ABC123">`) : ''}`
+          : '';
+      const listFields =
+        mode === 'list'
+          ? `${nodeField('Éléments (un par ligne)', `<textarea class="textarea" rows="4" ${bind('items')} placeholder="Minecraft&#10;Valorant&#10;Rocket League">${esc(block.items || '')}</textarea>`)}
+        ${nodeField('Sans doublon', `${switchOn('unique')} <span class="hint" style="display:inline">Ne retire jamais deux fois le même élément</span>`)}`
+          : '';
+      const diceFields =
+        mode === 'dice'
+          ? `<div class="fld-row">
+          ${nodeField('Nombre de dés', `<input class="input" type="number" min="1" max="10" ${bind('dice')} value="${block.dice || 1}">`, 'shrink')}
+          ${nodeField('Faces par dé', `<input class="input" type="number" min="2" max="100" ${bind('faces')} value="${block.faces || 6}">`, 'shrink')}
+        </div>`
+          : '';
+      const coinFields =
+        mode === 'coin'
+          ? `<div class="fld-row">
+          ${nodeField('Côté 1', `<input class="input" ${bind('coinA')} value="${esc(block.coinA || 'Pile')}">`, 'grow')}
+          ${nodeField('Côté 2', `<input class="input" ${bind('coinB')} value="${esc(block.coinB || 'Face')}">`, 'grow')}
+        </div>`
+          : '';
+      return `<div class="fld-row">
+          ${nodeField('Mode', modeField, 'grow')}
+          ${nodeField('Variable', `<input class="input" ${bind('variable')} value="${esc(block.variable || '')}" placeholder="nombre">`, 'shrink')}
+        </div>
+        ${rangeFields}${letterFields}${listFields}${diceFields}${coinFields}
+        <div class="fld-row">
+          ${nodeField('Nombre de tirages', `<input class="input" type="number" min="1" max="20" ${bind('count')} value="${block.count || 1}">`, 'shrink')}
+          ${nodeField('Historique (variable)', `<input class="input" ${bind('historyVariable')} value="${esc(block.historyVariable || '')}" placeholder="historique">`, 'grow')}
+        </div>
+        ${nodeField('Envoyer un message', `${switchOn('announce')} <span class="hint" style="display:inline">Affiche le résultat dans un salon</span>`)}
+        ${
+          block.announce
+            ? `<div class="fld-row">
+          ${nodeField('Salon', flowChannelSelect(bind('channel'), block.channel), 'grow')}
+        </div>
+        ${nodeField('Texte', `<textarea class="textarea" rows="2" ${bind('announceText')} placeholder="🎲 {variable} : **{values}**">${esc(block.announceText || '')}</textarea>`)}`
+            : ''
+        }
+        <p class="hint">Résultat dans <b>{{${esc(block.variable || 'nombre')}}}</b>. Variables du message : <b>{value}</b> (1er tirage), <b>{values}</b> (tous), <b>{count}</b>, <b>{variable}</b>, <b>{history}</b> (avec la variable d’historique).</p>`;
+    }
     case 'string':
       return `<div class="fld-row">
           ${nodeField('Opération', `<select class="select" ${bind('operation')}>
@@ -4613,7 +4793,7 @@ document.addEventListener('change', (event) => {
     refreshBlockEditor(block.id);
     return;
   }
-  if (['action', 'mode', 'delivery', 'closeMode'].includes(el.dataset.field)) {
+  if (['action', 'mode', 'delivery', 'closeMode', 'variant', 'charset'].includes(el.dataset.field)) {
     refreshBlockEditor(block.id);
     return;
   }

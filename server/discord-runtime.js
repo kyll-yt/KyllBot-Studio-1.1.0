@@ -3188,6 +3188,30 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           sent = true;
           break;
         }
+        case 'event': {
+          const target = resolveChannel(guild, output.channel) || channel;
+          if (!target) {
+            log(runtime, 'warn', `Bloc « événement » ignoré : salon introuvable (bloc ${output.blockId || '?'}).`);
+            break;
+          }
+          const start = Number(output.timestamp) || 0;
+          const color = Number.parseInt(String(output.color || '').replace('#', ''), 16);
+          const embed = new EmbedBuilder()
+            .setColor(Number.isFinite(color) ? color : 0x7c5cff)
+            .setTitle(`${output.variant === 'rendez-vous' ? '📅' : '📣'} ${String(output.title || 'Événement').slice(0, 250)}`)
+            .setTimestamp();
+          if (output.description) embed.setDescription(String(output.description).slice(0, 4000));
+          if (output.image) embed.setImage(output.image);
+          if (output.footer) embed.setFooter({ text: String(output.footer).slice(0, 2000) });
+          if (start) embed.addFields({ name: 'Quand', value: `<t:${start}:F> · <t:${start}:R>`, inline: false });
+          const role = output.pingRole ? resolveRole(guild, output.pingRole) : null;
+          const payload = { embeds: [embed], allowedMentions: { parse: ['roles'] } };
+          if (role) payload.content = `<@&${role.id}>`;
+          lastMessage = await target.send(payload);
+          lastChannel = target;
+          sent = true;
+          break;
+        }
         case 'await': {
           const target = lastMessage || message;
           const timeout = Math.min(Math.max(Number(output.timeout) || 60, 5), 3600);
