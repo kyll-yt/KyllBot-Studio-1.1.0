@@ -79,6 +79,7 @@ const FLOW_BLOCKS = {
   date: { label: 'Date / heure', icon: 'clock', tone: 'violet', group: 'logique', hint: 'Formate la date et l’heure actuelles' },
   stop: { label: 'Arrêter le flux', icon: 'x', tone: 'pink', group: 'logique', hint: 'Stoppe le flux immédiatement' },
   database: { label: 'Base de données', icon: 'layers', tone: 'cyan', group: 'technique', hint: 'Stocke ou lit une valeur persistante' },
+  leaderboard: { label: 'Classement', icon: 'chart', tone: 'violet', group: 'logique', hint: 'Top des valeurs : nom du membre + score' },
   captcha: { label: 'Vérification', icon: 'shield', tone: 'amber', group: 'technique', hint: 'Demande une vérification au membre' },
 };
 
@@ -854,6 +855,17 @@ function flowNewBlock(type, x = 120, y = 120) {
       return { ...base, reason: 'Flux terminé' };
     case 'database':
       return { ...base, action: 'set', key: 'cle', value: '', variable: 'valeur' };
+    case 'leaderboard':
+      return {
+        ...base,
+        variant: 'number',
+        key: 'score-',
+        limit: 10,
+        title: 'Classement',
+        color: '#7c5cff',
+        channel: '',
+        emptyText: 'Aucune valeur enregistrée pour le moment.',
+      };
     case 'captcha':
       return { ...base, kind: 'button', timeout: 120, role: '' };
     default:
@@ -1621,6 +1633,13 @@ function flowBlockRows(block) {
         ['Action', block.action === 'get' ? 'lire' : block.action === 'delete' ? 'effacer' : 'stocker'],
         ['Clé', block.key],
         ['Valeur', block.action === 'delete' ? '' : block.value],
+      ]);
+    case 'leaderboard':
+      return flowSummaryRows([
+        ['Variante', block.variant === 'text' ? 'texte (A → Z)' : 'nombres (plus grand d’abord)'],
+        ['Clé', block.key ? `${block.key}*` : 'toutes'],
+        ['Personnes', `${block.limit || 10}`],
+        ['Salon', block.channel],
       ]);
     case 'captcha':
       return flowSummaryRows([['Type', block.kind || 'button'], ['Délai', `${block.timeout || 120} s`]]);
@@ -3375,6 +3394,24 @@ function renderNodeFieldsB(block) {
           ? 'Efface la case indiquée. Mets <b>*</b> dans la clé pour tout effacer d’un coup (ex. <b>score-*</b> remet tous les scores à zéro).'
           : 'Une case <b>par membre</b> : mets <b>{{user.id}}</b> dans la clé (ex. <b>score-{{user.id}}</b>) et chacun garde sa propre valeur. Sans cela, la valeur est commune à tout le serveur. La valeur peut aussi contenir des variables, ex. <b>{{score}}</b>.'}</p>
         <button type="button" class="link-btn" data-action="flow-db-key-member" data-id="${block.id}">${icon('users')} Clé par membre (score-{{user.id}})</button>`;
+    case 'leaderboard':
+      return `<div class="fld-row">
+          ${nodeField('Variante', `<select class="select" ${bind('variant')}>
+            <option value="number" ${block.variant !== 'text' ? 'selected' : ''}>Nombres (du plus grand au plus petit)</option>
+            <option value="text" ${block.variant === 'text' ? 'selected' : ''}>Texte (A → Z)</option>
+          </select>`, 'grow')}
+          ${nodeField('Personnes', `<input class="input" type="number" min="1" max="25" ${bind('limit')} value="${block.limit || 10}">`, 'shrink')}
+        </div>
+        <div class="fld-row">
+          ${nodeField('Clé (préfixe)', `<input class="input" ${bind('key')} value="${esc(block.key || '')}" placeholder="score-">`, 'grow')}
+          ${nodeField('Salon', flowChannelSelect(bind('channel'), block.channel), 'grow')}
+        </div>
+        ${nodeField('Titre', `<input class="input" ${bind('title')} value="${esc(block.title || '')}" placeholder="Classement">`)}
+        <div class="fld-row">
+          ${nodeField('Couleur', `<input class="input" type="color" ${bind('color')} value="${esc(block.color || '#7c5cff')}">`, 'shrink')}
+          ${nodeField('Si personne', `<input class="input" ${bind('emptyText')} value="${esc(block.emptyText || '')}" placeholder="Aucune valeur enregistrée.">`, 'grow')}
+        </div>
+        <p class="hint">Le bloc lit toutes les cases qui commencent par la clé (ex. <b>score-</b> → <b>score-123456</b>) et affiche les <b>N</b> meilleures avec le nom du membre. Les noms sont lus sur le serveur Discord.</p>`;
     case 'captcha':
       return `<div class="fld-row">
           ${nodeField('Type', `<select class="select" ${bind('kind')}>

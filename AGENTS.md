@@ -112,6 +112,13 @@
 - `publicBot` retire `flowDatabase` de la charge client (données par membre, pas besoin dans le navigateur).
 - Astuce historique durable : `get` `hist-{{user.id}}` → variable `historique`, bloc Nombre aléatoire avec `historyVariable: historique` + `unique`, puis `set` `hist-{{user.id}}` = `{{historique}}`.
 
+## Bloc « Classement » (leaderboard)
+- Champs : `variant` (`number` = plus grand d'abord, `text` = A → Z), `key` (préfixe des cases, ex. `score-`), `limit` (1–25 personnes), `title`, `color`, `channel`, `emptyText`.
+- Lecture : toutes les clés `db:<préfixe>…` de `vars` (donc `bot.flowDatabase`), suffixe = identifiant de membre, valeur = score.
+- Tri numérique (`Number(value.replace(',', '.'))`, non numériques en dernier) ou alphabétique (`localeCompare('fr')`) ; `total` = nombre de participants avant la coupe.
+- Sortie `kind: 'leaderboard'` (entries `{ rank, id, value }`) ; le runtime résout les noms via `guild.members.cache` puis `members.fetch`, avec repli « Membre inconnu (…1234) ».
+- Rendu : embed avec médailles 🥇🥈🥉 pour le top 3, `**n.**` ensuite, pied de page « N participant(s) ».
+
 ## Sélecteurs de salons (vrais salons vs studio)
 - `discordChannelBuckets(discord)` (public/js/core.js) sépare les salons **réels** (ID neige Discord) des salons seulement connus du studio (modèle ou construction automatique, ID `ch-*`).
 - Les listes utilisent `.live` en priorité, rangent `.stored` dans le groupe « ⚠️ Enregistrés, pas sur le serveur » et isolent une valeur enregistrée introuvable dans « ⚠️ Plus sur le serveur » (`flowSelectGroups`).

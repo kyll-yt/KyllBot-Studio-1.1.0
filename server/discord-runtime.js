@@ -3212,6 +3212,52 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           sent = true;
           break;
         }
+        case 'leaderboard': {
+          const target = resolveChannel(guild, output.channel) || channel;
+          if (!target) {
+            log(runtime, 'warn', `Bloc « classement » ignoré : salon introuvable (bloc ${output.blockId || '?'}).`);
+            break;
+          }
+          const entries = Array.isArray(output.entries) ? output.entries : [];
+          const names = new Map();
+          const missing = [];
+          for (const item of entries) {
+            const member = guild?.members?.cache?.get?.(item.id);
+            const name = member?.displayName || member?.user?.globalName || member?.user?.username;
+            if (name) names.set(item.id, name);
+            else if (guild?.members?.fetch) missing.push(item.id);
+          }
+          if (missing.length) {
+            await Promise.all(
+              missing.map((id) =>
+                guild.members
+                  .fetch(id)
+                  .then((member) => {
+                    const name = member?.displayName || member?.user?.globalName || member?.user?.username;
+                    if (name) names.set(id, name);
+                  })
+                  .catch(() => null),
+              ),
+            );
+          }
+          const medals = ['🥇', '🥈', '🥉'];
+          const lines = entries.map((item) => {
+            const fallback = /^\d{17,20}$/.test(item.id) ? `Membre inconnu (…${item.id.slice(-4)})` : item.id;
+            const name = names.get(item.id) || fallback;
+            return `${medals[item.rank - 1] || `**${item.rank}.**`} ${name} — **${item.value}**`;
+          });
+          const color = Number.parseInt(String(output.color || '').replace('#', ''), 16);
+          const embed = new EmbedBuilder()
+            .setColor(Number.isFinite(color) ? color : 0x7c5cff)
+            .setTitle(String(output.title || 'Classement').slice(0, 250))
+            .setDescription((lines.join('\n') || String(output.emptyText || 'Aucune valeur enregistrée.')).slice(0, 4000))
+            .setFooter({ text: `${Number(output.total) || entries.length} participant(s)` })
+            .setTimestamp();
+          lastMessage = await target.send({ embeds: [embed] });
+          lastChannel = target;
+          sent = true;
+          break;
+        }
         case 'event': {
           const target = resolveChannel(guild, output.channel) || channel;
           if (!target) {

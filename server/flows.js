@@ -82,6 +82,7 @@ export const BLOCKS = {
   date: { label: 'Date / heure', group: 'logique' },
   stop: { label: 'Arrêter le flux', group: 'logique' },
   database: { label: 'Base de données', group: 'technique' },
+  leaderboard: { label: 'Classement', group: 'logique' },
   captcha: { label: 'Vérification', group: 'technique' },
   music: { label: 'Musique', group: 'technique' },
 };
@@ -1044,6 +1045,17 @@ function normalizeBlock(block) {
         key: normalizeDatabaseKey(block?.key),
         value: str(block?.value, 500),
         variable: str(block?.variable, 40).replace(/[^\w.-]/g, '') || 'valeur',
+      };
+    case 'leaderboard':
+      return {
+        ...base,
+        variant: block?.variant === 'text' ? 'text' : 'number',
+        key: normalizeDatabaseKey(block?.key),
+        limit: num(block?.limit, 1, 25, 10),
+        title: str(block?.title, 80) || 'Classement',
+        color: str(block?.color, 9) || '#7c5cff',
+        channel: str(block?.channel, 60),
+        emptyText: str(block?.emptyText, 200) || 'Aucune valeur enregistrée pour le moment.',
       };
     case 'captcha':
       return {
@@ -2797,6 +2809,42 @@ export async function runFlow(flow, input = {}) {
           outputs.push({ kind: 'var', name: block.variable, value, databaseKey: dbKey, databaseAction: 'set' });
           entry.detail = `écriture ${dbKey} = ${value}`;
         }
+        break;
+      }
+      case 'leaderboard': {
+        const prefix = `db:${block.key}`;
+        const rows = [];
+        for (const [key, value] of Object.entries(vars)) {
+          if (!key.startsWith(prefix)) continue;
+          const id = key.slice(prefix.length);
+          const text = String(value ?? '').trim();
+          if (!id || !text) continue;
+          rows.push({ id, value: text });
+        }
+        if (block.variant === 'number') {
+          rows.sort((a, b) => {
+            const av = Number(a.value.replace(',', '.'));
+            const bv = Number(b.value.replace(',', '.'));
+            const an = Number.isFinite(av) ? av : Number.NEGATIVE_INFINITY;
+            const bn = Number.isFinite(bv) ? bv : Number.NEGATIVE_INFINITY;
+            return bn - an || a.id.localeCompare(b.id);
+          });
+        } else {
+          rows.sort((a, b) => a.value.localeCompare(b.value, 'fr', { sensitivity: 'base' }) || a.id.localeCompare(b.id));
+        }
+        const top = rows.slice(0, block.limit).map((row, index) => ({ rank: index + 1, id: row.id, value: row.value }));
+        outputs.push({
+          kind: 'leaderboard',
+          variant: block.variant,
+          channel: block.channel || ctx.channel,
+          title: interpolate(block.title, ctx, vars),
+          color: block.color,
+          entries: top,
+          total: rows.length,
+          emptyText: block.emptyText,
+          blockId: block.id,
+        });
+        entry.detail = `classement ${block.key}* · ${top.length}/${rows.length}`;
         break;
       }
       case 'captcha': {
