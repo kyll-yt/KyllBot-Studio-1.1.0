@@ -69,7 +69,7 @@ import {
   testBotConnection,
   validateDiscordToken,
 } from './discord-runtime.js';
-import { findChecklist, markChecklist, renderChecklistNotFound, renderChecklistPage } from './checklists.js';
+import { findByToken, markEntry, renderCheckPage, renderChecklistNotFound, renderRegisterPage, setEntryActive } from './checklists.js';
 import {
   OWNER_LIMITS,
   canAttemptOwnerUnlock,
@@ -3101,13 +3101,29 @@ function checklistRateLimited(ip) {
 }
 
 app.get('/c/:token', (req, res) => {
-  const found = findChecklist(req.params.token);
+  const found = findByToken(req.params.token);
   res.set('Cache-Control', 'no-store');
   res.set('X-Robots-Tag', 'noindex');
   res.type('html');
   if (!found) return res.status(404).send(renderChecklistNotFound());
-  return res.send(renderChecklistPage(found.checklist));
+  if (found.kind === 'register') return res.send(renderRegisterPage(found.list, found.entry));
+  return res.send(renderCheckPage(found.list));
 });
+
+app.post(
+  '/c/:token/join',
+  wrap(async (req, res) => {
+    if (checklistRateLimited(req.ip)) {
+      return res.status(429).json({ ok: false, error: 'Trop de clics, réessaie dans une minute.' });
+    }
+    const found = findByToken(req.params.token);
+    if (!found || found.kind !== 'register') {
+      return res.status(404).json({ ok: false, error: 'Page introuvable ou expirée.' });
+    }
+    const entry = setEntryActive(found.list, found.entry, req.body?.action !== 'out');
+    return res.json({ ok: true, entry: { id: entry.id, name: entry.name, active: entry.active } });
+  }),
+);
 
 app.post(
   '/c/:token/mark',
@@ -3115,10 +3131,17 @@ app.post(
     if (checklistRateLimited(req.ip)) {
       return res.status(429).json({ ok: false, error: 'Trop de clics, réessaie dans une minute.' });
     }
-    const body = req.body || {};
-    const result = await markChecklist(req.params.token, body.row, body.action, sendBotDirectMessage);
+    const found = findByToken(req.params.token);
+    if (!found || found.kind !== 'check') {
+      return res.status(404).json({ ok: false, error: 'Page introuvable ou expirée.' });
+    }
+    const row = String(req.body?.row || '');
+    const entry = (found.list.entries || []).find((item) => item.id === row);
+    if (!entry) return res.status(404).json({ ok: false, error: 'Personne introuvable.' });
+    const result = await markEntry(found.list, entry, req.body?.action, { bot: found.bot, sendDm: sendBotDirectMessage });
     if (!result.ok) return res.status(result.status || 400).json({ ok: false, error: result.error });
-    return res.json({ ok: true, row: result.row, delivered: result.delivered });
+    const { id, name, active, state } = result.entry;
+    return res.json({ ok: true, entry: { id, name, active, state }, delivered: result.delivered });
   }),
 );
 

@@ -670,10 +670,12 @@ function flowNewBlock(type, x = 120, y = 120) {
       return {
         ...base,
         channel: '',
-        title: 'Validation',
-        intro: 'Clique sur ✅ ou ❌ pour chaque personne.',
+        panel: 'register',
+        list: 'principale',
+        title: 'Inscription',
+        intro: 'Clique sur le bouton pour confirmer ton inscription.',
+        message: '',
         buttonLabel: 'Ouvrir la page',
-        rows: '',
         acceptText: '✅ {{name}}, c’est validé !',
         denyText: '❌ {{name}}, ce n’est pas validé.',
         linkLabel: 'Ouvrir',
@@ -1422,10 +1424,11 @@ function flowBlockRows(block) {
     }
     case 'checklist':
       return flowSummaryRows([
-        ['Page', block.title || 'Validation'],
-        ['Bouton', block.buttonLabel || 'Ouvrir la page'],
-        ['Personnes', String(String(block.rows || '').split('\n').filter((line) => line.trim()).length)],
+        ['Panneau', block.panel === 'check' ? 'cocher les inscrits' : 'inscription'],
+        ['Liste', block.list || 'principale'],
+        ['Page', block.title || 'Inscription'],
         ['Salon', block.channel || 'salon du déclencheur'],
+        ['Après le bloc', '{{url}} = lien de la page'],
       ]);
     case 'react':
       return flowSummaryRows([['Emoji', block.emoji || '👍']]);
@@ -2638,11 +2641,18 @@ function renderNodeFieldsDirect(block) {
     case 'checklist':
       return `<div class="fld-row">
           ${nodeField('Salon', flowChannelSelect(bind('channel'), block.channel, { emptyLabel: 'Salon du déclencheur' }), 'grow')}
+          ${nodeField('Panneau', `<select class="select" ${bind('panel')}>
+            <option value="register" ${block.panel !== 'check' ? 'selected' : ''}>Inscription (la personne s’inscrit)</option>
+            <option value="check" ${block.panel === 'check' ? 'selected' : ''}>Cocher les inscrits (✅/❌)</option>
+          </select>`, 'grow')}
+        </div>
+        <div class="fld-row">
+          ${nodeField('Liste', `<input class="input" ${bind('list')} value="${esc(block.list || '')}" placeholder="principale">`, 'grow')}
           ${nodeField('Bouton', `<input class="input" ${bind('buttonLabel')} value="${esc(block.buttonLabel || '')}" placeholder="Ouvrir la page">`, 'grow')}
         </div>
-        ${nodeField('Titre de la page', `<input class="input" ${bind('title')} value="${esc(block.title || '')}" placeholder="Validation">`)}
-        ${nodeField('Introduction', `<textarea class="textarea" rows="2" ${bind('intro')} placeholder="Clique sur ✅ ou ❌ pour chaque personne.">${esc(block.intro || '')}</textarea>`)}
-        ${nodeField('Personnes (une par ligne : Nom | @mention)', `<textarea class="textarea" rows="7" ${bind('rows')} placeholder="Léa | @lea&#10;Noah | 123456789012345678">${esc(block.rows || '')}</textarea>`)}
+        ${nodeField('Titre de la page', `<input class="input" ${bind('title')} value="${esc(block.title || '')}" placeholder="Inscription">`)}
+        ${nodeField('Introduction de la page', `<textarea class="textarea" rows="2" ${bind('intro')} placeholder="Clique sur le bouton pour confirmer ton inscription.">${esc(block.intro || '')}</textarea>`)}
+        ${nodeField('Message Discord (facultatif)', `<textarea class="textarea" rows="2" ${bind('message')} placeholder="Inscris-toi au tournoi : {{url}}">${esc(block.message || '')}</textarea>`)}
         <div class="fld-row">
           ${nodeField('MP si ✅', `<textarea class="textarea" rows="3" ${bind('acceptText')} placeholder="✅ {{name}}, c’est validé !">${esc(block.acceptText || '')}</textarea>`, 'grow')}
           ${nodeField('MP si ❌', `<textarea class="textarea" rows="3" ${bind('denyText')} placeholder="❌ {{name}}, ce n’est pas validé.">${esc(block.denyText || '')}</textarea>`, 'grow')}
@@ -2652,7 +2662,7 @@ function renderNodeFieldsDirect(block) {
           ${nodeField('Bouton du MP ❌ (lien)', `<input class="input" ${bind('denyLinkUrl')} value="${esc(block.denyLinkUrl || '')}" placeholder="https://…">`, 'grow')}
         </div>
         ${nodeField('Texte du bouton du MP', `<input class="input" ${bind('linkLabel')} value="${esc(block.linkLabel || '')}" placeholder="Ouvrir">`)}
-        <p class="hint">Le bot poste un message avec un bouton vers une page web privée. Sur la page, chaque personne a ✅ et ❌ : ✅ envoie le MP « si ✅ », ❌ envoie le MP « si ❌ » (laisse vide pour ne rien envoyer). Jetons : <code>{{name}}</code>, <code>{{member}}</code>, <code>{{title}}</code>.</p>`;
+        <p class="hint">Deux panneaux partagent la même <b>liste</b> : « Inscription » ajoute automatiquement la personne qui déclenche le bloc, « Cocher » affiche les inscrits avec ✅/❌ (✅ et ❌ envoient les MP configurés). Le bloc expose aussi <code>{{url}}</code> (lien de la page) et <code>{{inscrits}}</code> (nombre d’inscrits) pour les blocs suivants.</p>`;
     case 'react':
       return nodeField('Emoji', `<input class="input" ${bind('emoji')} value="${esc(block.emoji || '')}" placeholder="👍">`, 'shrink');
     case 'random':

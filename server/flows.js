@@ -1,7 +1,6 @@
 import { askAI } from './ai.js';
 import { newId } from './db.js';
 import { localAIResponse } from './local-ai.js';
-import { CHECKLIST_MAX_ROWS, parseChecklistRows } from './checklists.js';
 
 /* ------------------------------------------------------------------ */
 /* vocabulaire                                                         */
@@ -504,10 +503,12 @@ function normalizeBlock(block) {
       return {
         ...base,
         channel: str(block?.channel, 60),
-        title: str(block?.title, 80) || 'Validation',
+        panel: block?.panel === 'check' ? 'check' : 'register',
+        list: str(block?.list, 40) || 'principale',
+        title: str(block?.title, 80) || 'Inscription',
         intro: str(block?.intro, 400),
+        message: str(block?.message, 900),
         buttonLabel: str(block?.buttonLabel, 80) || 'Ouvrir la page',
-        rows: String(block?.rows || '').split(/\r?\n/).slice(0, CHECKLIST_MAX_ROWS).join('\n'),
         acceptText: str(block?.acceptText, 900),
         denyText: str(block?.denyText, 900),
         linkLabel: str(block?.linkLabel, 80),
@@ -1989,15 +1990,16 @@ export async function runFlow(flow, input = {}) {
         break;
       }
       case 'checklist': {
-        const rows = parseChecklistRows(interpolate(block.rows, ctx, vars));
         outputs.push({
           kind: 'checklist',
           channel: block.channel || ctx.channel,
           blockId: block.id,
+          panel: block.panel,
+          list: interpolate(block.list, ctx, vars),
           title: interpolate(block.title, ctx, vars),
           intro: interpolate(block.intro, ctx, vars),
+          message: interpolate(block.message, ctx, vars),
           buttonLabel: interpolate(block.buttonLabel, ctx, vars),
-          rows,
           accept: {
             text: interpolate(block.acceptText, ctx, vars),
             linkLabel: interpolate(block.linkLabel, ctx, vars),
@@ -2009,7 +2011,7 @@ export async function runFlow(flow, input = {}) {
             linkUrl: interpolate(block.denyLinkUrl, ctx, vars),
           },
         });
-        entry.detail = `page de validation · ${rows.length} personne(s)`;
+        entry.detail = block.panel === 'check' ? `page de cochage · liste ${block.list}` : `page d’inscription · liste ${block.list}`;
         break;
       }
       case 'react': {

@@ -113,12 +113,16 @@
 - Astuce historique durable : `get` `hist-{{user.id}}` → variable `historique`, bloc Nombre aléatoire avec `historyVariable: historique` + `unique`, puis `set` `hist-{{user.id}}` = `{{historique}}`.
 
 ## Bloc « Page de validation » (checklist)
-- Champs : `channel`, `title`, `intro`, `buttonLabel`, `rows` (une personne par ligne : `Nom | @mention` ou `Nom | ID`), `acceptText`/`denyText` (MP), `acceptLinkUrl`/`denyLinkUrl` + `linkLabel` (bouton lien dans le MP).
-- Runtime (`server/discord-runtime.js`, `case 'checklist'`) : résout chaque ligne via `resolveMember`, crée la session `createChecklist(bot, …)` (stockée dans `bot.checklists[token]`, TTL 14 j, max 120/bot), puis poste un embed + bouton lien vers `${PUBLIC_URL}/c/<token>`.
-- Routes publiques (`server/index.js`) : `GET /c/:token` (page, `no-store`, `noindex`) et `POST /c/:token/mark` (`{ row, action: 'ok'|'no' }`, limite 40 req/min/IP). `markChecklist` enregistre l'état puis envoie le MP au membre via `sendBotDirectMessage` (bot hors ligne → `delivered.ok = false`, l'état est quand même gardé).
-- Page : `server/checklists.js` (`renderChecklistPage`) + `public/js/checklist.js` (le CSP `script-src 'self'` interdit les scripts inline).
-- Jetons des MP : `{{name}}`, `{{member}}`, `{{title}}`.
-- `publicBot()` exclut `checklists` : les jetons ne doivent jamais partir vers le client.
+- Deux panneaux partagent une **liste** nommée (`list`, défaut `principale`, clé `guildId:slug`) :
+  - `panel: 'register'` → ajoute automatiquement le membre qui déclenche le bloc (`addChecklistEntry`) et poste le lien de **sa** page d'inscription (`/c/<tokenPerso>`, avec bouton « Me désinscrire »).
+  - `panel: 'check'` → poste le lien de la page de **cochage** (`/c/<checkToken>`) qui liste les inscrits avec ✅/❌ ; ✅ et ❌ envoient le MP configuré puis enregistrent l'état.
+- Champs : `channel`, `panel`, `list`, `title`, `intro`, `message` (texte Discord), `buttonLabel`, `acceptText`/`denyText`, `acceptLinkUrl`/`denyLinkUrl` + `linkLabel`.
+- Le bloc expose `{{url}}` (lien de la page), `{{lien}}` et `{{inscrits}}` dans `result.variables` → réutilisables dans les blocs suivants.
+- Stockage : `bot.checklistLists[clé] = { entries[], panels: { register, check }, checkToken }` (TTL 30 j, max 60 listes/bot, 200 entrées/liste). L'ancien `bot.checklists` est supprimé au passage.
+- Routes (`server/index.js`) : `GET /c/:token` (page selon le type de jeton), `POST /c/:token/join` (`{ action: 'in'|'out' }`), `POST /c/:token/mark` (`{ row, action: 'ok'|'no' }`), 40 req/min/IP.
+- Page : `server/checklists.js` (`renderRegisterPage`, `renderCheckPage`) + `public/js/checklist.js` (CSP `script-src 'self'` : pas de script inline).
+- MP : jetons `{{name}}`, `{{member}}`, `{{title}}` ; `sendBotDirectMessage` renvoie `{ ok, reason }` (bot hors ligne → état gardé, pas de MP).
+- `publicBot()` exclut `checklistLists` : les jetons ne doivent jamais partir vers le client.
 
 ## Bloc « Service : retirer une personne » (serviceRemove)
 - Champs : `target` (ID, mention, pseudo ou variable ; défaut `{{user.mention}}`), `mode` (`stop` = arrêter le chrono en gardant le temps, `clear` = supprimer la personne du service), `channel`, `text`, `emptyText`, `notFoundText`, `ephemeral`, `dm`, `silent`.

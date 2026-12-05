@@ -24,7 +24,7 @@ import {
 import { Readable } from 'node:stream';
 import ffmpegPath from 'ffmpeg-static';
 import { db, persist } from './db.js';
-import { createChecklist, publicBaseUrl } from './checklists.js';
+import { activeEntries, addChecklistEntry, ensureChecklistList, publicBaseUrl } from './checklists.js';
 import { recordEvent } from './activity.js';
 import { activeSelectOptions, buildHierarchyPages, formatDuration, formatSignedDuration, normalizeModalFields, parseDurationInput, runFlow } from './flows.js';
 import { aiHistoryKey, appendAIConversation, readAIHistory, rememberAIMessage } from './ai.js';
@@ -2243,36 +2243,42 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
             log(runtime, 'warn', `Bloc « page de validation » ignoré : salon introuvable (bloc ${output.blockId || '?'}).`);
             break;
           }
-          const rows = [];
-          for (const row of output.rows || []) {
-            const found = await resolveMember(guild, row.ref);
-            rows.push({
-              name: row.name || serviceDisplayName(found, found?.user) || row.ref,
-              memberId: found?.id || row.ref.match(/\d{17,20}/)?.[0] || '',
-              state: null,
-            });
-          }
           const base = publicBaseUrl();
           if (!base) log(runtime, 'warn', 'PUBLIC_URL manquant : le lien de la page de validation ne sera pas cliquable.');
-          const checklist = createChecklist(bot, {
+          const list = ensureChecklistList(bot, {
             flowId: flow.id,
             blockId: output.blockId,
             guildId: guild?.id || 'dm',
-            channelId: target.id,
+            panel: output.panel,
+            list: output.list,
             title: output.title,
             intro: output.intro,
-            rows,
             accept: output.accept,
             deny: output.deny,
           });
-          const url = `${base}/c/${checklist.token}`;
+          let url;
+          let detail;
+          if (output.panel === 'check') {
+            url = `${base}/c/${list.checkToken}`;
+            detail = `${activeEntries(list).length} inscrit(s)`;
+          } else {
+            const entry = addChecklistEntry(list, { memberId: user?.id, name: serviceDisplayName(member, user) });
+            url = `${base}/c/${entry.token}`;
+            detail = `inscription de ${entry.name}`;
+          }
+          result.variables.url = url;
+          result.variables.lien = url;
+          result.variables.inscrits = String(activeEntries(list).length);
+
+          const fallback =
+            output.panel === 'check'
+              ? 'Clique sur le bouton pour ouvrir la page de validation.'
+              : 'Clique sur le bouton pour confirmer ton inscription.';
           const embed = new EmbedBuilder()
             .setColor(0x7c5cff)
-            .setTitle(String(checklist.title || 'Validation').slice(0, 250))
-            .setDescription(
-              String(output.intro || 'Clique sur le bouton ci-dessous pour ouvrir la page de validation.').slice(0, 4000),
-            )
-            .setFooter({ text: `${rows.length} personne(s) à valider` });
+            .setTitle(String(list.title || 'Validation').slice(0, 250))
+            .setDescription(String(output.message || output.intro || fallback).slice(0, 4000))
+            .setFooter({ text: detail });
           const payload = { embeds: [embed] };
           if (base) {
             payload.components = [
