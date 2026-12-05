@@ -2449,7 +2449,7 @@ function renderMessageContent(block) {
         <button class="link-btn" data-action="flow-variant-bank" data-id="${block.id}">${icon('shuffle')} Banque (48)</button>
         <button class="link-btn" data-action="flow-balance-variants" data-id="${block.id}">${icon('chart')} Répartir équitablement</button>
       </div>`
-    : nodeField('Message', `<textarea class="textarea" rows="6" ${bind('text')} placeholder="Bienvenue {{user.mention}} !">${esc(block.text)}</textarea>`)}
+    : nodeField('Message', `<textarea class="textarea" rows="9" ${bind('text')} placeholder="Bienvenue {{user.mention}} !">${esc(block.text)}</textarea>`)}
     ${renderMessageButtons(block)}`;
 }
 
@@ -2504,7 +2504,7 @@ function renderNodeFieldsDirect(block) {
           ${nodeField('Lien du titre', `<input class="input" ${bind('url')} value="${esc(block.url || '')}" placeholder="https://…">`, 'grow')}
           ${nodeField('Couleur', `<input class="input color-mini" type="color" ${bind('color')} value="${esc(block.color || '#7c5cff')}">`, 'shrink')}
         </div>
-        ${nodeField('Description', `<textarea class="textarea" rows="3" ${bind('description')}>${esc(block.description || '')}</textarea>`)}
+        ${nodeField('Description', `<textarea class="textarea" rows="5" ${bind('description')}>${esc(block.description || '')}</textarea>`)}
         <div class="fld-row">
           ${nodeField('Auteur', `<input class="input" ${bind('author')} value="${esc(block.author || '')}" placeholder="KyllBot Studio">`, 'grow')}
           ${nodeField('Icône auteur', `<input class="input" ${bind('authorIcon')} value="${esc(block.authorIcon || '')}" placeholder="https://…">`, 'grow')}
@@ -2668,7 +2668,7 @@ function renderNodeFieldsDirect(block) {
           ${nodeField('Salon forum', flowChannelSelect(bind('channel'), block.channel, { types: ['forum'], emptyLabel: 'Choisir un forum…' }), 'grow')}
         </div>
         ${nodeField('Titre du post', `<input class="input" ${bind('title')} value="${esc(block.title || '')}" placeholder="Nouveau post">`)}
-        ${nodeField('Contenu', `<textarea class="textarea" rows="3" ${bind('content')} placeholder="Décrivez votre sujet…">${esc(block.content || '')}</textarea>`)}
+        ${nodeField('Contenu', `<textarea class="textarea" rows="5" ${bind('content')} placeholder="Décrivez votre sujet…">${esc(block.content || '')}</textarea>`)}
         ${nodeField('Étiquettes', `<input class="input" ${bind('tags')} value="${esc(block.tags || '')}" placeholder="aide, discussion">`)}`;
     case 'forumAction': {
       const action = block.action === 'close' ? 'close' : 'message';
@@ -2708,7 +2708,7 @@ function renderNodeFieldsDirect(block) {
           </select>`, 'grow')}
           ${nodeField('Variable', `<input class="input" ${bind('variable')} value="${esc(block.variable || '')}" placeholder="ia">`, 'shrink')}
         </div>
-        ${nodeField('Invite / prompt', `<textarea class="textarea" rows="3" ${bind('prompt')} placeholder="{{message}}">${esc(block.prompt)}</textarea>`)}
+        ${nodeField('Invite / prompt', `<textarea class="textarea" rows="5" ${bind('prompt')} placeholder="{{message}}">${esc(block.prompt)}</textarea>`)}
         <div class="fld-row">
           ${nodeField('Tokens max', `<input class="input" type="number" min="50" max="4000" ${bind('maxTokens')} value="${block.maxTokens || 300}">`, 'shrink')}
         </div>
@@ -2828,7 +2828,7 @@ function renderNodeFieldsDirect(block) {
           ${nodeField('Salon', flowChannelSelect(bind('channel'), block.channel), 'grow')}
         </div>
         ${nodeField(variant === 'tirage' ? 'Lot à gagner' : 'Titre', `<input class="input" ${bind('title')} value="${esc(block.title || '')}" placeholder="${variant === 'tirage' ? 'Un mois de Nitro' : 'Soirée jeux'}">`)}
-        ${nodeField('Description', `<textarea class="textarea" rows="3" ${bind('description')} placeholder="On se retrouve sur le serveur…">${esc(block.description || '')}</textarea>`)}`;
+        ${nodeField('Description', `<textarea class="textarea" rows="4" ${bind('description')} placeholder="On se retrouve sur le serveur…">${esc(block.description || '')}</textarea>`)}`;
       const tirage = `<div class="fld-row">
           ${nodeField('Durée (heures)', `<input class="input" type="number" min="1" max="720" ${bind('duration')} value="${block.duration || 24}">`, 'shrink')}
           ${nodeField('Gagnants', `<input class="input" type="number" min="1" max="50" ${bind('winners')} value="${block.winners || 1}">`, 'shrink')}
@@ -3283,7 +3283,7 @@ function renderNodeFieldsB(block) {
           : '';
       const listFields =
         mode === 'list'
-          ? `${nodeField('Éléments (un par ligne)', `<textarea class="textarea" rows="4" ${bind('items')} placeholder="Minecraft&#10;Valorant&#10;Rocket League">${esc(block.items || '')}</textarea>`)}
+          ? `${nodeField('Éléments (un par ligne)', `<textarea class="textarea" rows="7" ${bind('items')} placeholder="Minecraft&#10;Valorant&#10;Rocket League">${esc(block.items || '')}</textarea>`)}
         ${nodeField('Sans doublon', `${switchOn('unique')} <span class="hint" style="display:inline">Ne retire jamais deux fois le même élément</span>`)}`
           : '';
       const diceFields =
@@ -3315,7 +3315,7 @@ function renderNodeFieldsB(block) {
             ? `<div class="fld-row">
           ${nodeField('Salon', flowChannelSelect(bind('channel'), block.channel), 'grow')}
         </div>
-        ${nodeField('Texte', `<textarea class="textarea" rows="2" ${bind('announceText')} placeholder="🎲 {variable} : **{values}**">${esc(block.announceText || '')}</textarea>`)}`
+        ${nodeField('Texte', `<textarea class="textarea" rows="3" ${bind('announceText')} placeholder="🎲 {variable} : **{values}**">${esc(block.announceText || '')}</textarea>`)}`
             : ''
         }
         <p class="hint">Résultat dans <b>{{${esc(block.variable || 'nombre')}}}</b>. Variables du message : <b>{value}</b> (1er tirage), <b>{values}</b> (tous), <b>{count}</b>, <b>{variable}</b>, <b>{history}</b> (avec la variable d’historique).</p>`;
