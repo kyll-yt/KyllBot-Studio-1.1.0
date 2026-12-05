@@ -121,3 +121,4 @@
 - Réponses API en français, JSON `{ ok: true }` ou `{ error }`.
 - Ne pas toucher à `data/` (tokens Discord chiffrés, éphémère sur Render).
 - Ne pas commiter `server.log` ni les scripts de test temporaires (`/tmp/*.mjs`).
+- Zones de saisie de l'éditeur de blocs : les `textarea` de `.block-editor .be-fields` font au moins 132 px de haut (160 px sous 760 px de large), police 14 px (16 px sur mobile), `.fld.shrink` 148 px — ne pas rapetisser ces champs, l'utilisateur écrit beaucoup de texte.
