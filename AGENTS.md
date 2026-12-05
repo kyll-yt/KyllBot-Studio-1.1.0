@@ -118,6 +118,7 @@
   - `panel: 'check'` → poste le lien de la page de **cochage** (`/c/<checkToken>`) qui liste les inscrits avec ✅/❌ ; ✅ et ❌ envoient le MP configuré puis enregistrent l'état.
 - Champs : `channel`, `panel`, `list`, `title`, `intro`, `message` (texte Discord), `buttonLabel`, `acceptText`/`denyText`, `acceptLinkUrl`/`denyLinkUrl` + `linkLabel`.
 - Le bloc expose `{{url}}` (lien de la page), `{{lien}}` et `{{inscrits}}` dans `result.variables` → réutilisables dans les blocs suivants.
+- Éditeur : seuls les champs du panneau choisi s'affichent (`panel` est dans la liste de `refreshBlockEditor`).
 - Stockage : `bot.checklistLists[clé] = { entries[], panels: { register, check }, checkToken }` (TTL 30 j, max 60 listes/bot, 200 entrées/liste). L'ancien `bot.checklists` est supprimé au passage.
 - Routes (`server/index.js`) : `GET /c/:token` (page selon le type de jeton), `POST /c/:token/join` (`{ action: 'in'|'out' }`), `POST /c/:token/mark` (`{ row, action: 'ok'|'no' }`), 40 req/min/IP.
 - Page : `server/checklists.js` (`renderRegisterPage`, `renderCheckPage`) + `public/js/checklist.js` (CSP `script-src 'self'` : pas de script inline).

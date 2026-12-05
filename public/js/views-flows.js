@@ -2638,22 +2638,10 @@ function renderNodeFieldsDirect(block) {
         <p class="hint">Le flux s’arrête après l’envoi et reprend quand un bouton est cliqué. « Flux déclenché » permet de lancer un autre flux.</p>
         <button class="link-btn" data-action="flow-add-button" data-id="${block.id}">${icon('plus')} Ajouter un bouton</button>`;
     }
-    case 'checklist':
-      return `<div class="fld-row">
-          ${nodeField('Salon', flowChannelSelect(bind('channel'), block.channel, { emptyLabel: 'Salon du déclencheur' }), 'grow')}
-          ${nodeField('Panneau', `<select class="select" ${bind('panel')}>
-            <option value="register" ${block.panel !== 'check' ? 'selected' : ''}>Inscription (la personne s’inscrit)</option>
-            <option value="check" ${block.panel === 'check' ? 'selected' : ''}>Cocher les inscrits (✅/❌)</option>
-          </select>`, 'grow')}
-        </div>
-        <div class="fld-row">
-          ${nodeField('Liste', `<input class="input" ${bind('list')} value="${esc(block.list || '')}" placeholder="principale">`, 'grow')}
-          ${nodeField('Bouton', `<input class="input" ${bind('buttonLabel')} value="${esc(block.buttonLabel || '')}" placeholder="Ouvrir la page">`, 'grow')}
-        </div>
-        ${nodeField('Titre de la page', `<input class="input" ${bind('title')} value="${esc(block.title || '')}" placeholder="Inscription">`)}
-        ${nodeField('Introduction de la page', `<textarea class="textarea" rows="2" ${bind('intro')} placeholder="Clique sur le bouton pour confirmer ton inscription.">${esc(block.intro || '')}</textarea>`)}
-        ${nodeField('Message Discord (facultatif)', `<textarea class="textarea" rows="2" ${bind('message')} placeholder="Inscris-toi au tournoi : {{url}}">${esc(block.message || '')}</textarea>`)}
-        <div class="fld-row">
+    case 'checklist': {
+      const isCheck = block.panel === 'check';
+      const checkFields = isCheck
+        ? `<div class="fld-row">
           ${nodeField('MP si ✅', `<textarea class="textarea" rows="3" ${bind('acceptText')} placeholder="✅ {{name}}, c’est validé !">${esc(block.acceptText || '')}</textarea>`, 'grow')}
           ${nodeField('MP si ❌', `<textarea class="textarea" rows="3" ${bind('denyText')} placeholder="❌ {{name}}, ce n’est pas validé.">${esc(block.denyText || '')}</textarea>`, 'grow')}
         </div>
@@ -2661,8 +2649,25 @@ function renderNodeFieldsDirect(block) {
           ${nodeField('Bouton du MP ✅ (lien)', `<input class="input" ${bind('acceptLinkUrl')} value="${esc(block.acceptLinkUrl || '')}" placeholder="https://…">`, 'grow')}
           ${nodeField('Bouton du MP ❌ (lien)', `<input class="input" ${bind('denyLinkUrl')} value="${esc(block.denyLinkUrl || '')}" placeholder="https://…">`, 'grow')}
         </div>
-        ${nodeField('Texte du bouton du MP', `<input class="input" ${bind('linkLabel')} value="${esc(block.linkLabel || '')}" placeholder="Ouvrir">`)}
-        <p class="hint">Deux panneaux partagent la même <b>liste</b> : « Inscription » ajoute automatiquement la personne qui déclenche le bloc, « Cocher » affiche les inscrits avec ✅/❌ (✅ et ❌ envoient les MP configurés). Le bloc expose aussi <code>{{url}}</code> (lien de la page) et <code>{{inscrits}}</code> (nombre d’inscrits) pour les blocs suivants.</p>`;
+        ${nodeField('Texte du bouton du MP', `<input class="input" ${bind('linkLabel')} value="${esc(block.linkLabel || '')}" placeholder="Ouvrir">`)}`
+        : `<p class="hint">Ce panneau inscrit la personne qui déclenche le bloc. Les messages privés ✅/❌ se règlent dans le bloc « Cocher les inscrits » de la même liste.</p>`;
+      return `<div class="fld-row">
+          ${nodeField('Salon', flowChannelSelect(bind('channel'), block.channel, { emptyLabel: 'Salon du déclencheur' }), 'grow')}
+          ${nodeField('Panneau', `<select class="select" ${bind('panel')}>
+            <option value="register" ${!isCheck ? 'selected' : ''}>Inscription (la personne s’inscrit)</option>
+            <option value="check" ${isCheck ? 'selected' : ''}>Cocher les inscrits (✅/❌)</option>
+          </select>`, 'grow')}
+        </div>
+        <div class="fld-row">
+          ${nodeField('Liste', `<input class="input" ${bind('list')} value="${esc(block.list || '')}" placeholder="principale">`, 'grow')}
+          ${nodeField('Bouton', `<input class="input" ${bind('buttonLabel')} value="${esc(block.buttonLabel || '')}" placeholder="Ouvrir la page">`, 'grow')}
+        </div>
+        ${nodeField('Titre de la page', `<input class="input" ${bind('title')} value="${esc(block.title || '')}" placeholder="${isCheck ? 'Validation' : 'Inscription'}">`)}
+        ${nodeField('Introduction de la page', `<textarea class="textarea" rows="2" ${bind('intro')} placeholder="${isCheck ? 'Clique sur ✅ ou ❌ pour chaque personne.' : 'Clique sur le bouton pour confirmer ton inscription.'}">${esc(block.intro || '')}</textarea>`)}
+        ${nodeField('Message Discord (facultatif)', `<textarea class="textarea" rows="2" ${bind('message')} placeholder="${isCheck ? 'Valide les inscrits du tournoi : {{url}}' : 'Inscris-toi au tournoi : {{url}}'}">${esc(block.message || '')}</textarea>`)}
+        ${checkFields}
+        <p class="hint">Après ce bloc, <code>{{url}}</code> contient le lien de la page et <code>{{inscrits}}</code> le nombre d’inscrits.</p>`;
+    }
     case 'react':
       return nodeField('Emoji', `<input class="input" ${bind('emoji')} value="${esc(block.emoji || '')}" placeholder="👍">`, 'shrink');
     case 'random':
@@ -4939,7 +4944,7 @@ document.addEventListener('change', (event) => {
     refreshBlockEditor(block.id);
     return;
   }
-  if (['action', 'mode', 'delivery', 'closeMode', 'variant', 'charset'].includes(el.dataset.field)) {
+  if (['action', 'mode', 'delivery', 'closeMode', 'variant', 'charset', 'panel'].includes(el.dataset.field)) {
     refreshBlockEditor(block.id);
     return;
   }
