@@ -2497,6 +2497,75 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           }
           break;
         }
+        case 'serviceRemove': {
+          const target = resolveChannel(guild, output.channel) || channel;
+          const state = ensureServiceState(bot, guild?.id || 'dm');
+          const rawTarget = String(output.target || '').trim();
+          const resolved = await resolveMember(guild, rawTarget);
+          let userId = String(resolved?.id || '');
+          if (!userId) {
+            const idMatch = rawTarget.match(/\d{17,20}/)?.[0];
+            const needle = rawTarget.replace(/^@/, '').trim().toLowerCase();
+            const known = Object.values(state.members).find(
+              (item) => item && (item.id === idMatch || String(item.name || '').toLowerCase() === needle),
+            );
+            if (known) userId = String(known.id);
+          }
+          const now = Date.now();
+          let text;
+          if (!userId) {
+            text = applyServiceTokens(output.notFoundText || '⚠️ Membre introuvable : {{cible}}.', { cible: rawTarget });
+          } else {
+            const existing = state.members[userId];
+            if (!existing || (output.mode !== 'clear' && !existing.startedAt)) {
+              const entry = existing || {
+                id: userId,
+                name: serviceDisplayName(resolved, resolved?.user),
+                serviceMs: 0,
+                penaltyMs: 0,
+                startedAt: null,
+              };
+              text = applyServiceTokens(
+                output.emptyText || '⚠️ {{member}} n’est pas en service.',
+                serviceTokens(state, entry, { now }),
+              );
+            } else if (output.mode === 'clear') {
+              const tokens = serviceTokens(state, existing, { now });
+              delete state.members[userId];
+              Object.assign(result.variables, tokens);
+              persist();
+              refreshServicePanels(bot, guild?.id || 'dm');
+              text = applyServiceTokens(output.text || '🗑️ {{member}} retiré du service.', tokens);
+            } else {
+              const durationMs = Math.max(0, now - Number(existing.startedAt));
+              existing.serviceMs = Math.max(0, Number(existing.serviceMs) || 0) + durationMs;
+              existing.startedAt = null;
+              if (resolved) existing.name = serviceDisplayName(resolved, resolved.user);
+              const tokens = serviceTokens(state, existing, { now, durationMs });
+              Object.assign(result.variables, tokens);
+              persist();
+              refreshServicePanels(bot, guild?.id || 'dm');
+              text = applyServiceTokens(output.text || '⏹️ Service de {{member}} arrêté : {{duration}} ajoutées.', tokens);
+            }
+          }
+          if (text) {
+            const delivered = await deliverFlowPayload({
+              output,
+              target,
+              payload: { content: text },
+              member,
+              interaction,
+              interactionUsed,
+            });
+            interactionUsed = delivered.interactionUsed;
+            if (delivered.message) {
+              lastMessage = delivered.message;
+              lastChannel = delivered.channel;
+            }
+            sent = delivered.sent;
+          }
+          break;
+        }
         case 'servicePenalty': {
           const target = resolveChannel(guild, output.channel) || channel;
           const pending = {

@@ -44,6 +44,7 @@ export const BLOCKS = {
   serviceOnline: { label: 'Service : chrono en ligne', group: 'service' },
   serviceConfig: { label: 'Service : période', group: 'service' },
   serviceReset: { label: 'Service : réinitialiser', group: 'service' },
+  serviceRemove: { label: 'Service : retirer une personne', group: 'service' },
   cooldown: { label: 'Anti-spam', group: 'logique' },
   typing: { label: 'Indicateur de saisie', group: 'technique' },
   webhook: { label: 'Requête HTTP', group: 'technique' },
@@ -668,6 +669,19 @@ function normalizeBlock(block) {
         ...base,
         channel: str(block?.channel, 60),
         message: str(block?.message, 1000),
+        ephemeral: Boolean(block?.ephemeral),
+        dm: Boolean(block?.dm),
+        silent: Boolean(block?.silent),
+      };
+    case 'serviceRemove':
+      return {
+        ...base,
+        channel: str(block?.channel, 60),
+        target: str(block?.target, 120) || '{{user.mention}}',
+        mode: block?.mode === 'clear' ? 'clear' : 'stop',
+        text: str(block?.text, 1000),
+        emptyText: str(block?.emptyText, 1000),
+        notFoundText: str(block?.notFoundText, 1000),
         ephemeral: Boolean(block?.ephemeral),
         dm: Boolean(block?.dm),
         silent: Boolean(block?.silent),
@@ -1609,6 +1623,7 @@ function resolvePath(expr, ctx, vars) {
   if (expr === 'user.name') return ctx.user.name;
   if (expr === 'user.id') return ctx.user.id;
   if (expr === 'user.mention') return ctx.user.mention || `<@${ctx.user.id || ctx.user.name}>`;
+  if (expr === 'mention' || expr === 'member') return ctx.user.mention || `<@${ctx.user.id || ctx.user.name}>`;
   if (expr === 'user.roles') return ctx.user.roles.join(', ');
   if (expr === 'server.name' || expr === 'server') return ctx.server;
   if (expr === 'channel' || expr === 'channel.name') return ctx.channel;
@@ -2246,6 +2261,23 @@ export async function runFlow(flow, input = {}) {
           silent: block.silent,
         });
         entry.detail = `${block.period === 'month' ? 'mois' : 'semaine'} · reset ${block.resetDay} ${block.resetHour} h`;
+        break;
+      }
+      case 'serviceRemove': {
+        outputs.push({
+          kind: 'serviceRemove',
+          channel: block.channel || ctx.channel,
+          blockId: block.id,
+          target: interpolate(block.target, ctx, vars),
+          mode: block.mode,
+          text: interpolate(block.text, ctx, vars),
+          emptyText: interpolate(block.emptyText, ctx, vars),
+          notFoundText: interpolate(block.notFoundText, ctx, vars),
+          ephemeral: block.ephemeral,
+          dm: block.dm,
+          silent: block.silent,
+        });
+        entry.detail = block.mode === 'clear' ? 'retire la personne du service' : 'arrête le service de la personne';
         break;
       }
       case 'serviceReset': {

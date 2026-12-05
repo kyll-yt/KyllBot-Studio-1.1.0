@@ -40,6 +40,7 @@ const FLOW_BLOCKS = {
   serviceOnline: { label: 'Service : chrono en ligne', icon: 'clock', tone: 'green', group: 'service', hint: 'Affiche les personnes en service, une par ligne, et actualise l’encadré' },
   serviceConfig: { label: 'Service : période', icon: 'gear', tone: 'grey', group: 'service', hint: 'Choisit la période et la remise à zéro' },
   serviceReset: { label: 'Service : réinitialiser', icon: 'trash', tone: 'pink', group: 'service', hint: 'Remet les compteurs à zéro' },
+  serviceRemove: { label: 'Service : retirer une personne', icon: 'userMinus', tone: 'pink', group: 'service', hint: 'Arrête ou efface le service d’un membre précis' },
   cooldown: { label: 'Anti-spam', icon: 'shield', tone: 'amber', group: 'logique', hint: 'Limite la fréquence' },
   typing: { label: 'Saisie', icon: 'keyboard', tone: 'grey', group: 'technique', hint: 'Affiche « écrit… »' },
   webhook: { label: 'HTTP', icon: 'plug', tone: 'cyan', group: 'technique', hint: 'Appelle une API externe' },
@@ -551,6 +552,19 @@ function flowNewBlock(type, x = 120, y = 120) {
         channel: '',
         stopText: '⏹️ Service terminé : {{duration}} ajoutées. Service : {{service}} · Pénalité : {{penalty}} · Total : {{total}}.',
         emptyText: '⚠️ Aucun service en cours pour {{member}}.',
+        ephemeral: false,
+        dm: false,
+        silent: false,
+      };
+    case 'serviceRemove':
+      return {
+        ...base,
+        channel: '',
+        target: '{{user.mention}}',
+        mode: 'stop',
+        text: '⏹️ Service de {{member}} arrêté : {{duration}} ajoutées.',
+        emptyText: '⚠️ {{member}} n’est pas en service.',
+        notFoundText: '⚠️ Membre introuvable : {{cible}}.',
         ephemeral: false,
         dm: false,
         silent: false,
@@ -1455,6 +1469,12 @@ function flowBlockRows(block) {
         ['Période', block.period === 'month' ? '1 mois' : '1 semaine'],
         ['Reset', `${['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'][(block.resetDay || 1) - 1]} à ${block.resetHour || 0} h`],
         ['Fuseau', block.timezone || 'Europe/Paris'],
+      ]);
+    case 'serviceRemove':
+      return flowSummaryRows([
+        ['Action', block.mode === 'clear' ? 'retirer du service' : 'arrêter le service'],
+        ['Cible', block.target || '{{user.mention}}'],
+        ['Salon', block.channel || 'salon du déclencheur'],
       ]);
     case 'serviceReset':
       return flowSummaryRows([['Action', 'réinitialiser les compteurs'], ['Salon', block.channel || 'salon du déclencheur']]);
@@ -3016,6 +3036,23 @@ function renderNodeFieldsB(block) {
         ${nodeField('Message de fin', `<textarea class="textarea" rows="2" ${bind('stopText')} placeholder="⏹️ Service terminé : {{duration}} ajoutées.">${esc(block.stopText || '')}</textarea>`)}
         ${nodeField('Message si aucun service', `<textarea class="textarea" rows="2" ${bind('emptyText')} placeholder="⚠️ Aucun service en cours pour {{member}}.">${esc(block.emptyText || '')}</textarea>`)}
         <p class="hint">Ajoute le temps écoulé au total du membre. Variables : <code>{{duration}}</code>, <code>{{chrono}}</code>, <code>{{service}}</code>, <code>{{penalty}}</code>, <code>{{total}}</code>.</p>`;
+    case 'serviceRemove':
+      return `<div class="fld-row">
+          ${nodeField('Cible', `<input class="input" ${bind('target')} value="${esc(block.target || '')}" placeholder="@membre, ID ou {{user.mention}}">`, 'grow')}
+          ${nodeField('Option', `<select class="select" ${bind('mode')}>
+            <option value="stop" ${block.mode !== 'clear' ? 'selected' : ''}>Arrêter son service en cours</option>
+            <option value="clear" ${block.mode === 'clear' ? 'selected' : ''}>Le retirer complètement du service</option>
+          </select>`, 'grow')}
+        </div>
+        <div class="fld-row">
+          ${nodeField('Salon', flowChannelSelect(bind('channel'), block.channel, { emptyLabel: 'Salon du déclencheur' }), 'grow')}
+          ${nodeField('Éphémère', `<button class="switch ${block.ephemeral ? 'on' : ''}" data-action="flow-node-toggle" data-id="${block.id}" data-field="ephemeral"></button>`, 'shrink')}
+          ${nodeField('Message privé', `<button class="switch ${block.dm ? 'on' : ''}" data-action="flow-node-toggle" data-id="${block.id}" data-field="dm"></button>`, 'shrink')}
+        </div>
+        ${nodeField('Message de confirmation', `<textarea class="textarea" rows="2" ${bind('text')} placeholder="⏹️ Service de {{member}} arrêté : {{duration}} ajoutées.">${esc(block.text || '')}</textarea>`)}
+        ${nodeField('Si la personne n’est pas en service', `<textarea class="textarea" rows="2" ${bind('emptyText')} placeholder="⚠️ {{member}} n’est pas en service.">${esc(block.emptyText || '')}</textarea>`)}
+        ${nodeField('Si le membre est introuvable', `<textarea class="textarea" rows="2" ${bind('notFoundText')} placeholder="⚠️ Membre introuvable : {{cible}}.">${esc(block.notFoundText || '')}</textarea>`)}
+        <p class="hint">La cible accepte un ID, une mention, un pseudo ou une variable (<code>{{user.mention}}</code> = la personne qui déclenche). « Arrêter » garde le temps déjà pointé ; « retirer » efface la personne du service et du classement.</p>`;
     case 'servicePenalty':
       return `<div class="fld-row">
           ${nodeField('Salon', flowChannelSelect(bind('channel'), block.channel, { emptyLabel: 'Salon du déclencheur' }), 'grow')}

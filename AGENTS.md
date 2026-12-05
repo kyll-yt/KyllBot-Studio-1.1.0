@@ -112,6 +112,12 @@
 - `publicBot` retire `flowDatabase` de la charge client (données par membre, pas besoin dans le navigateur).
 - Astuce historique durable : `get` `hist-{{user.id}}` → variable `historique`, bloc Nombre aléatoire avec `historyVariable: historique` + `unique`, puis `set` `hist-{{user.id}}` = `{{historique}}`.
 
+## Bloc « Service : retirer une personne » (serviceRemove)
+- Champs : `target` (ID, mention, pseudo ou variable ; défaut `{{user.mention}}`), `mode` (`stop` = arrêter le chrono en gardant le temps, `clear` = supprimer la personne du service), `channel`, `text`, `emptyText`, `notFoundText`, `ephemeral`, `dm`, `silent`.
+- Runtime : `resolveMember(guild, target)` puis repli sur `state.members` (ID ou nom) pour les membres partis ; `stop` ajoute le temps écoulé à `serviceMs`, `clear` supprime l'entrée ; puis `persist()` + `refreshServicePanels`.
+- Messages : jetons du service (`{{member}}`, `{{duration}}`, `{{service}}`, `{{penalty}}`, `{{total}}`, `{{chrono}}`, `{{cible}}` pour l'introuvable).
+- `resolvePath` accepte aussi `{{mention}}` / `{{member}}` comme raccourcis de `{{user.mention}}`.
+
 ## Bloc « Classement » (leaderboard)
 - Champs : `variant` (`number` = plus grand d'abord, `text` = A → Z), `key` (préfixe des cases, ex. `score-`), `limit` (1–25 personnes), `title`, `color`, `channel`, `emptyText`.
 - Lecture : toutes les clés `db:<préfixe>…` de `vars` (donc `bot.flowDatabase`), suffixe = identifiant de membre, valeur = score.
