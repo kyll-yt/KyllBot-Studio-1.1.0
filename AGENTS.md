@@ -102,6 +102,16 @@
 - `date` accepte `AAAA-MM-JJ` ou `AAAA-MM-JJ HH:mm` (heure du serveur) ; `pingRole` mentionne le rôle configuré dans le message d'accompagnement.
 - Runtime : `case 'event'` dans `server/discord-runtime.js`, à côté de `giveaway`.
 
+## Bloc « Base de données » (database) et clés par membre
+- `action` : `set` (stocker), `get` (lire dans `variable`) ou `delete` (effacer), `key`, `value` (interpolée avec les `{{…}}` avant écriture).
+- La clé accepte des variables : `normalizeDatabaseKey` (server/flows.js) garde les `{{…}}` et nettoie le reste (`score-{{user.id}}` reste intact).
+- `runFlow` interpole la clé à l'exécution : `score-{{user.id}}` → `score-1234…`, donc **une case par membre**. Sans variable, la clé est fixe et partagée par tout le bot.
+- Persistance : `bot.flowDatabase` (écrit par `setFlowDatabaseValue` dans discord-runtime.js, sauvegardé par `persist()`), relu au démarrage de chaque flux via `vars['db:<clé>']`.
+- `delete` : `deleteFlowDatabaseKeys` efface la clé exacte ; si la clé contient `*`, elle sert de joker (`score-*` efface toutes les cases commençant par `score-`) → reset par membre ou global.
+- Limites : 1000 clés par bot (éviction de la plus ancienne), 1000 caractères par valeur, clé tronquée à 80.
+- `publicBot` retire `flowDatabase` de la charge client (données par membre, pas besoin dans le navigateur).
+- Astuce historique durable : `get` `hist-{{user.id}}` → variable `historique`, bloc Nombre aléatoire avec `historyVariable: historique` + `unique`, puis `set` `hist-{{user.id}}` = `{{historique}}`.
+
 ## Sélecteurs de salons (vrais salons vs studio)
 - `discordChannelBuckets(discord)` (public/js/core.js) sépare les salons **réels** (ID neige Discord) des salons seulement connus du studio (modèle ou construction automatique, ID `ch-*`).
 - Les listes utilisent `.live` en priorité, rangent `.stored` dans le groupe « ⚠️ Enregistrés, pas sur le serveur » et isolent une valeur enregistrée introuvable dans « ⚠️ Plus sur le serveur » (`flowSelectGroups`).

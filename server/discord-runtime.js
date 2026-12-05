@@ -1759,15 +1759,39 @@ function interactionInputText(interaction) {
   return '';
 }
 
-const FLOW_DB_MAX_KEYS = 200;
+const FLOW_DB_MAX_KEYS = 1000;
 const FLOW_DB_VALUE_MAX = 1000;
+
+function deleteFlowDatabaseKeys(bot, key) {
+  if (!bot.flowDatabase || typeof bot.flowDatabase !== 'object') return 0;
+  const raw = String(key || '');
+  if (!raw.includes('*')) {
+    if (!(raw in bot.flowDatabase)) return 0;
+    delete bot.flowDatabase[raw];
+    return 1;
+  }
+  const pattern = new RegExp(
+    `^${raw
+      .split('*')
+      .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+      .join('.*')}$`,
+  );
+  let removed = 0;
+  for (const existing of Object.keys(bot.flowDatabase)) {
+    if (pattern.test(existing)) {
+      delete bot.flowDatabase[existing];
+      removed += 1;
+    }
+  }
+  return removed;
+}
 
 function setFlowDatabaseValue(bot, key, value) {
   if (!bot.flowDatabase || typeof bot.flowDatabase !== 'object') bot.flowDatabase = {};
   const cleanKey = String(key).slice(0, 80);
   const entries = Object.entries(bot.flowDatabase);
   if (!(cleanKey in bot.flowDatabase) && entries.length >= FLOW_DB_MAX_KEYS) {
-    const oldest = entries.sort((a, b) => String(a[1]).length - String(b[1]).length)[0];
+    const oldest = entries[0];
     if (oldest) delete bot.flowDatabase[oldest[0]];
   }
   const text = typeof value === 'string' ? value : JSON.stringify(value ?? '');
@@ -3369,6 +3393,8 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           if (output.databaseAction === 'set' && output.databaseKey) {
             setFlowDatabaseValue(bot, output.databaseKey, output.value);
             persist();
+          } else if (output.databaseAction === 'delete' && output.databaseKey) {
+            if (deleteFlowDatabaseKeys(bot, output.databaseKey)) persist();
           }
           break;
         case 'automationRun': {

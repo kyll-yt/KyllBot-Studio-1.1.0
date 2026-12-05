@@ -1617,7 +1617,11 @@ function flowBlockRows(block) {
     case 'stop':
       return flowSummaryRows([['Raison', block.reason || 'fin du flux']]);
     case 'database':
-      return flowSummaryRows([['Action', block.action === 'get' ? 'lire' : 'stocker'], ['Clé', block.key]]);
+      return flowSummaryRows([
+        ['Action', block.action === 'get' ? 'lire' : block.action === 'delete' ? 'effacer' : 'stocker'],
+        ['Clé', block.key],
+        ['Valeur', block.action === 'delete' ? '' : block.value],
+      ]);
     case 'captcha':
       return flowSummaryRows([['Type', block.kind || 'button'], ['Délai', `${block.timeout || 120} s`]]);
     default:
@@ -3355,13 +3359,22 @@ function renderNodeFieldsB(block) {
           ${nodeField('Action', `<select class="select" ${bind('action')}>
             <option value="set" ${block.action === 'set' ? 'selected' : ''}>Stocker</option>
             <option value="get" ${block.action === 'get' ? 'selected' : ''}>Lire</option>
+            <option value="delete" ${block.action === 'delete' ? 'selected' : ''}>Effacer</option>
           </select>`, 'shrink')}
-          ${nodeField('Clé', `<input class="input" ${bind('key')} value="${esc(block.key || '')}" placeholder="cle">`, 'grow')}
+          ${nodeField('Clé', `<input class="input" ${bind('key')} value="${esc(block.key || '')}" placeholder="score-{{user.id}}">`, 'grow')}
         </div>
-        <div class="fld-row">
+        ${
+          block.action === 'delete'
+            ? ''
+            : `<div class="fld-row">
           ${nodeField('Valeur', `<input class="input" ${bind('value')} value="${esc(block.value || '')}" placeholder="Valeur à stocker">`, 'grow')}
           ${nodeField('Variable', `<input class="input" ${bind('variable')} value="${esc(block.variable || '')}" placeholder="valeur">`, 'shrink')}
-        </div>`;
+        </div>`
+        }
+        <p class="hint">${block.action === 'delete'
+          ? 'Efface la case indiquée. Mets <b>*</b> dans la clé pour tout effacer d’un coup (ex. <b>score-*</b> remet tous les scores à zéro).'
+          : 'Une case <b>par membre</b> : mets <b>{{user.id}}</b> dans la clé (ex. <b>score-{{user.id}}</b>) et chacun garde sa propre valeur. Sans cela, la valeur est commune à tout le serveur. La valeur peut aussi contenir des variables, ex. <b>{{score}}</b>.'}</p>
+        <button type="button" class="link-btn" data-action="flow-db-key-member" data-id="${block.id}">${icon('users')} Clé par membre (score-{{user.id}})</button>`;
     case 'captcha':
       return `<div class="fld-row">
           ${nodeField('Type', `<select class="select" ${bind('kind')}>
@@ -4028,6 +4041,15 @@ onAction('flow-node-toggle', (el) => {
     return;
   }
   render();
+});
+
+onAction('flow-db-key-member', (el) => {
+  const block = flowNode(el.dataset.id);
+  if (!block) return;
+  const key = String(block.key || '').trim();
+  if (!key.includes('{{')) block.key = `${key || 'valeur'}-{{user.id}}`;
+  flowEditor.dirty = true;
+  refreshBlockEditor(block.id);
 });
 
 onAction('flow-add-rule', (el) => {

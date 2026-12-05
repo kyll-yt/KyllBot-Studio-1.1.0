@@ -1040,8 +1040,8 @@ function normalizeBlock(block) {
     case 'database':
       return {
         ...base,
-        action: block?.action === 'get' ? 'get' : 'set',
-        key: str(block?.key, 60).replace(/[^\w.-]/g, '') || 'cle',
+        action: ['get', 'set', 'delete'].includes(block?.action) ? block.action : 'set',
+        key: normalizeDatabaseKey(block?.key),
         value: str(block?.value, 500),
         variable: str(block?.variable, 40).replace(/[^\w.-]/g, '') || 'valeur',
       };
@@ -1721,6 +1721,19 @@ function resolveOperand(value, ctx, vars) {
   const raw = String(value ?? '').trim();
   const single = raw.match(/^\{\{\s*([\w.-]+)\s*\}\}$/);
   return single ? resolvePath(single[1], ctx, vars) : interpolate(raw, ctx, vars);
+}
+
+function normalizeDatabaseKey(value) {
+  const raw = String(value ?? '').trim().slice(0, 80);
+  if (!raw) return 'cle';
+  const cleaned = raw
+    .split(/(\{\{\s*[\w.-]+\s*\}\})/g)
+    .map((part) => {
+      const placeholder = part.match(/^\{\{\s*([\w.-]+)\s*\}\}$/);
+      return placeholder ? `{{${placeholder[1]}}}` : part.replace(/[^\w.*-]/g, '');
+    })
+    .join('');
+  return cleaned || 'cle';
 }
 
 function normalizeRoleName(value) {
@@ -2765,18 +2778,24 @@ export async function runFlow(flow, input = {}) {
         break;
       }
       case 'database': {
-        const key = `db:${block.key}`;
+        const dbKey = String(interpolate(block.key, ctx, vars)).replace(/[{}]/g, '').slice(0, 80) || 'cle';
+        const key = `db:${dbKey}`;
         if (block.action === 'get') {
           const value = vars[key] ?? '';
           vars[block.variable] = value;
-          outputs.push({ kind: 'var', name: block.variable, value, databaseKey: block.key, databaseAction: 'get' });
-          entry.detail = `lecture ${block.key} = ${value}`;
+          outputs.push({ kind: 'var', name: block.variable, value, databaseKey: dbKey, databaseAction: 'get' });
+          entry.detail = `lecture ${dbKey} = ${value}`;
+        } else if (block.action === 'delete') {
+          delete vars[key];
+          vars[block.variable] = '';
+          outputs.push({ kind: 'var', name: block.variable, value: '', databaseKey: dbKey, databaseAction: 'delete' });
+          entry.detail = `effacement ${dbKey}`;
         } else {
           const value = interpolate(block.value, ctx, vars);
           vars[key] = value;
           vars[block.variable] = value;
-          outputs.push({ kind: 'var', name: block.variable, value, databaseKey: block.key, databaseAction: 'set' });
-          entry.detail = `écriture ${block.key} = ${value}`;
+          outputs.push({ kind: 'var', name: block.variable, value, databaseKey: dbKey, databaseAction: 'set' });
+          entry.detail = `écriture ${dbKey} = ${value}`;
         }
         break;
       }
