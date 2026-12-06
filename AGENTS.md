@@ -188,3 +188,8 @@
 - `server/ai-plan.js` : `generateServerPlan(prompt, { ai: { key, model, provider } })`; en mode `openai`, `preferAI` accepte le plan dès 1 rôle / 1 catégorie / 1 commande / 1 flux (sinon seuils 4/3/5/3) et `mergePlan` remplace les sections par celles de ChatGPT. `ensureRequestedItems` n'ajoute que les rôles essentiels manquants (support/staff).
 - `server/index.js` : `ws.settings.ai = { provider, model, keyEnc, keyHint }` (clé chiffrée via `encryptSecret`), `workspaceAIConfig()` pour le builder, `publicAISettings()` dans `/api/workspace` (jamais `keyEnc`), `aiCacheTag()` dans la clé de cache du plan.
 - `public/js/views-settings.js` : panneau « Intelligence artificielle » (formulaire `data-form="ai"` + action `clear-ai-key`).
+
+### Modèles GPT-6 (meilleur ChatGPT)
+- `server/ai.js` : `DEFAULT_OPENAI_MODEL = 'gpt-6.2-astra'` (le plus puissant). Chaîne de repli `OPENAI_MODEL_FALLBACKS = ['gpt-6.2-sol','gpt-6.1-terra','gpt-4o-mini']`, utilisée seulement si l'API répond 404 ou 400 « model ».
+- Les modèles `gpt-6*`, `gpt-5*`, `o1…o4` sont des modèles de raisonnement : `openAIBody()` envoie `max_completion_tokens` (plafond 32 000) et **jamais** `temperature`/`top_p` (l'API les refuse). `OPENAI_REASONING_EFFORT` (low/medium/high/xhigh/max) est optionnel.
+- `server/ai-plan.js` : budget de sortie du plan `min(24000, 6000 + roleBudget*140)`, `DEFAULT_TIMEOUT` 32 s ; le prompt exige couleur/hoist/mentionable/permissions par rôle, fondateur en premier, ≥2 salons utiles par catégorie.

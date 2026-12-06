@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
-import { chatComplete } from './ai.js';
+import { chatComplete, DEFAULT_OPENAI_MODEL } from './ai.js';
 import { sanitizeFlow } from './flows.js';
 import { buildServerPlan, recomputePlanStats, roleKey, singularName, ROLE_LIMITS } from './server-builder.js';
 
 const CACHE_TTL = 20 * 60 * 1000;
 const CACHE_LIMIT = 200;
 const FAILURE_TTL = 2 * 60 * 1000;
-const DEFAULT_TIMEOUT = 22000;
+const DEFAULT_TIMEOUT = 32000;
 
 const PERMISSIONS = new Set([
   'administrator',
@@ -289,6 +289,8 @@ ${prompt}
 CONTRAINTES :
 - Entre 5 et ${budget.roleBudget} rôles : un rôle fondateur/propriétaire avec la permission administrator, un rôle de modération, le rôle membre, un rôle Bot, puis TOUS les rôles du thème (grades dans l'ordre hiérarchique + spécialités/fonctions), y compris ceux cités dans la demande.${gameLine}
 - Un seul rôle par fonction : pas de doublon du type "Admin" + "Administrateur" ou "Membre" + "Membres".
+- Chaque rôle a une couleur hexadécimale, hoist et mentionable explicites, et la liste exacte de ses permissions (tableau vide si aucune). Le rôle fondateur vient en premier (plus haut dans la hiérarchie).
+- Chaque catégorie contient au moins 2 salons utiles et chaque salon un topic spécifique de 70 caractères maximum.
 - Entre 3 et ${Math.min(Math.max(budget.categoryBudget, 5), 5)} catégories, entre 3 et 5 salons par catégorie.
 - Aucun salon redondant : un seul salon par besoin (pas de #support + #tickets, ni #signaler + #signalements, ni #general + #discussion).
 - Chaque salon doit servir à quelque chose de précis dans ce serveur ; pas de salon décoratif.
@@ -878,7 +880,7 @@ function mergePlan(base, ai, { preferAI = false, aiConfig = null } = {}) {
     aiModel: str(
       aiConfig?.model
         || process.env.OPENAI_MODEL
-        || (aiConfig?.provider === 'openai' || process.env.OPENAI_API_KEY ? 'openai' : 'free'),
+        || (aiConfig?.provider === 'openai' || process.env.OPENAI_API_KEY ? DEFAULT_OPENAI_MODEL : 'free'),
       60,
     ),
     aiAt: new Date().toISOString(),
@@ -935,7 +937,7 @@ export async function generateServerPlan(prompt, options = {}) {
   if (recentFailure(key) || providersDown()) return base;
 
   try {
-    const structureTokens = Math.min(7000, 3000 + budgets(base).roleBudget * 90);
+    const structureTokens = Math.min(24000, 6000 + budgets(base).roleBudget * 140);
     const structure = await requestJSON(buildStructureMessages(prompt, base), structureTokens, 'structure', { ai });
     if (!structure) {
       noteProviderResult(false);

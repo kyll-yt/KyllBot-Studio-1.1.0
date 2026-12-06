@@ -317,7 +317,7 @@ function viewSettings() {
   const { user, ws } = state;
   const ai = ws.settings?.ai || {};
   const aiProvider = ['openai', 'auto', 'free', 'local'].includes(ai.provider) ? ai.provider : 'auto';
-  const aiModel = ai.model || 'gpt-4o-mini';
+  const aiModel = ai.model || 'gpt-6.2-astra';
   const aiHasKey = Boolean(ai.hasKey);
   const aiKeySource = ai.keySource === 'studio'
     ? `Clé du studio enregistrée ${esc(ai.keyHint || '')}`
@@ -392,8 +392,16 @@ function viewSettings() {
               <div class="hint">En mode « ChatGPT », le studio ne remplace jamais la réponse : il construit exactement le serveur proposé par le modèle.</div>
             </div>
             <div class="field"><label for="aiModel">Modèle</label>
-              <input class="input" id="aiModel" name="model" value="${esc(aiModel)}" placeholder="gpt-4o-mini">
-              <div class="hint">Exemples : <code>gpt-4o-mini</code> (rapide), <code>gpt-4o</code> (plus précis), <code>gpt-4.1-mini</code>.</div>
+              <input class="input" id="aiModel" name="model" value="${esc(aiModel)}" list="ai-models" placeholder="gpt-6.2-astra" spellcheck="false">
+              <datalist id="ai-models">
+                <option value="gpt-6.2-astra">Le meilleur — plans les plus complets</option>
+                <option value="gpt-6.2-sol">Recommandé — rapide et solide</option>
+                <option value="gpt-6.1-terra">Rapide</option>
+                <option value="gpt-6-luna">Économique</option>
+                <option value="gpt-5.1">Ancien modèle</option>
+                <option value="gpt-4o-mini">Ancien modèle (retiré le 14 janvier 2027)</option>
+              </datalist>
+              <div class="hint">Par défaut <code>gpt-6.2-astra</code> : c'est le modèle le plus puissant, il écrit les rôles, salons, commandes et flux complets. Les modèles GPT-6 sont appelés sans température (ils raisonnent avant de répondre) et disposent d’un budget de sortie plus large.</div>
             </div>
             <div class="field"><label for="aiKey">Clé API OpenAI</label>
               <input class="input" id="aiKey" name="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="${aiHasKey ? 'Clé enregistrée — laisse vide pour la garder' : 'sk-...'}">

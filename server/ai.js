@@ -28,7 +28,7 @@ export function aiConfigStatus() {
   const key = AI_RUNTIME.key || String(process.env.OPENAI_API_KEY || '').trim();
   return {
     provider: AI_RUNTIME.provider || (key ? 'openai' : 'free'),
-    model: AI_RUNTIME.model || String(process.env.OPENAI_MODEL || '').trim() || 'gpt-4o-mini',
+    model: AI_RUNTIME.model || String(process.env.OPENAI_MODEL || '').trim() || DEFAULT_OPENAI_MODEL,
     hasKey: Boolean(key),
     keySource: AI_RUNTIME.key ? 'studio' : key ? 'serveur' : 'aucune',
   };
@@ -235,58 +235,104 @@ function appendAIConversation(bot, entries) {
 }
 
 const OPENAI_DEFAULT_BASE = 'https://api.openai.com/v1';
+export const DEFAULT_OPENAI_MODEL = 'gpt-6.2-astra';
+const OPENAI_MODEL_FALLBACKS = ['gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-4o-mini'];
+// Les modèles de raisonnement (GPT-6, GPT-5, o1…o4) refusent temperature/top_p
+// et attendent max_completion_tokens au lieu de max_tokens.
+const REASONING_MODEL = /^(gpt-6|gpt-5|o[1-4])/i;
+
+function isReasoningModel(model) {
+  return REASONING_MODEL.test(String(model || '').trim());
+}
+
+function openAIBody({ model, messages, limit, temperature, json }) {
+  const body = { model, messages };
+  if (isReasoningModel(model)) {
+    body.max_completion_tokens = limit;
+    const effort = String(process.env.OPENAI_REASONING_EFFORT || '').trim();
+    if (['low', 'medium', 'high', 'xhigh', 'max'].includes(effort)) body.reasoning_effort = effort;
+  } else {
+    body.max_tokens = limit;
+    body.temperature = temperature;
+  }
+  if (json) body.response_format = { type: 'json_object' };
+  return body;
+}
+
+function modelChain(preferred) {
+  return [...new Set([preferred, ...OPENAI_MODEL_FALLBACKS].map((id) => String(id || '').trim()).filter(Boolean))];
+}
+
+async function callOpenAICompatible({ key, baseUrl, messages, limit, temperature, json, timeout, preferredModel }) {
+  for (const model of modelChain(preferredModel)) {
+    try {
+      const response = await fetch(`${baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(openAIBody({ model, messages, limit, temperature, json })),
+        signal: AbortSignal.timeout(timeout),
+      });
+      if (response.ok) {
+        const text = aiResponseText(await response.json());
+        if (text) return text;
+        continue;
+      }
+      const detail = await response.text().catch(() => '');
+      const modelIssue = response.status === 404 || (response.status === 400 && /model/i.test(detail));
+      if (!modelIssue) return null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
 
 async function chatComplete({ messages, maxTokens = 600, temperature = 0.4, model = '', json = false, timeoutMs = 15000, provider = '', apiKey = '' } = {}) {
   if (!Array.isArray(messages) || !messages.length) return null;
-  const limit = Math.min(Math.max(Number(maxTokens) || 600, 50), 8000);
   const mode = AI_PROVIDERS.has(provider) ? provider : AI_RUNTIME.provider || 'auto';
   if (mode === 'local') return null;
+  const preferredModel = String(model || AI_RUNTIME.model || process.env.OPENAI_MODEL || DEFAULT_OPENAI_MODEL).trim();
+  const cap = isReasoningModel(preferredModel) ? 32000 : 8000;
+  const limit = Math.min(Math.max(Number(maxTokens) || 600, 50), cap);
   const key = String(apiKey || AI_RUNTIME.key || process.env.OPENAI_API_KEY || '').trim();
   const baseUrl = String(process.env.OPENAI_BASE_URL || OPENAI_DEFAULT_BASE).replace(/\/+$/, '');
-  const attempts = [];
+  const timeout = Math.max(Number(timeoutMs) || 15000, 10000);
 
   if (key) {
-    attempts.push({
-      url: `${baseUrl}/chat/completions`,
-      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      body: {
-        model: model || AI_RUNTIME.model || process.env.OPENAI_MODEL || 'gpt-4o-mini',
-        messages,
-        max_tokens: limit,
-        temperature,
-        ...(json ? { response_format: { type: 'json_object' } } : {}),
-      },
-      timeout: Math.max(Number(timeoutMs) || 15000, 10000),
+    const answer = await callOpenAICompatible({
+      key,
+      baseUrl,
+      messages,
+      limit,
+      temperature,
+      json,
+      timeout,
+      preferredModel,
     });
+    if (answer) return answer;
   }
 
   // ChatGPT demandé explicitement : on ne remplace pas la réponse par un proxy gratuit.
-  if (mode === 'openai' && !key) return null;
+  if (mode === 'openai') return null;
 
-  if (mode !== 'openai') {
-    attempts.push(
-      {
-        url: 'https://text.pollinations.ai/openai',
-        headers: { 'Content-Type': 'application/json' },
-        body: { model: 'openai-fast', messages, max_tokens: limit, temperature },
-        timeout: Number(timeoutMs) || 15000,
-      },
-      {
-        url: 'https://api.llm7.io/v1/chat/completions',
-        headers: { 'Content-Type': 'application/json' },
-        body: { model: 'gpt-oss:20b', messages, max_tokens: limit, temperature },
-        timeout: Number(timeoutMs) || 15000,
-      },
-    );
-  }
+  const attempts = [
+    {
+      url: 'https://text.pollinations.ai/openai',
+      body: { model: 'openai-fast', messages, max_tokens: Math.min(limit, 8000), temperature },
+    },
+    {
+      url: 'https://api.llm7.io/v1/chat/completions',
+      body: { model: 'gpt-oss:20b', messages, max_tokens: Math.min(limit, 8000), temperature },
+    },
+  ];
 
   for (const attempt of attempts) {
     try {
       const response = await fetch(attempt.url, {
         method: 'POST',
-        headers: attempt.headers,
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(attempt.body),
-        signal: AbortSignal.timeout(attempt.timeout),
+        signal: AbortSignal.timeout(timeout),
       });
       if (!response.ok) continue;
       const text = aiResponseText(await response.json());

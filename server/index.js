@@ -898,7 +898,7 @@ function publicAISettings(ws) {
   const settings = ws?.settings?.ai && typeof ws.settings.ai === 'object' ? ws.settings.ai : {};
   return {
     provider: AI_SETTING_PROVIDERS.has(settings.provider) ? settings.provider : 'auto',
-    model: str(settings.model, 60),
+    model: str(settings.model, 60) || 'gpt-6.2-astra',
     hasKey: Boolean(settings.keyEnc),
     keyHint: str(settings.keyHint, 12),
     keySource: settings.keyEnc ? 'studio' : process.env.OPENAI_API_KEY ? 'serveur' : 'aucune',
