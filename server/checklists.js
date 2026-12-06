@@ -148,7 +148,8 @@ export function pruneChecklistLists(bot, now = Date.now()) {
   }
 }
 
-export function addChecklistEntry(list, { memberId, name }) {
+export function addChecklistEntry(list, { memberId, name, username }) {
+  const handle = String(username || '').replace(/^@/, '').slice(0, 40);
   const id = String(memberId || '').trim();
   const now = Date.now();
   let entry = id ? (list.entries || []).find((item) => item.memberId === id) : null;
@@ -157,6 +158,7 @@ export function addChecklistEntry(list, { memberId, name }) {
       id: `e${(list.entries || []).length + 1}-${crypto.randomBytes(3).toString('hex')}`,
       memberId: /^\d{17,20}$/.test(id) ? id : '',
       name: String(name || 'Membre').slice(0, 80),
+      username: handle,
       active: true,
       state: null,
       token: crypto.randomBytes(12).toString('base64url'),
@@ -169,6 +171,7 @@ export function addChecklistEntry(list, { memberId, name }) {
     }
   } else {
     entry.name = String(name || entry.name).slice(0, 80);
+    if (handle) entry.username = handle;
     entry.active = true;
     entry.checked = false;
     entry.state = null;
@@ -296,6 +299,10 @@ button:active{transform:scale(.96)}
 .page-info{font-size:13px;color:#a9a3c2}
 .pager button[disabled]{opacity:.4}
 .status{margin-top:14px;font-size:13px;color:#a9a3c2;min-height:18px;text-align:center}
+.search{display:block;margin-top:14px}
+.search .input{width:100%;padding:11px 14px;font-size:14px}
+.handle{display:inline-block;margin-left:8px;font-size:12px;color:#a9a3c2}
+.empty[hidden]{display:none}
 .empty{margin-top:20px;text-align:center;color:#a9a3c2}
 button.wide{width:100%;padding:12px 16px;font-weight:600}
 button svg{display:block}
@@ -335,7 +342,7 @@ export function renderRegisterPage(list, entry) {
       ${panel.intro ? `<p class="intro">${esc(panel.intro)}</p>` : ''}
     </header>
     <div class="card${active ? '' : ' off'}" data-entry="${esc(entry.id)}">
-      <div class="name">${esc(entry.name)}<span class="badge">${active ? 'inscrit' : 'désinscrit'}</span></div>
+      <div class="name">${esc(entry.name)}${entry.username ? `<span class="handle">@${esc(entry.username)}</span>` : ''}<span class="badge">${active ? 'inscrit' : 'désinscrit'}</span></div>
       <div class="actions" style="margin-top:12px">
         <button type="button" class="wide" data-action="${active ? 'out' : 'in'}">${active ? 'Me désinscrire' : 'Je m’inscris'}</button>
       </div>
@@ -367,9 +374,9 @@ export function renderCheckPage(list) {
     .join('');
   const rows = entries
     .map(
-      (entry, index) => `<div class="item" data-row="${esc(entry.id)}" data-name="${esc(entry.name)}">
+      (entry, index) => `<div class="item" data-row="${esc(entry.id)}" data-name="${esc(entry.name)}" data-search="${esc(`${entry.name} ${entry.username || ''}`.toLowerCase())}">
         <div class="row">
-          <div class="name"><span class="num">${index + 1}</span>${esc(entry.name)}${entry.memberId ? '' : '<span class="sub">compte Discord inconnu</span>'}</div>
+          <div class="name"><span class="num">${index + 1}</span>${esc(entry.name)}${entry.username ? `<span class="handle">@${esc(entry.username)}</span>` : ''}${entry.memberId ? '' : '<span class="sub">compte Discord inconnu</span>'}</div>
           <div class="actions">${actions}</div>
         </div>
         <div class="note"></div>
@@ -380,9 +387,11 @@ export function renderCheckPage(list) {
       <h1>${esc(panel.title)}</h1>
       ${panel.intro ? `<p class="intro">${esc(panel.intro)}</p>` : ''}
       <p class="intro" data-count>${entries.length} personne(s) à traiter.</p>
+      <label class="search"><input type="search" class="input" data-search-input placeholder="Rechercher un nom ou un @pseudo…" autocomplete="off"></label>
     </header>
     <div class="list" data-per-page="${perPage}">${rows}</div>
     <p class="empty" data-empty${entries.length ? ' hidden' : ''}>Plus personne à traiter 🎉</p>
+    <p class="empty" data-no-result hidden>Aucun joueur ne correspond à la recherche.</p>
     <div class="pager" data-pager hidden>
       <button type="button" class="chip secondary" data-page="prev">◀ Précédent</button>
       <span class="page-info" data-page-info>1 / 1</span>

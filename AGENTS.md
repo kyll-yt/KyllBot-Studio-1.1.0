@@ -120,13 +120,15 @@
   - `perPage` (1–20, défaut 1) : nombre de personnes affichées à la fois sur la page de cochage, avec Précédent / Suivant et un numéro par personne (renuméroté après chaque validation).
   - Un clic met `entry.checked = true` : la personne **quitte la liste des résultats** (`pendingEntries`), le flux est enregistré et la page se met à jour sans rechargement. Une réinscription remet `checked = false`.
   - Lignes et cartes restent **neutres (gris)** : plus de vert/rouge sur les pages publiques.
+  - Chaque entrée garde le pseudo Discord (`username`) affiché en `@pseudo` ; la page de cochage a une **barre de recherche** (filtre client sur `data-search`, la pagination se recalcule).
+  - Message Discord : embed stylé (emoji dans le titre, accroche, champs Liste / À traiter-Inscrits / Lien privé, auteur = bot, vignette = serveur, horodatage, couleur violette pour l'inscription et turquoise pour le cochage).
 - Champs : `channel`, `panel`, `list`, `title`, `intro`, `message` (texte Discord), `buttonLabel`, `buttons` (panneau cocher, 6 max), `perPage` (panneau cocher).
 - Le bloc expose `{{url}}` (lien de la page), `{{lien}}` et `{{inscrits}}` dans `result.variables` → réutilisables dans les blocs suivants.
 - Éditeur : seuls les champs du panneau choisi s'affichent (`panel` est dans la liste de `refreshBlockEditor`).
 - Stockage : `bot.checklistLists[clé] = { entries[], panels: { register, check }, checkToken }` (TTL 30 j, max 60 listes/bot, 200 entrées/liste). L'ancien `bot.checklists` est supprimé au passage.
 - Routes (`server/index.js`) : `GET /c/:token` (page selon le type de jeton), `POST /c/:token/join` (`{ action: 'in'|'out' }`), `POST /c/:token/mark` (`{ row, action: 'ok'|'no' }`), 40 req/min/IP.
 - Page : `server/checklists.js` (`renderRegisterPage`, `renderCheckPage`) + `public/js/checklist.js` (CSP `script-src 'self'` : pas de script inline).
-- MP : jetons `{{name}}`, `{{member}}`, `{{title}}` (remplacés à l'envoi, pas par `interpolate`) ; `sendBotDirectMessage` renvoie `{ ok, reason }` (bot hors ligne → état gardé, pas de MP).
+- MP : jetons `{{name}}`, `{{member}}`, `{{title}}` (remplacés à l'envoi, pas par `interpolate`) ; `sendBotDirectMessage` renvoie `{ ok, reason }` (bot hors ligne → état gardé, pas de MP). Chaque bouton peut ajouter un bouton-lien dans le MP (`linkLabel` + `linkUrl`).
 - `publicBot()` exclut `checklistLists` : les jetons ne doivent jamais partir vers le client.
 
 ## Bloc « Service : retirer une personne » (serviceRemove)

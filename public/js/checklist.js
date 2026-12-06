@@ -48,27 +48,32 @@
   const nextButton = document.querySelector('[data-page="next"]');
   const statusEl = document.querySelector('[data-status]');
   const emptyEl = document.querySelector('[data-empty]');
+  const noResultEl = document.querySelector('[data-no-result]');
   const countEl = document.querySelector('[data-count]');
+  const searchInput = document.querySelector('[data-search-input]');
   const perPage = Math.max(1, Number(listEl.dataset.perPage) || 1);
   let page = 0;
+  let query = '';
 
-  const items = () => [...listEl.querySelectorAll('.item')];
-  const pageCount = () => Math.max(1, Math.ceil(items().length / perPage));
+  const allItems = () => [...listEl.querySelectorAll('.item')];
+  const matches = () =>
+    allItems().filter((item) => !query || String(item.dataset.search || '').includes(query));
 
   const showPage = () => {
-    const total = pageCount();
+    const visible = matches();
+    const total = Math.max(1, Math.ceil(visible.length / perPage));
     page = Math.min(Math.max(0, page), total - 1);
-    items().forEach((item, index) => {
-      item.hidden = index < page * perPage || index >= (page + 1) * perPage;
-    });
+    allItems().forEach((item) => { item.hidden = true; });
+    visible.slice(page * perPage, (page + 1) * perPage).forEach((item) => { item.hidden = false; });
     if (pageInfo) pageInfo.textContent = `${page + 1} / ${total}`;
     if (pager) pager.hidden = total <= 1;
     if (prevButton) prevButton.disabled = page === 0;
     if (nextButton) nextButton.disabled = page >= total - 1;
+    if (noResultEl) noResultEl.hidden = visible.length > 0 || !query;
   };
 
   const refresh = () => {
-    const remaining = items();
+    const remaining = allItems();
     remaining.forEach((item, index) => {
       const num = item.querySelector('.num');
       if (num) num.textContent = index + 1;
@@ -78,18 +83,25 @@
     showPage();
   };
 
+  searchInput?.addEventListener('input', () => {
+    query = searchInput.value.trim().toLowerCase();
+    page = 0;
+    showPage();
+  });
+
   prevButton?.addEventListener('click', () => { page -= 1; showPage(); });
   nextButton?.addEventListener('click', () => { page += 1; showPage(); });
 
-  items().forEach((item) => {
+  allItems().forEach((item) => {
     item.querySelectorAll('button[data-action]').forEach((button) => {
       button.addEventListener('click', async () => {
         const action = button.dataset.action;
         const label = (button.textContent || '').trim() || 'Fait';
+        const handle = item.querySelector('.handle')?.textContent || '';
         item.querySelectorAll('button').forEach((entry) => { entry.disabled = true; });
         try {
           const data = await post('mark', { row: item.dataset.row, action });
-          const parts = [label, item.dataset.name || ''];
+          const parts = [label, `${item.dataset.name || ''}${handle ? ` ${handle}` : ''}`.trim()];
           if (data.delivered?.ok) parts.push('message privé envoyé');
           else if (data.delivered?.reason) parts.push(data.delivered.reason);
           if (data.continued && data.continued.ok === false && data.continued.reason) parts.push(data.continued.reason);

@@ -2367,7 +2367,8 @@ function renderChecklistButtons(block) {
         </div>
         <div class="button-editor-row">
           <input class="input" ${bind(index, 'text')} value="${esc(button.text || '')}" placeholder="MP envoyé au clic · {{name}} = prénom" maxlength="900">
-          <input class="input" ${bind(index, 'linkUrl')} value="${esc(button.linkUrl || '')}" placeholder="Bouton du MP (lien https://…)" maxlength="400">
+          <input class="input checklist-link-label" ${bind(index, 'linkLabel')} value="${esc(button.linkLabel || '')}" placeholder="Texte du bouton du MP" maxlength="80">
+          <input class="input" ${bind(index, 'linkUrl')} value="${esc(button.linkUrl || '')}" placeholder="Lien du bouton du MP (https://…)" maxlength="400">
         </div>
       </div>`).join('')}
     </div>

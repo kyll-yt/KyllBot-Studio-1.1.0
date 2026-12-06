@@ -24,7 +24,7 @@ import {
 import { Readable } from 'node:stream';
 import ffmpegPath from 'ffmpeg-static';
 import { db, persist } from './db.js';
-import { activeEntries, addChecklistEntry, ensureChecklistList, publicBaseUrl } from './checklists.js';
+import { activeEntries, addChecklistEntry, ensureChecklistList, pendingEntries, publicBaseUrl } from './checklists.js';
 import { recordEvent } from './activity.js';
 import { activeSelectOptions, buildHierarchyPages, formatDuration, formatSignedDuration, normalizeModalFields, parseDurationInput, runFlow } from './flows.js';
 import { aiHistoryKey, appendAIConversation, readAIHistory, rememberAIMessage } from './ai.js';
@@ -2291,9 +2291,9 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           let detail;
           if (output.panel === 'check') {
             url = `${base}/c/${list.checkToken}`;
-            detail = `${activeEntries(list).length} inscrit(s)`;
+            detail = `${pendingEntries(list).length} à traiter`;
           } else {
-            const entry = addChecklistEntry(list, { memberId: user?.id, name: serviceDisplayName(member, user) });
+            const entry = addChecklistEntry(list, { memberId: user?.id, name: serviceDisplayName(member, user), username: user?.username || '' });
             url = `${base}/c/${entry.token}`;
             detail = `inscription de ${entry.name}`;
           }
@@ -2305,11 +2305,23 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
             output.panel === 'check'
               ? 'Clique sur le bouton pour ouvrir la page de validation.'
               : 'Clique sur le bouton pour confirmer ton inscription.';
+          const isCheck = output.panel === 'check';
+          const description = String(output.message || output.intro || fallback).slice(0, 3000);
           const embed = new EmbedBuilder()
-            .setColor(0x7c5cff)
-            .setTitle(String(output.title || 'Validation').slice(0, 250))
-            .setDescription(String(output.message || output.intro || fallback).slice(0, 4000))
-            .setFooter({ text: detail });
+            .setColor(isCheck ? 0x2dd4bf : 0x7c5cff)
+            .setTitle(`${isCheck ? '📋' : '📝'} ${String(output.title || 'Validation').slice(0, 240)}`)
+            .setDescription(`${description}\n\n${isCheck ? '👉 **Ouvre la page pour valider les inscrits.**' : '👉 **Clique sur le bouton pour t’inscrire.**'}`)
+            .addFields(
+              { name: 'Liste', value: `\`${String(output.list || 'principale').slice(0, 60)}\``, inline: true },
+              { name: isCheck ? 'À traiter' : 'Inscrits', value: `${(isCheck ? pendingEntries(list) : activeEntries(list)).length}`, inline: true },
+              { name: 'Lien privé', value: 'ne le partage pas', inline: true },
+            )
+            .setFooter({ text: detail })
+            .setTimestamp();
+          const botAvatar = runtime.client?.user?.displayAvatarURL?.({ extension: 'png', size: 64 });
+          if (botAvatar) embed.setAuthor({ name: bot.name || 'KyllBot', iconURL: botAvatar });
+          const guildIcon = guild?.iconURL?.({ extension: 'png', size: 64 });
+          if (guildIcon) embed.setThumbnail(guildIcon);
           const payload = { embeds: [embed] };
           if (base) {
             payload.components = [

@@ -3559,17 +3559,29 @@ body.pwa-standalone .sidebar-install { display: none; }
 
 /* ---------------- éditeur de blocs : zones de saisie plus confortables ---------------- */
 .block-editor .be-fields .textarea {
-  min-height: 132px;
-  font-size: 14px;
-  line-height: 1.65;
-  padding: 12px 14px;
+  min-height: 170px;
+  font-size: 14.5px;
+  line-height: 1.7;
+  padding: 14px 16px;
 }
 .block-editor .be-fields .input,
 .block-editor .be-fields .select {
-  font-size: 14px;
-  padding: 11px 13px;
-  min-height: 42px;
+  font-size: 14.5px;
+  padding: 13px 15px;
+  min-height: 48px;
 }
+.block-editor .be-fields .fld-row > .fld { min-width: 0; }
+.block-editor .button-editor-row .input,
+.block-editor .button-editor-row .select { min-height: 44px; }
+.block-editor .checklist-button {
+  padding: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.02);
+  margin-bottom: 10px;
+}
+.block-editor .checklist-button .button-editor-row + .button-editor-row { margin-top: 8px; }
+.block-editor .checklist-link-label { flex: 0 1 190px; }
 .block-editor .be-fields .fld > span { font-size: 11px; letter-spacing: 0.07em; }
 .block-editor .be-fields .fld.shrink { width: 148px; }
 .block-editor .be-fields .fld-row { gap: 12px; }
