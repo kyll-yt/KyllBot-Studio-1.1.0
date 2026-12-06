@@ -55,6 +55,7 @@ import {
   listBotGuilds,
   refreshBotSnapshots,
   runAutomationTrigger,
+  runChecklistBranch,
   sendBotDirectMessage,
   sendSavedMessageNow,
   sendScheduledMessageNow,
@@ -3140,8 +3141,25 @@ app.post(
     if (!entry) return res.status(404).json({ ok: false, error: 'Personne introuvable.' });
     const result = await markEntry(found.list, entry, req.body?.action, { bot: found.bot, sendDm: sendBotDirectMessage });
     if (!result.ok) return res.status(result.status || 400).json({ ok: false, error: result.error });
-    const { id, name, active, state } = result.entry;
-    return res.json({ ok: true, entry: { id, name, active, state }, delivered: result.delivered });
+    let continued = null;
+    if (result.next && found.list.run?.flowId) {
+      continued = await runChecklistBranch({
+        bot: found.bot,
+        ws: found.ws,
+        guildId: found.list.run.guildId,
+        channelId: found.list.run.channelId,
+        flowId: found.list.run.flowId,
+        startBlock: result.next,
+        memberId: entry.memberId,
+      });
+    }
+    const { id, name, active, state, stateStyle } = result.entry;
+    return res.json({
+      ok: true,
+      entry: { id, name, active, state, stateStyle },
+      delivered: result.delivered,
+      continued,
+    });
   }),
 );
 

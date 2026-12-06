@@ -49,7 +49,28 @@ export function panelConfig(list, panel) {
     buttonLabel: String(config.buttonLabel || 'Ouvrir la page').slice(0, 80),
     accept: normalizeAction(config.accept || list.accept),
     deny: normalizeAction(config.deny || list.deny),
+    buttons: normalizeButtons(config.buttons),
   };
+}
+
+function normalizeButtons(input) {
+  const source = Array.isArray(input) && input.length ? input : [];
+  const used = new Set();
+  return source.slice(0, 6).map((button, index) => {
+    let id = String(button?.id || `b${index + 1}`).replace(/[^\w-]/g, '').slice(0, 20) || `b${index + 1}`;
+    while (used.has(id)) id = `${id}${index + 1}`;
+    used.add(id);
+    return {
+      id,
+      label: String(button?.label || `Bouton ${index + 1}`).slice(0, 40),
+      style: ['primary', 'secondary', 'success', 'danger'].includes(button?.style) ? button.style : 'secondary',
+      emoji: String(button?.emoji || '').slice(0, 60),
+      text: String(button?.text || '').slice(0, 900),
+      linkLabel: String(button?.linkLabel || '').slice(0, 80),
+      linkUrl: /^https?:\/\//i.test(String(button?.linkUrl || '')) ? String(button.linkUrl).slice(0, 400) : '',
+      next: String(button?.next || '').slice(0, 40) || null,
+    };
+  });
 }
 
 export function ensureChecklistList(bot, data) {
@@ -92,7 +113,16 @@ export function ensureChecklistList(bot, data) {
     buttonLabel: String(data.buttonLabel || previous.buttonLabel || 'Ouvrir la page').slice(0, 80),
     accept: normalizeAction(incomingAccept || previous.accept),
     deny: normalizeAction(incomingDeny || previous.deny),
+    buttons: data.buttons ? normalizeButtons(data.buttons) : previous.buttons || [],
   };
+  if (panel === 'check' && data.run) {
+    list.run = {
+      flowId: String(data.run.flowId || '').slice(0, 60),
+      blockId: String(data.run.blockId || '').slice(0, 60),
+      guildId: String(data.run.guildId || '').slice(0, 30),
+      channelId: String(data.run.channelId || '').slice(0, 30),
+    };
+  }
   if (data.flowId) list.flowId = String(data.flowId).slice(0, 60);
   if (data.blockId) list.blockId = String(data.blockId).slice(0, 60);
   list.updatedAt = now;
@@ -173,17 +203,18 @@ export function setEntryActive(list, entry, active) {
   return entry;
 }
 
-export async function markEntry(list, entry, action, { bot, sendDm }) {
-  const state = action === 'no' ? 'no' : action === 'ok' ? 'ok' : null;
-  if (!state) return { ok: false, status: 400, error: 'Action inconnue.' };
+export async function markEntry(list, entry, buttonId, { bot, sendDm }) {
+  const check = panelConfig(list, 'check');
+  const button = check.buttons.find((item) => item.id === String(buttonId || ''));
+  if (!button) return { ok: false, status: 400, error: 'Bouton inconnu.' };
 
-  entry.state = state;
+  entry.state = button.id;
+  entry.stateStyle = button.style;
   entry.updatedAt = Date.now();
   list.updatedAt = entry.updatedAt;
   persist();
 
-  const check = panelConfig(list, 'check');
-  const config = state === 'ok' ? check.accept : check.deny;
+  const config = { text: button.text, linkLabel: button.linkLabel, linkUrl: button.linkUrl };
   let delivered = { ok: false, reason: 'Aucun message configuré.' };
   if ((config.text || config.linkUrl) && typeof sendDm === 'function') {
     if (!entry.memberId) {
@@ -197,7 +228,7 @@ export async function markEntry(list, entry, action, { bot, sendDm }) {
       });
     }
   }
-  return { ok: true, entry, delivered };
+  return { ok: true, entry, button, delivered, next: button.next || null };
 }
 
 function applyTokens(text, list, entry) {
@@ -247,8 +278,14 @@ h1{margin:0 0 8px;font-size:22px;line-height:1.3}
 .actions{display:flex;gap:8px;flex-shrink:0}
 button{font:inherit;font-size:14px;border-radius:10px;border:1px solid #2f2942;background:#1f1b2c;color:#eceaf6;padding:9px 13px;cursor:pointer;min-width:44px;transition:transform .08s ease,background .15s ease}
 button:active{transform:scale(.96)}
-button[data-action="ok"]{border-color:#2f6b46;background:#152c1f;color:#5fd39a}
-button[data-action="no"]{border-color:#6b2f39;background:#2c1519;color:#ff8a9a}
+.chip{font-weight:600;padding:8px 12px;min-width:0;white-space:nowrap}
+.chip.ok{border-color:#2f6b46;background:#152c1f;color:#5fd39a}
+.chip.no{border-color:#6b2f39;background:#2c1519;color:#ff8a9a}
+.chip.primary{border-color:#4b3f8f;background:#1d1930;color:#b9a8ff}
+.chip.secondary{color:#cfc9e6}
+.chip.selected{outline:2px solid currentColor;outline-offset:1px}
+.row.primary{border-color:#4b3f8f;background:#1a1630}
+.row.secondary{border-color:#3a3550;background:#1a1826}
 button.wide{width:100%;padding:12px 16px;font-weight:600}
 button svg{display:block}
 button[disabled]{opacity:.45;cursor:default}
@@ -296,18 +333,28 @@ export function renderRegisterPage(list, entry) {
   return shell(panel.title, body, { mode: 'register', token: entry.token });
 }
 
+const STYLE_CLASS = { success: 'ok', danger: 'no', primary: 'primary', secondary: 'secondary' };
+
 export function renderCheckPage(list) {
   const entries = activeEntries(list);
   const panel = panelConfig(list, 'check');
+  const buttons = panel.buttons.length
+    ? panel.buttons
+    : [
+        { id: 'ok', label: 'Valider', style: 'success', emoji: '✅' },
+        { id: 'no', label: 'Refuser', style: 'danger', emoji: '❌' },
+      ];
+  const actions = buttons
+    .map(
+      (button) => `<button type="button" class="chip ${STYLE_CLASS[button.style] || 'secondary'}" data-action="${esc(button.id)}">${button.emoji ? `${esc(button.emoji)} ` : ''}${esc(button.label)}</button>`,
+    )
+    .join('');
   const rows = entries
     .map(
       (entry) => `<div class="item" data-row="${esc(entry.id)}">
-        <div class="row${entry.state === 'ok' ? ' ok' : entry.state === 'no' ? ' no' : ''}">
+        <div class="row ${STYLE_CLASS[entry.stateStyle] || ''}">
           <div class="name">${esc(entry.name)}${entry.memberId ? '' : '<span class="sub">compte Discord inconnu</span>'}</div>
-          <div class="actions">
-            <button type="button" data-action="ok" aria-label="Valider" title="Valider"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M4 10.5 8 14.5l8-9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-            <button type="button" data-action="no" aria-label="Refuser" title="Refuser"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
-          </div>
+          <div class="actions">${actions}</div>
         </div>
         <div class="note"></div>
       </div>`,

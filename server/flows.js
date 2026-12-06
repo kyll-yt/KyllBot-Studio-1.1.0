@@ -419,6 +419,41 @@ function normalizeButton(button, index) {
   };
 }
 
+export const CHECKLIST_MAX_BUTTONS = 6;
+
+function normalizeChecklistButton(button, index, used) {
+  let id = str(button?.id, 20).replace(/[^\w-]/g, '') || `b${index + 1}`;
+  while (used.has(id)) id = `${id}${index + 1}`;
+  used.add(id);
+  return {
+    id,
+    label: str(button?.label, 40) || `Bouton ${index + 1}`,
+    style: ['primary', 'secondary', 'success', 'danger'].includes(button?.style) ? button.style : 'secondary',
+    emoji: str(button?.emoji, 60),
+    text: str(button?.text, 900),
+    linkLabel: str(button?.linkLabel, 80),
+    linkUrl: str(button?.linkUrl, 400),
+    next: str(button?.next, 40) || null,
+  };
+}
+
+function normalizeChecklistButtons(block) {
+  const source =
+    Array.isArray(block?.buttons) && block.buttons.length
+      ? block.buttons
+      : block?.acceptText !== undefined || block?.denyText !== undefined
+        ? [
+            { id: 'ok', label: 'Valider', style: 'success', emoji: '✅', text: block.acceptText, linkLabel: block.linkLabel, linkUrl: block.acceptLinkUrl },
+            { id: 'no', label: 'Refuser', style: 'danger', emoji: '❌', text: block.denyText, linkLabel: block.linkLabel, linkUrl: block.denyLinkUrl },
+          ]
+        : [
+            { id: 'ok', label: 'Valider', style: 'success', emoji: '✅', text: '✅ {{name}}, c’est validé !' },
+            { id: 'no', label: 'Refuser', style: 'danger', emoji: '❌', text: '❌ {{name}}, ce n’est pas validé.' },
+          ];
+  const used = new Set();
+  return source.slice(0, CHECKLIST_MAX_BUTTONS).map((button, index) => normalizeChecklistButton(button, index, used));
+}
+
 function normalizePage(page, index) {
   return {
     id: str(page?.id, 40) || newId(),
@@ -509,11 +544,7 @@ function normalizeBlock(block) {
         intro: str(block?.intro, 400),
         message: str(block?.message, 900),
         buttonLabel: str(block?.buttonLabel, 80) || 'Ouvrir la page',
-        acceptText: str(block?.acceptText, 900),
-        denyText: str(block?.denyText, 900),
-        linkLabel: str(block?.linkLabel, 80),
-        acceptLinkUrl: str(block?.acceptLinkUrl, 400),
-        denyLinkUrl: str(block?.denyLinkUrl, 400),
+        buttons: normalizeChecklistButtons(block),
       };
     case 'react':
       return { ...base, emoji: str(block?.emoji, 8) || '👍' };
@@ -2000,18 +2031,22 @@ export async function runFlow(flow, input = {}) {
           intro: interpolate(block.intro, ctx, vars),
           message: interpolate(block.message, ctx, vars),
           buttonLabel: interpolate(block.buttonLabel, ctx, vars),
-          accept: {
-            text: interpolate(block.acceptText, ctx, vars),
-            linkLabel: interpolate(block.linkLabel, ctx, vars),
-            linkUrl: interpolate(block.acceptLinkUrl, ctx, vars),
-          },
-          deny: {
-            text: interpolate(block.denyText, ctx, vars),
-            linkLabel: interpolate(block.linkLabel, ctx, vars),
-            linkUrl: interpolate(block.denyLinkUrl, ctx, vars),
-          },
+          buttons: block.buttons.map((button) => ({
+            id: button.id,
+            label: interpolate(button.label, ctx, vars),
+            style: button.style,
+            emoji: button.emoji,
+            text: interpolate(button.text, ctx, vars),
+            linkLabel: interpolate(button.linkLabel, ctx, vars),
+            linkUrl: interpolate(button.linkUrl, ctx, vars),
+            next: button.next || null,
+          })),
         });
-        entry.detail = block.panel === 'check' ? `page de cochage · liste ${block.list}` : `page d’inscription · liste ${block.list}`;
+        if (block.panel === 'check') next = null;
+        entry.detail =
+          block.panel === 'check'
+            ? `page de cochage · liste ${block.list} · ${block.buttons.length} bouton(s)`
+            : `page d’inscription · liste ${block.list}`;
         break;
       }
       case 'react': {

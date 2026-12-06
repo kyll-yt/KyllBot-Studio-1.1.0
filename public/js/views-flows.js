@@ -439,6 +439,17 @@ function flowOutputPairs(block) {
     }
     return [{ branch: 'next', target: block.next || null, tone: 'ok', label: 'après le menu' }];
   }
+  if (block.type === 'checklist') {
+    if (block.panel !== 'check') {
+      return [{ branch: 'next', target: block.next || null, tone: 'ok', label: 'après inscription' }];
+    }
+    return checklistButtons(block).map((button, index) => ({
+      branch: `button:${button.id}`,
+      target: button.next || null,
+      tone: 'ok',
+      label: `${button.emoji ? `${button.emoji} ` : ''}${button.label || `Bouton ${index + 1}`}`,
+    }));
+  }
   if (block.type === 'ticket') {
     const base = {
       branch: 'next',
@@ -676,11 +687,10 @@ function flowNewBlock(type, x = 120, y = 120) {
         intro: 'Clique sur le bouton pour confirmer ton inscription.',
         message: '',
         buttonLabel: 'Ouvrir la page',
-        acceptText: '✅ {{name}}, c’est validé !',
-        denyText: '❌ {{name}}, ce n’est pas validé.',
-        linkLabel: 'Ouvrir',
-        acceptLinkUrl: '',
-        denyLinkUrl: '',
+        buttons: [
+          { id: 'ok', label: 'Valider', style: 'success', emoji: '✅', text: '✅ {{name}}, c’est validé !', linkLabel: '', linkUrl: '', next: null },
+          { id: 'no', label: 'Refuser', style: 'danger', emoji: '❌', text: '❌ {{name}}, ce n’est pas validé.', linkLabel: '', linkUrl: '', next: null },
+        ],
       };
     case 'react':
       return { ...base, emoji: '👍' };
@@ -1426,6 +1436,9 @@ function flowBlockRows(block) {
       return flowSummaryRows([
         ['Panneau', block.panel === 'check' ? 'cocher les inscrits' : 'inscription'],
         ['Liste', block.list || 'principale'],
+        ...(block.panel === 'check'
+          ? [['Boutons', `${checklistButtons(block).length} (1 bouton = 1 sortie)`]]
+          : []),
         ['Page', block.title || 'Inscription'],
         ['Salon', block.channel || 'salon du déclencheur'],
         ['Après le bloc', '{{url}} = lien de la page'],
@@ -2312,6 +2325,51 @@ function writeSelectOptionState(block, state) {
   block.optionEmojis = state.emojis;
 }
 
+const CHECKLIST_STYLES = [
+  ['success', '✅ vert (valide)'],
+  ['danger', '❌ rouge (refuse)'],
+  ['primary', 'violet'],
+  ['secondary', 'gris'],
+];
+
+function checklistButtons(block) {
+  if (!Array.isArray(block.buttons) || !block.buttons.length) {
+    block.buttons = [
+      { id: 'ok', label: 'Valider', style: 'success', emoji: '✅', text: '', linkLabel: '', linkUrl: '', next: null },
+      { id: 'no', label: 'Refuser', style: 'danger', emoji: '❌', text: '', linkLabel: '', linkUrl: '', next: null },
+    ];
+  }
+  return block.buttons;
+}
+
+function renderChecklistButtons(block) {
+  const buttons = checklistButtons(block);
+  const bind = (index, field) => `data-node="${block.id}" data-button="${index}" data-button-field="${field}"`;
+  return `<div class="button-editor-head">
+      <b>${buttons.length} bouton(s) · 1 bouton = 1 sortie</b>
+      <span>Chaque bouton envoie son MP puis reprend le flux par sa sortie</span>
+    </div>
+    <div class="button-editor">
+      ${buttons.map((button, index) => `<div class="checklist-button">
+        <div class="button-editor-row">
+          <span class="variant-badge">${index + 1}</span>
+          <input class="input select-option-emoji" ${bind(index, 'emoji')} value="${esc(button.emoji || '')}" placeholder="🙂" maxlength="60" title="Emoji (optionnel)">
+          <input class="input" ${bind(index, 'label')} value="${esc(button.label || '')}" placeholder="Libellé du bouton" maxlength="40">
+          <select class="select" ${bind(index, 'style')}>
+            ${CHECKLIST_STYLES.map(([value, label]) => `<option value="${value}" ${(button.style || 'secondary') === value ? 'selected' : ''}>${label}</option>`).join('')}
+          </select>
+          ${flowTargetSelect(bind(index, 'next'), block.id, button.next || null)}
+          <button class="mini-btn danger" data-action="flow-del-checklist-button" data-id="${block.id}" data-index="${index}" title="Supprimer">${icon('x')}</button>
+        </div>
+        <div class="button-editor-row">
+          <input class="input" ${bind(index, 'text')} value="${esc(button.text || '')}" placeholder="MP envoyé au clic · {{name}} = prénom" maxlength="900">
+          <input class="input" ${bind(index, 'linkUrl')} value="${esc(button.linkUrl || '')}" placeholder="Bouton du MP (lien https://…)" maxlength="400">
+        </div>
+      </div>`).join('')}
+    </div>
+    <button class="link-btn" data-action="flow-add-checklist-button" data-id="${block.id}" ${buttons.length >= 6 ? 'disabled' : ''}>${icon('plus')} Ajouter un bouton</button>`;
+}
+
 function renderSelectOptions(block) {
   const state = selectOptionState(block);
   const activeCount = state.labels.filter((_, index) => !state.disabled[index]).length;
@@ -2641,16 +2699,8 @@ function renderNodeFieldsDirect(block) {
     case 'checklist': {
       const isCheck = block.panel === 'check';
       const checkFields = isCheck
-        ? `<div class="fld-row">
-          ${nodeField('MP si ✅', `<textarea class="textarea" rows="3" ${bind('acceptText')} placeholder="✅ {{name}}, c’est validé !">${esc(block.acceptText || '')}</textarea>`, 'grow')}
-          ${nodeField('MP si ❌', `<textarea class="textarea" rows="3" ${bind('denyText')} placeholder="❌ {{name}}, ce n’est pas validé.">${esc(block.denyText || '')}</textarea>`, 'grow')}
-        </div>
-        <div class="fld-row">
-          ${nodeField('Bouton du MP ✅ (lien)', `<input class="input" ${bind('acceptLinkUrl')} value="${esc(block.acceptLinkUrl || '')}" placeholder="https://…">`, 'grow')}
-          ${nodeField('Bouton du MP ❌ (lien)', `<input class="input" ${bind('denyLinkUrl')} value="${esc(block.denyLinkUrl || '')}" placeholder="https://…">`, 'grow')}
-        </div>
-        ${nodeField('Texte du bouton du MP', `<input class="input" ${bind('linkLabel')} value="${esc(block.linkLabel || '')}" placeholder="Ouvrir">`)}`
-        : `<p class="hint">Ce panneau inscrit la personne qui déclenche le bloc. Les messages privés ✅/❌ se règlent dans le bloc « Cocher les inscrits » de la même liste.</p>`;
+        ? renderChecklistButtons(block)
+        : `<p class="hint">Ce panneau inscrit la personne qui déclenche le bloc. Les boutons et les messages privés se règlent dans le bloc « Cocher les inscrits » de la même liste.</p>`;
       return `<div class="fld-row">
           ${nodeField('Salon', flowChannelSelect(bind('channel'), block.channel, { emptyLabel: 'Salon du déclencheur' }), 'grow')}
           ${nodeField('Panneau', `<select class="select" ${bind('panel')}>
@@ -4365,6 +4415,45 @@ onAction('flow-add-option', (el) => {
   state.descriptions.push('');
   state.emojis.push('');
   writeSelectOptionState(block, state);
+  flowEditor.dirty = true;
+  if (flowEditor.editBlockId === block.id && document.getElementById('modalForm')) {
+    refreshBlockEditor(block.id);
+    return;
+  }
+  render();
+});
+
+onAction('flow-add-checklist-button', (el) => {
+  const block = flowNode(el.dataset.id);
+  if (!block || block.type !== 'checklist') return;
+  const buttons = checklistButtons(block);
+  if (buttons.length >= 6) return toast('6 boutons maximum par page.', 'error');
+  buttons.push({
+    id: `b${Date.now().toString(36)}${buttons.length}`,
+    label: `Bouton ${buttons.length + 1}`,
+    style: 'secondary',
+    emoji: '',
+    text: '',
+    linkLabel: '',
+    linkUrl: '',
+    next: null,
+  });
+  flowEditor.dirty = true;
+  if (flowEditor.editBlockId === block.id && document.getElementById('modalForm')) {
+    refreshBlockEditor(block.id);
+    return;
+  }
+  render();
+});
+
+onAction('flow-del-checklist-button', (el) => {
+  const block = flowNode(el.dataset.id);
+  if (!block || block.type !== 'checklist') return;
+  const buttons = checklistButtons(block);
+  const index = Number(el.dataset.index);
+  if (index < 0 || index >= buttons.length) return;
+  if (buttons.length <= 1) return toast('Garde au moins un bouton.', 'error');
+  buttons.splice(index, 1);
   flowEditor.dirty = true;
   if (flowEditor.editBlockId === block.id && document.getElementById('modalForm')) {
     refreshBlockEditor(block.id);

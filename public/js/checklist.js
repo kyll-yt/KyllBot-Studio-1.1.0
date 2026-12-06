@@ -52,15 +52,18 @@
         const action = button.dataset.action;
         item.querySelectorAll('button').forEach((entry) => { entry.disabled = true; });
         if (note) note.textContent = 'Envoi…';
+        const label = (button.textContent || '').trim() || 'Fait';
         try {
           const data = await post('mark', { row: item.dataset.row, action });
-          row.classList.toggle('ok', action === 'ok');
-          row.classList.toggle('no', action === 'no');
+          const tone = { success: 'ok', danger: 'no', primary: 'primary', secondary: 'secondary' }[data.entry?.stateStyle] || '';
+          row.className = tone ? `row ${tone}` : 'row';
+          item.querySelectorAll('.chip').forEach((chip) => chip.classList.toggle('selected', chip === button));
           if (note) {
-            const label = action === 'ok' ? 'Validé' : 'Refusé';
-            note.textContent = data.delivered && data.delivered.ok
-              ? `${label} · message privé envoyé`
-              : `${label} · ${(data.delivered && data.delivered.reason) || 'aucun message envoyé'}`;
+            const parts = [label];
+            if (data.delivered?.ok) parts.push('message privé envoyé');
+            else if (data.delivered?.reason) parts.push(data.delivered.reason);
+            if (data.continued && data.continued.ok === false && data.continued.reason) parts.push(data.continued.reason);
+            note.textContent = parts.join(' · ');
           }
         } catch (error) {
           if (note) note.textContent = `⚠️ ${error.message}`;

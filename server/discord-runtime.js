@@ -234,6 +234,31 @@ export async function sendBotDirectMessage({ botId, guildId, memberId, payload }
   }
 }
 
+export async function runChecklistBranch({ bot, ws, guildId, channelId, flowId, startBlock, memberId, vars = {} }) {
+  const runtime = runtimes.get(bot?.id);
+  const client = runtime?.client;
+  if (!client || !client.isReady?.()) return { ok: false, reason: 'Bot hors ligne.' };
+  const flow = (bot.flows || []).find((entry) => entry.id === flowId);
+  if (!flow) return { ok: false, reason: 'Flux introuvable.' };
+  const guild = client.guilds?.cache?.get?.(String(guildId || '')) || null;
+  if (!guild) return { ok: false, reason: 'Serveur introuvable.' };
+  let member = guild.members?.cache?.get?.(String(memberId || '')) || null;
+  if (!member && guild.members?.fetch) member = await guild.members.fetch(String(memberId)).catch(() => null);
+  if (!member) return { ok: false, reason: 'Membre introuvable.' };
+  const channel =
+    (channelId && guild.channels?.cache?.get?.(String(channelId))) ||
+    guild.channels?.cache?.find?.((entry) => entry?.isTextBased?.() && !entry?.isDMBased?.()) ||
+    null;
+  if (!channel) return { ok: false, reason: 'Salon introuvable.' };
+  try {
+    await executeFlow({ bot, ws, flow, guild, member, channel, message: null, interaction: null, startBlock, vars });
+    bumpFlow(ws, bot, flow, 'web:checklist', member.user);
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, reason: String(error?.message || 'Flux impossible.').slice(0, 200) };
+  }
+}
+
 export function getBotRuntime(botId) {
   const runtime = runtimes.get(botId);
   if (!runtime) {
@@ -2253,8 +2278,13 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
             list: output.list,
             title: output.title,
             intro: output.intro,
-            accept: output.accept,
-            deny: output.deny,
+            buttons: output.buttons,
+            run: {
+              flowId: flow.id,
+              blockId: output.blockId,
+              guildId: guild?.id || 'dm',
+              channelId: target?.id || channel?.id || '',
+            },
           });
           let url;
           let detail;
@@ -2276,7 +2306,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
               : 'Clique sur le bouton pour confirmer ton inscription.';
           const embed = new EmbedBuilder()
             .setColor(0x7c5cff)
-            .setTitle(String(list.title || 'Validation').slice(0, 250))
+            .setTitle(String(output.title || 'Validation').slice(0, 250))
             .setDescription(String(output.message || output.intro || fallback).slice(0, 4000))
             .setFooter({ text: detail });
           const payload = { embeds: [embed] };
