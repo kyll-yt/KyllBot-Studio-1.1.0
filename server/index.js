@@ -870,6 +870,41 @@ function applyBuilderContent(ws, bot, targetServer, plan, options = {}) {
   return content;
 }
 
+const AI_SETTING_PROVIDERS = new Set(['openai', 'auto', 'free', 'local']);
+
+function workspaceAIConfig(ws) {
+  const settings = ws?.settings?.ai && typeof ws.settings.ai === 'object' ? ws.settings.ai : {};
+  let key = '';
+  if (settings.keyEnc) {
+    try {
+      key = decryptSecret(settings.keyEnc);
+    } catch {
+      key = '';
+    }
+  }
+  return {
+    provider: AI_SETTING_PROVIDERS.has(settings.provider) ? settings.provider : '',
+    model: str(settings.model, 60),
+    key,
+  };
+}
+
+function aiCacheTag(ws) {
+  const ai = workspaceAIConfig(ws);
+  return `${ai.provider || 'auto'}:${ai.model || ''}`;
+}
+
+function publicAISettings(ws) {
+  const settings = ws?.settings?.ai && typeof ws.settings.ai === 'object' ? ws.settings.ai : {};
+  return {
+    provider: AI_SETTING_PROVIDERS.has(settings.provider) ? settings.provider : 'auto',
+    model: str(settings.model, 60),
+    hasKey: Boolean(settings.keyEnc),
+    keyHint: str(settings.keyHint, 12),
+    keySource: settings.keyEnc ? 'studio' : process.env.OPENAI_API_KEY ? 'serveur' : 'aucune',
+  };
+}
+
 function builderOptionsFromBody(body) {
   return {
     roles: body?.options?.roles !== false,
@@ -1071,6 +1106,7 @@ function workspacePayload(user, req) {
   const owner = isAppOwner(user);
   for (const bot of ws.bots) ensureBotFlows(bot);
   const { events, ...workspace } = ws;
+  workspace.settings = { ...ws.settings, ai: publicAISettings(ws) };
   workspace.bots = ws.bots.map(publicBot);
   workspace.deletedBots = (ws.deletedBots || []).map((bot) => ({
     id: bot.id,
@@ -1353,6 +1389,27 @@ app.patch(
     if (body.branding) ws.settings.branding.accent = pickColors(body.branding.accent);
     if (body.appearance && typeof body.appearance === 'object') {
       ws.settings.appearance = sanitizeAppearance(body.appearance, ws.settings.appearance || {});
+    }
+    if (body.ai && typeof body.ai === 'object') {
+      const current = ws.settings.ai && typeof ws.settings.ai === 'object' ? ws.settings.ai : {};
+      if (body.ai.provider !== undefined) {
+        current.provider = AI_SETTING_PROVIDERS.has(body.ai.provider) ? body.ai.provider : 'auto';
+      }
+      if (body.ai.model !== undefined) current.model = str(body.ai.model, 60);
+      if (body.ai.clearKey === true) {
+        delete current.keyEnc;
+        delete current.keyHint;
+        delete current.keyAt;
+      }
+      const rawKey = String(body.ai.apiKey || '').trim();
+      if (rawKey) {
+        if (!/^sk-[A-Za-z0-9_-]{16,}$/.test(rawKey)) throw bad('La clé OpenAI (ChatGPT) doit commencer par « sk- ».');
+        current.keyEnc = encryptSecret(rawKey);
+        current.keyHint = `…${rawKey.slice(-4)}`;
+        current.keyAt = new Date().toISOString();
+        if (!current.provider) current.provider = 'openai';
+      }
+      ws.settings.ai = current;
     }
     if (body.plan !== undefined && PLAN_NAMES.includes(body.plan)) {
       const nextPlan = normalizePlanName(body.plan);
@@ -1689,7 +1746,8 @@ app.post(
         styles,
         serverName,
         styleSeed,
-        cacheKey: `${req.user.id}:${bot.id}:preview`,
+        cacheKey: `${req.user.id}:${bot.id}:preview:${aiCacheTag(ws)}`,
+        ai: workspaceAIConfig(ws),
       }),
       options,
     );
@@ -1719,7 +1777,8 @@ app.post(
         styles,
         serverName,
         styleSeed,
-        cacheKey: `${req.user.id}:${bot.id}:preview`,
+        cacheKey: `${req.user.id}:${bot.id}:preview:${aiCacheTag(ws)}`,
+        ai: workspaceAIConfig(ws),
       }),
       options,
     );
@@ -1793,7 +1852,8 @@ app.post(
       styles,
       serverName,
       styleSeed,
-      cacheKey: `${req.user.id}:${bot.id}:preview`,
+      cacheKey: `${req.user.id}:${bot.id}:preview:${aiCacheTag(ws)}`,
+      ai: workspaceAIConfig(ws),
     });
     const history = bot.builderHistory?.[guildId] || null;
     const targetServer = (bot.discord?.servers || []).find(

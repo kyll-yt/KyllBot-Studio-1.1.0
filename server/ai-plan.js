@@ -809,16 +809,16 @@ function organiseChannels(categories) {
   return categories;
 }
 
-function mergePlan(base, ai) {
+function mergePlan(base, ai, { preferAI = false, aiConfig = null } = {}) {
   const plan = { ...base };
-  const rolesReplaced = ai.roles.length >= 4;
-  const categoriesReplaced = ai.categories.length >= 3;
-  const flowsReplaced = ai.flows.length >= 3;
+  const rolesReplaced = ai.roles.length >= (preferAI ? 1 : 4);
+  const categoriesReplaced = ai.categories.length >= (preferAI ? 1 : 3);
+  const flowsReplaced = ai.flows.length >= (preferAI ? 1 : 3);
   const replacedStructure = rolesReplaced || categoriesReplaced;
 
   if (rolesReplaced) plan.roles = ai.roles;
   if (categoriesReplaced) plan.categories = ai.categories;
-  if (ai.commands.length >= 5) plan.commands = ai.commands;
+  if (ai.commands.length >= (preferAI ? 1 : 5)) plan.commands = ai.commands;
   if (flowsReplaced) plan.flows = ai.flows;
   if (ai.guildName.length >= 2) plan.guildName = ai.guildName;
   if (ai.summary.length >= 10) {
@@ -875,16 +875,22 @@ function mergePlan(base, ai) {
   plan.intent = {
     ...(base.intent || {}),
     generatedBy: 'ai',
-    aiModel: str(process.env.OPENAI_MODEL || (process.env.OPENAI_API_KEY ? 'openai' : 'free'), 60),
+    aiModel: str(
+      aiConfig?.model
+        || process.env.OPENAI_MODEL
+        || (aiConfig?.provider === 'openai' || process.env.OPENAI_API_KEY ? 'openai' : 'free'),
+      60,
+    ),
     aiAt: new Date().toISOString(),
   };
   return recomputePlanStats(plan);
 }
 
-async function requestJSON(messages, maxTokens, label, { retryEmpty = false, timeout = 0 } = {}) {
+async function requestJSON(messages, maxTokens, label, { retryEmpty = false, timeout = 0, ai = null } = {}) {
   const limit = timeout ? Math.min(timeout, timeoutMs()) : timeoutMs();
   const debug = process.env.AI_PLAN_DEBUG === '1';
-  let text = await chatComplete({ messages, maxTokens, temperature: 0.5, json: true, timeoutMs: limit });
+  const aiCall = ai ? { provider: ai.provider, apiKey: ai.key, model: ai.model } : {};
+  let text = await chatComplete({ messages, maxTokens, temperature: 0.5, json: true, timeoutMs: limit, ...aiCall });
   if (debug) {
     console.error(`[ai-plan] ${label} raw:`, String(text || '').length, String(text || '').slice(-160));
   }
@@ -893,7 +899,7 @@ async function requestJSON(messages, maxTokens, label, { retryEmpty = false, tim
 
   if (!String(text || '').trim()) {
     if (retryEmpty) {
-      text = await chatComplete({ messages, maxTokens, temperature: 0.7, json: true, timeoutMs: limit });
+      text = await chatComplete({ messages, maxTokens, temperature: 0.7, json: true, timeoutMs: limit, ...aiCall });
       if (debug) console.error(`[ai-plan] ${label} empty retry:`, String(text || '').length);
       parsed = extractJSON(text);
       if (parsed) return parsed;
@@ -911,15 +917,17 @@ async function requestJSON(messages, maxTokens, label, { retryEmpty = false, tim
     temperature: 0.2,
     json: true,
     timeoutMs: limit,
+    ...aiCall,
   });
   if (debug) console.error(`[ai-plan] ${label} retry raw:`, String(retry || '').length, String(retry || '').slice(-160));
   return extractJSON(retry);
 }
 
 export async function generateServerPlan(prompt, options = {}) {
-  const { botName = 'KyllBot', serverName = '', styles = {}, styleSeed = '', cacheKey: scope = '', useAI = true } = options;
+  const { botName = 'KyllBot', serverName = '', styles = {}, styleSeed = '', cacheKey: scope = '', useAI = true, ai = null } = options;
   const base = buildServerPlan(prompt, { botName, styles, serverName, styleSeed });
   if (!aiEnabled(useAI)) return base;
+  const preferAI = ai?.provider === 'openai';
 
   const key = cacheKey({ scope, prompt, botName, serverName, styles, styleSeed });
   const cached = readCache(key);
@@ -928,7 +936,7 @@ export async function generateServerPlan(prompt, options = {}) {
 
   try {
     const structureTokens = Math.min(7000, 3000 + budgets(base).roleBudget * 90);
-    const structure = await requestJSON(buildStructureMessages(prompt, base), structureTokens, 'structure');
+    const structure = await requestJSON(buildStructureMessages(prompt, base), structureTokens, 'structure', { ai });
     if (!structure) {
       noteProviderResult(false);
       markFailure(key);
@@ -944,7 +952,7 @@ export async function generateServerPlan(prompt, options = {}) {
         commands: aiPlan.commands.length,
       });
     }
-    if (aiPlan.roles.length < 4 && aiPlan.categories.length < 3) {
+    if (aiPlan.roles.length < (preferAI ? 1 : 4) && aiPlan.categories.length < (preferAI ? 1 : 3)) {
       noteProviderResult(false);
       markFailure(key);
       return base;
@@ -954,7 +962,7 @@ export async function generateServerPlan(prompt, options = {}) {
     const aiFlows = Array.isArray(structure.flows) ? normalizeAIPlan({ flows: structure.flows }, base).flows : [];
     if (process.env.AI_PLAN_DEBUG === '1') console.error('[ai-plan] flows:', aiFlows.length);
 
-    return writeCache(key, mergePlan(base, { ...aiPlan, flows: aiFlows }));
+    return writeCache(key, mergePlan(base, { ...aiPlan, flows: aiFlows }, { preferAI, aiConfig: ai }));
   } catch (error) {
     if (process.env.AI_PLAN_DEBUG === '1') console.error('[ai-plan] failed:', error);
     noteProviderResult(false);

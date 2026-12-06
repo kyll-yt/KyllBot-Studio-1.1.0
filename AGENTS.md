@@ -182,3 +182,9 @@
 - Un modal Discord accepte **5 composants maximum** : `modalPage` découpe les champs par pages de 5 (`MODAL_PAGE_SIZE`) et le titre affiche `(1/2)`.
 - À la validation d'une page, `showModal` ouvre **directement la page suivante** (les valeurs sont conservées dans `pendingModals`) ; le bouton « Continuer » ne sert que de repli si `showModal` échoue.
 - Ne jamais augmenter `MODAL_PAGE_SIZE` : Discord rejette le modal au-delà de 5 champs.
+
+## IA de construction = ChatGPT (clé du studio)
+- `server/ai.js` : `setAIConfig({ key, model, provider })` + `aiConfigStatus()`; `chatComplete({ ..., provider, apiKey })` — `provider: 'openai'` n'utilise **que** `api.openai.com` (aucun repli vers les proxys gratuits), `'local'` renvoie `null`, `'auto'`/`'free'` gardent le repli.
+- `server/ai-plan.js` : `generateServerPlan(prompt, { ai: { key, model, provider } })`; en mode `openai`, `preferAI` accepte le plan dès 1 rôle / 1 catégorie / 1 commande / 1 flux (sinon seuils 4/3/5/3) et `mergePlan` remplace les sections par celles de ChatGPT. `ensureRequestedItems` n'ajoute que les rôles essentiels manquants (support/staff).
+- `server/index.js` : `ws.settings.ai = { provider, model, keyEnc, keyHint }` (clé chiffrée via `encryptSecret`), `workspaceAIConfig()` pour le builder, `publicAISettings()` dans `/api/workspace` (jamais `keyEnc`), `aiCacheTag()` dans la clé de cache du plan.
+- `public/js/views-settings.js` : panneau « Intelligence artificielle » (formulaire `data-form="ai"` + action `clear-ai-key`).

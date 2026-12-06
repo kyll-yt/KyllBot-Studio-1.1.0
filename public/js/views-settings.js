@@ -315,6 +315,15 @@ onAction('download-invoice', (el) => {
 
 function viewSettings() {
   const { user, ws } = state;
+  const ai = ws.settings?.ai || {};
+  const aiProvider = ['openai', 'auto', 'free', 'local'].includes(ai.provider) ? ai.provider : 'auto';
+  const aiModel = ai.model || 'gpt-4o-mini';
+  const aiHasKey = Boolean(ai.hasKey);
+  const aiKeySource = ai.keySource === 'studio'
+    ? `Clé du studio enregistrée ${esc(ai.keyHint || '')}`
+    : ai.keySource === 'serveur'
+      ? 'Clé fournie par le serveur (variable OPENAI_API_KEY)'
+      : 'Aucune clé enregistrée : la construction IA reste hors ligne';
   return `<div class="page-head">
       <div>
         <h1>Paramètres</h1>
@@ -365,6 +374,35 @@ function viewSettings() {
               </div>
             </div>
             <button class="btn btn-primary" type="submit">Enregistrer</button>
+          </form>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><h3>Intelligence artificielle</h3><span class="pill violet">ChatGPT</span></div>
+        <div class="panel-body">
+          <form data-form="ai">
+            <div class="field"><label for="aiProvider">Moteur qui construit les serveurs et les flux</label>
+              <select class="select" id="aiProvider" name="provider">
+                <option value="openai" ${aiProvider === 'openai' ? 'selected' : ''}>ChatGPT (OpenAI) — construit ce que ChatGPT propose</option>
+                <option value="auto" ${aiProvider === 'auto' ? 'selected' : ''}>Automatique (ChatGPT si une clé existe, sinon IA gratuite)</option>
+                <option value="free" ${aiProvider === 'free' ? 'selected' : ''}>IA gratuite (sans clé)</option>
+                <option value="local" ${aiProvider === 'local' ? 'selected' : ''}>Réponses intégrées (hors ligne)</option>
+              </select>
+              <div class="hint">En mode « ChatGPT », le studio ne remplace jamais la réponse : il construit exactement le serveur proposé par le modèle.</div>
+            </div>
+            <div class="field"><label for="aiModel">Modèle</label>
+              <input class="input" id="aiModel" name="model" value="${esc(aiModel)}" placeholder="gpt-4o-mini">
+              <div class="hint">Exemples : <code>gpt-4o-mini</code> (rapide), <code>gpt-4o</code> (plus précis), <code>gpt-4.1-mini</code>.</div>
+            </div>
+            <div class="field"><label for="aiKey">Clé API OpenAI</label>
+              <input class="input" id="aiKey" name="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="${aiHasKey ? 'Clé enregistrée — laisse vide pour la garder' : 'sk-...'}">
+              <div class="hint">${aiKeySource} · la clé est chiffrée et n’est jamais renvoyée au navigateur. Crée-la sur <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">platform.openai.com</a>.</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn btn-primary" type="submit">Enregistrer</button>
+              ${aiHasKey ? '<button class="btn btn-ghost" type="button" data-action="clear-ai-key">Supprimer la clé</button>' : ''}
+            </div>
           </form>
         </div>
       </div>
@@ -549,6 +587,28 @@ onForm('workspace', async (form, formData) => {
   });
   await refresh();
   toast('Paramètres du studio enregistrés.');
+});
+
+onForm('ai', async (form, formData) => {
+  const apiKey = String(formData.get('apiKey') || '').trim();
+  await api('/api/settings', {
+    method: 'PATCH',
+    body: JSON.stringify({
+      ai: {
+        provider: formData.get('provider'),
+        model: formData.get('model'),
+        ...(apiKey ? { apiKey } : {}),
+      },
+    }),
+  });
+  await refresh();
+  toast(apiKey ? 'ChatGPT est maintenant le moteur de construction.' : 'Réglages IA enregistrés.');
+});
+
+onAction('clear-ai-key', async () => {
+  await api('/api/settings', { method: 'PATCH', body: JSON.stringify({ ai: { clearKey: true } }) });
+  await refresh();
+  toast('Clé OpenAI supprimée.');
 });
 
 onForm('branding', async (form, formData) => {

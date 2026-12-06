@@ -15,6 +15,25 @@ const WIKI_FIRST =
 
 const LEADER_QUESTION = /(?:pr[ée]sident(?:e)?|premi(?:er|ère) ministre)/i;
 
+const AI_RUNTIME = { key: '', model: '', provider: '' };
+const AI_PROVIDERS = new Set(['openai', 'auto', 'free', 'local']);
+
+export function setAIConfig(config = {}) {
+  AI_RUNTIME.key = String(config.key || '').trim();
+  AI_RUNTIME.model = String(config.model || '').trim();
+  AI_RUNTIME.provider = AI_PROVIDERS.has(config.provider) ? config.provider : '';
+}
+
+export function aiConfigStatus() {
+  const key = AI_RUNTIME.key || String(process.env.OPENAI_API_KEY || '').trim();
+  return {
+    provider: AI_RUNTIME.provider || (key ? 'openai' : 'free'),
+    model: AI_RUNTIME.model || String(process.env.OPENAI_MODEL || '').trim() || 'gpt-4o-mini',
+    hasKey: Boolean(key),
+    keySource: AI_RUNTIME.key ? 'studio' : key ? 'serveur' : 'aucune',
+  };
+}
+
 const AI_CACHE = new Map();
 const AI_CACHE_TTL = 10 * 60 * 1000;
 const AI_HISTORY = new Map();
@@ -127,7 +146,7 @@ async function callFreeAI({ messages, maxTokens }) {
 }
 
 async function askAI({ model, prompt, maxTokens, provider = 'auto', history = [] }) {
-  const key = process.env.OPENAI_API_KEY;
+  const key = AI_RUNTIME.key || process.env.OPENAI_API_KEY;
   const userPrompt = cleanAIPrompt(prompt);
   if (!userPrompt) return localAIResponse(userPrompt);
 
@@ -217,10 +236,12 @@ function appendAIConversation(bot, entries) {
 
 const OPENAI_DEFAULT_BASE = 'https://api.openai.com/v1';
 
-async function chatComplete({ messages, maxTokens = 600, temperature = 0.4, model = '', json = false, timeoutMs = 15000 } = {}) {
+async function chatComplete({ messages, maxTokens = 600, temperature = 0.4, model = '', json = false, timeoutMs = 15000, provider = '', apiKey = '' } = {}) {
   if (!Array.isArray(messages) || !messages.length) return null;
   const limit = Math.min(Math.max(Number(maxTokens) || 600, 50), 8000);
-  const key = process.env.OPENAI_API_KEY;
+  const mode = AI_PROVIDERS.has(provider) ? provider : AI_RUNTIME.provider || 'auto';
+  if (mode === 'local') return null;
+  const key = String(apiKey || AI_RUNTIME.key || process.env.OPENAI_API_KEY || '').trim();
   const baseUrl = String(process.env.OPENAI_BASE_URL || OPENAI_DEFAULT_BASE).replace(/\/+$/, '');
   const attempts = [];
 
@@ -229,7 +250,7 @@ async function chatComplete({ messages, maxTokens = 600, temperature = 0.4, mode
       url: `${baseUrl}/chat/completions`,
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
       body: {
-        model: model || process.env.OPENAI_MODEL || 'gpt-4o-mini',
+        model: model || AI_RUNTIME.model || process.env.OPENAI_MODEL || 'gpt-4o-mini',
         messages,
         max_tokens: limit,
         temperature,
@@ -239,20 +260,25 @@ async function chatComplete({ messages, maxTokens = 600, temperature = 0.4, mode
     });
   }
 
-  attempts.push(
-    {
-      url: 'https://text.pollinations.ai/openai',
-      headers: { 'Content-Type': 'application/json' },
-      body: { model: 'openai-fast', messages, max_tokens: limit, temperature },
-      timeout: Number(timeoutMs) || 15000,
-    },
-    {
-      url: 'https://api.llm7.io/v1/chat/completions',
-      headers: { 'Content-Type': 'application/json' },
-      body: { model: 'gpt-oss:20b', messages, max_tokens: limit, temperature },
-      timeout: Number(timeoutMs) || 15000,
-    },
-  );
+  // ChatGPT demandé explicitement : on ne remplace pas la réponse par un proxy gratuit.
+  if (mode === 'openai' && !key) return null;
+
+  if (mode !== 'openai') {
+    attempts.push(
+      {
+        url: 'https://text.pollinations.ai/openai',
+        headers: { 'Content-Type': 'application/json' },
+        body: { model: 'openai-fast', messages, max_tokens: limit, temperature },
+        timeout: Number(timeoutMs) || 15000,
+      },
+      {
+        url: 'https://api.llm7.io/v1/chat/completions',
+        headers: { 'Content-Type': 'application/json' },
+        body: { model: 'gpt-oss:20b', messages, max_tokens: limit, temperature },
+        timeout: Number(timeoutMs) || 15000,
+      },
+    );
+  }
 
   for (const attempt of attempts) {
     try {
