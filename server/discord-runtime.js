@@ -2180,7 +2180,9 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
             log(runtime, 'warn', `Message vide ignoré (bloc ${output.blockId}).`);
             break;
           }
-          const payload = { allowedMentions: { parse: output.ping === false ? [] : ['users', 'roles'] } };
+          const mentionParse = output.ping === false ? [] : ['users', 'roles'];
+          if (output.ping !== false && /@everyone|@here/.test(content)) mentionParse.push('everyone');
+          const payload = { allowedMentions: { parse: mentionParse } };
           if (content) payload.content = content;
           if (output.tts) payload.tts = true;
           if (output.silent || output.suppressEmbeds) {
