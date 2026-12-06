@@ -612,6 +612,7 @@ function normalizeBlock(block) {
         name: str(block?.name, 40).replace(/[^\w.-]/g, '') || 'compteur',
         op: ['add', 'sub', 'mul', 'set'].includes(block?.op) ? block.op : 'add',
         value: str(block?.value, 40) || '1',
+        target: str(block?.target, 100),
       };
     case 'condition':
       return {
@@ -1876,6 +1877,16 @@ function pickVariant(variants) {
   return variants[variants.length - 1];
 }
 
+function matchesCurrentUser(ref, user) {
+  const raw = String(ref || '').trim();
+  if (!raw) return false;
+  if (user?.id && raw.includes(String(user.id))) return true;
+  const clean = (value) => String(value || '').replace(/[<@!>]/g, '').trim().toLowerCase();
+  const needle = clean(raw);
+  if (!needle) return false;
+  return needle === clean(user?.name) || needle === clean(user?.mention);
+}
+
 export async function runFlow(flow, input = {}) {
   const aiHistory = Array.isArray(input.aiHistory) ? input.aiHistory : [];
   const ctx = {
@@ -2159,8 +2170,23 @@ export async function runFlow(flow, input = {}) {
       }
       case 'counter': {
         const raw = interpolate(block.value, ctx, vars);
-        const currentValue = Number(String(vars[block.name] ?? '0').replace(',', '.')) || 0;
         const delta = Number(String(raw).replace(',', '.')) || 0;
+        const targetRef = block.target ? interpolate(block.target, ctx, vars).trim() : '';
+        let person = null;
+        if (targetRef) {
+          person = input.resolveMember ? await input.resolveMember(targetRef) : null;
+          if (!person && matchesCurrentUser(targetRef, ctx.user)) {
+            // Aperçu studio : pas d'identifiant Discord, le calcul reste local.
+            person = { id: ctx.user.id, name: ctx.user.name, preview: !ctx.user.id };
+          }
+          if (!person) {
+            entry.status = 'error';
+            entry.detail = `membre introuvable : ${targetRef}`;
+            break;
+          }
+        }
+        const storageKey = person ? `db:${block.name}:${person.id || person.name}` : block.name;
+        const currentValue = Number(String(vars[storageKey] ?? '0').replace(',', '.')) || 0;
         const result =
           block.op === 'sub'
             ? currentValue - delta
@@ -2169,9 +2195,19 @@ export async function runFlow(flow, input = {}) {
               : block.op === 'set'
                 ? delta
                 : currentValue + delta;
+        vars[storageKey] = String(result);
         vars[block.name] = String(result);
-        outputs.push({ kind: 'var', name: block.name, value: String(result) });
-        entry.detail = `${block.name} : ${currentValue} ${block.op === 'sub' ? '−' : block.op === 'mul' ? '×' : block.op === 'set' ? '→' : '+'} ${delta} = ${result}`;
+        if (person) {
+          vars[`${block.name}_membre`] = person.name;
+          vars[`${block.name}_id`] = person.id;
+        }
+        outputs.push({
+          kind: 'var',
+          name: block.name,
+          value: String(result),
+          ...(person && !person.preview ? { databaseKey: `${block.name}:${person.id}`, databaseAction: 'set' } : {}),
+        });
+        entry.detail = `${person ? `${person.name} · ` : ''}${block.name} : ${currentValue} ${block.op === 'sub' ? '−' : block.op === 'mul' ? '×' : block.op === 'set' ? '→' : '+'} ${delta} = ${result}`;
         break;
       }
       case 'condition': {

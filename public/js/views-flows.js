@@ -515,7 +515,7 @@ function flowNewBlock(type, x = 120, y = 120) {
     case 'setvar':
       return { ...base, name: 'compteur', value: '1' };
     case 'counter':
-      return { ...base, name: 'score', op: 'add', value: '1' };
+      return { ...base, name: 'score', op: 'add', value: '1', target: '' };
     case 'condition':
       return { ...base, mode: 'all', rules: [{ id: flowUid(), left: '{{user.roles}}', op: 'contains', right: 'Membre' }], thenId: null, elseId: null, next: undefined };
     case 'wait':
@@ -1479,7 +1479,11 @@ function flowBlockRows(block) {
     case 'setvar':
       return flowSummaryRows([['Variable', block.name], ['Valeur', block.value]]);
     case 'counter':
-      return flowSummaryRows([['Variable', block.name], ['Opération', `${block.op || 'add'} ${block.value || 1}`]]);
+      return flowSummaryRows([
+        ['Variable', block.name],
+        ['Opération', `${block.op || 'add'} ${block.value || 1}`],
+        ...(block.target ? [['Personne', block.target]] : []),
+      ]);
     case 'condition':
       return flowSummaryRows([['Mode', block.mode === 'any' ? 'au moins une règle' : 'toutes les règles'], ['Règles', `${rules.length}`]]);
     case 'wait':
@@ -3138,7 +3142,11 @@ function renderNodeFieldsB(block) {
             <option value="set" ${block.op === 'set' ? 'selected' : ''}>=</option>
           </select>`, 'shrink')}
           ${nodeField('Valeur', `<input class="input" ${bind('value')} value="${esc(block.value || '')}" placeholder="1">`, 'shrink')}
-        </div>`;
+        </div>
+        <div class="fld-row">
+          ${nodeField('Personne ciblée (optionnel)', `<input class="input" ${bind('target')} value="${esc(block.target || '')}" placeholder="@membre, ID ou {{user.mention}}">`, 'grow')}
+        </div>
+        <p class="hint">Vide : le calcul reste dans la variable du flux. Renseigné : le total est enregistré pour cette personne (il reste en mémoire, et le bloc « Classement » peut l'afficher). <code>{{${esc(block.name || 'score')}_membre}}</code> donne son nom.</p>`;
     case 'wait':
       return nodeField('Durée (secondes)', `<input class="input" type="number" min="1" max="30" ${bind('seconds')} value="${block.seconds || 3}">`, 'shrink');
     case 'timer':

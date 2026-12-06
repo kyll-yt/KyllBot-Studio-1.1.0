@@ -2145,6 +2145,11 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
     startBlock,
     vars: { ...persistedVars, ...vars },
     aiHistory,
+    resolveMember: async (ref) => {
+      const found = await resolveMember(guild, ref);
+      if (!found) return null;
+      return { id: found.id, name: found.displayName || found.user?.username || found.id };
+    },
   });
   for (const entry of aiHistory.slice(historyStart)) {
     rememberAIMessage(historyKey, entry.role, entry.content);

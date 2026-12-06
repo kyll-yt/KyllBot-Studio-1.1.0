@@ -198,3 +198,8 @@
 - `server/server-builder.js` : `MAX_CATEGORIES = 50`, `MAX_CHANNELS = 200` ; `SCALE_LIMITS` n'a plus de plafond par catégorie (`channelsPerCategory: 99`) et les totaux passent à mini 40 / standard 120 / full 200.
 - `server/ai-plan.js` : `MAX_PLAN_CHANNELS = 200`, aucune coupe de rôles (hors `MAX_PLAN_ROLES = 40`) ni de catégories (50) ; le prompt demande « au moins 3 salons par catégorie, pas de maximum ».
 - `channelGroupExact()` : la déduplication garde « support »/« tickets » comme doublons, mais plus « staff-general »/« staff-logs ».
+
+### Bloc « Calcul » : cibler une personne
+- `server/flows.js` : le bloc `counter` accepte `target` (mention, ID ou pseudo, interpolable : `{{user.mention}}`). Renseigné → compteur persistant par membre dans `bot.flowDatabase` sous la clé `<variable>:<memberId>` (écrit via un output `{kind:'var', databaseKey, databaseAction:'set'}`), et `{{<variable>_membre}}` / `{{<variable>_id}}` exposent la personne. Vide → variable de flux (comportement d'origine).
+- `runFlow()` accepte `input.resolveMember(ref)` (fourni par `executeFlow` dans `discord-runtime.js`) ; sans serveur (aperçu studio) la cible `{{user.mention}}` reste locale et n'est pas persistée. Cible introuvable → `entry.status = 'error'`.
+- `public/js/views-flows.js` : champ « Personne ciblée (optionnel) » + ligne « Personne » dans le résumé du bloc.
