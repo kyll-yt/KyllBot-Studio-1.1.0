@@ -117,7 +117,10 @@
   - `panel: 'register'` → ajoute automatiquement le membre qui déclenche le bloc (`addChecklistEntry`) et poste le lien de **sa** page d'inscription (`/c/<tokenPerso>`, avec bouton « Me désinscrire »).
   - `panel: 'check'` → poste le lien de la page de **cochage** (`/c/<checkToken>`) qui liste les inscrits avec un bouton par personne. Les boutons sont libres (`buttons` : `label`, `emoji`, `style`, `text`, `linkUrl`, `next`) : **1 bouton = 1 sortie**. Un clic enregistre l'état, envoie le MP du bouton puis reprend le flux à `button.next` (`runChecklistBranch` → `executeFlow({ startBlock })`). Le bloc arrête le flux (`next = null`) : la suite passe par les sorties des boutons.
   - Ancien format `acceptText`/`denyText`/`acceptLinkUrl`/`denyLinkUrl` migré automatiquement en 2 boutons (✅ Valider / ❌ Refuser).
-- Champs : `channel`, `panel`, `list`, `title`, `intro`, `message` (texte Discord), `buttonLabel`, `buttons` (panneau cocher, 6 max).
+  - `perPage` (1–20, défaut 1) : nombre de personnes affichées à la fois sur la page de cochage, avec Précédent / Suivant et un numéro par personne (renuméroté après chaque validation).
+  - Un clic met `entry.checked = true` : la personne **quitte la liste des résultats** (`pendingEntries`), le flux est enregistré et la page se met à jour sans rechargement. Une réinscription remet `checked = false`.
+  - Lignes et cartes restent **neutres (gris)** : plus de vert/rouge sur les pages publiques.
+- Champs : `channel`, `panel`, `list`, `title`, `intro`, `message` (texte Discord), `buttonLabel`, `buttons` (panneau cocher, 6 max), `perPage` (panneau cocher).
 - Le bloc expose `{{url}}` (lien de la page), `{{lien}}` et `{{inscrits}}` dans `result.variables` → réutilisables dans les blocs suivants.
 - Éditeur : seuls les champs du panneau choisi s'affichent (`panel` est dans la liste de `refreshBlockEditor`).
 - Stockage : `bot.checklistLists[clé] = { entries[], panels: { register, check }, checkToken }` (TTL 30 j, max 60 listes/bot, 200 entrées/liste). L'ancien `bot.checklists` est supprimé au passage.

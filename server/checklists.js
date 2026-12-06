@@ -50,6 +50,7 @@ export function panelConfig(list, panel) {
     accept: normalizeAction(config.accept || list.accept),
     deny: normalizeAction(config.deny || list.deny),
     buttons: normalizeButtons(config.buttons),
+    perPage: Math.max(1, Math.min(20, Number(config.perPage) || 1)),
   };
 }
 
@@ -114,6 +115,7 @@ export function ensureChecklistList(bot, data) {
     accept: normalizeAction(incomingAccept || previous.accept),
     deny: normalizeAction(incomingDeny || previous.deny),
     buttons: data.buttons ? normalizeButtons(data.buttons) : previous.buttons || [],
+    perPage: data.perPage ? Math.max(1, Math.min(20, Number(data.perPage) || 1)) : previous.perPage || 1,
   };
   if (panel === 'check' && data.run) {
     list.run = {
@@ -168,6 +170,8 @@ export function addChecklistEntry(list, { memberId, name }) {
   } else {
     entry.name = String(name || entry.name).slice(0, 80);
     entry.active = true;
+    entry.checked = false;
+    entry.state = null;
     entry.updatedAt = now;
   }
   list.updatedAt = now;
@@ -210,6 +214,7 @@ export async function markEntry(list, entry, buttonId, { bot, sendDm }) {
 
   entry.state = button.id;
   entry.stateStyle = button.style;
+  entry.checked = true;
   entry.updatedAt = Date.now();
   list.updatedAt = entry.updatedAt;
   persist();
@@ -284,8 +289,14 @@ button:active{transform:scale(.96)}
 .chip.primary{border-color:#4b3f8f;background:#1d1930;color:#b9a8ff}
 .chip.secondary{color:#cfc9e6}
 .chip.selected{outline:2px solid currentColor;outline-offset:1px}
-.row.primary{border-color:#4b3f8f;background:#1a1630}
-.row.secondary{border-color:#3a3550;background:#1a1826}
+.num{display:inline-block;min-width:22px;margin-right:8px;padding:1px 6px;border-radius:8px;background:#241f33;color:#b9b3d0;font-size:12px;text-align:center}
+.item[hidden]{display:none}
+.pager{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:18px}
+.pager[hidden]{display:none}
+.page-info{font-size:13px;color:#a9a3c2}
+.pager button[disabled]{opacity:.4}
+.status{margin-top:14px;font-size:13px;color:#a9a3c2;min-height:18px;text-align:center}
+.empty{margin-top:20px;text-align:center;color:#a9a3c2}
 button.wide{width:100%;padding:12px 16px;font-weight:600}
 button svg{display:block}
 button[disabled]{opacity:.45;cursor:default}
@@ -323,8 +334,8 @@ export function renderRegisterPage(list, entry) {
       <h1>${esc(panel.title)}</h1>
       ${panel.intro ? `<p class="intro">${esc(panel.intro)}</p>` : ''}
     </header>
-    <div class="card${active ? ' ok' : ' off'}" data-entry="${esc(entry.id)}">
-      <div class="name">${esc(entry.name)}<span class="badge${active ? ' ok' : ''}">${active ? 'inscrit' : 'désinscrit'}</span></div>
+    <div class="card${active ? '' : ' off'}" data-entry="${esc(entry.id)}">
+      <div class="name">${esc(entry.name)}<span class="badge">${active ? 'inscrit' : 'désinscrit'}</span></div>
       <div class="actions" style="margin-top:12px">
         <button type="button" class="wide" data-action="${active ? 'out' : 'in'}">${active ? 'Me désinscrire' : 'Je m’inscris'}</button>
       </div>
@@ -335,9 +346,14 @@ export function renderRegisterPage(list, entry) {
 
 const STYLE_CLASS = { success: 'ok', danger: 'no', primary: 'primary', secondary: 'secondary' };
 
+export function pendingEntries(list) {
+  return activeEntries(list).filter((entry) => !entry.checked);
+}
+
 export function renderCheckPage(list) {
-  const entries = activeEntries(list);
+  const entries = pendingEntries(list);
   const panel = panelConfig(list, 'check');
+  const perPage = Math.max(1, Math.min(20, Number(panel.perPage) || 1));
   const buttons = panel.buttons.length
     ? panel.buttons
     : [
@@ -351,9 +367,9 @@ export function renderCheckPage(list) {
     .join('');
   const rows = entries
     .map(
-      (entry) => `<div class="item" data-row="${esc(entry.id)}">
-        <div class="row ${STYLE_CLASS[entry.stateStyle] || ''}">
-          <div class="name">${esc(entry.name)}${entry.memberId ? '' : '<span class="sub">compte Discord inconnu</span>'}</div>
+      (entry, index) => `<div class="item" data-row="${esc(entry.id)}" data-name="${esc(entry.name)}">
+        <div class="row">
+          <div class="name"><span class="num">${index + 1}</span>${esc(entry.name)}${entry.memberId ? '' : '<span class="sub">compte Discord inconnu</span>'}</div>
           <div class="actions">${actions}</div>
         </div>
         <div class="note"></div>
@@ -363,9 +379,16 @@ export function renderCheckPage(list) {
   const body = `    <header>
       <h1>${esc(panel.title)}</h1>
       ${panel.intro ? `<p class="intro">${esc(panel.intro)}</p>` : ''}
-      <p class="intro">${entries.length} personne(s) inscrite(s).</p>
+      <p class="intro" data-count>${entries.length} personne(s) à traiter.</p>
     </header>
-    <div class="list">${rows || '<p class="intro">Personne n’est encore inscrit.</p>'}</div>`;
+    <div class="list" data-per-page="${perPage}">${rows}</div>
+    <p class="empty" data-empty${entries.length ? ' hidden' : ''}>Plus personne à traiter 🎉</p>
+    <div class="pager" data-pager hidden>
+      <button type="button" class="chip secondary" data-page="prev">◀ Précédent</button>
+      <span class="page-info" data-page-info>1 / 1</span>
+      <button type="button" class="chip secondary" data-page="next">Suivant ▶</button>
+    </div>
+    <p class="status" data-status></p>`;
   return shell(panel.title, body, { mode: 'check', token: list.checkToken });
 }
 

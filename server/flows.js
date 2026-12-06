@@ -545,6 +545,7 @@ function normalizeBlock(block) {
         message: str(block?.message, 900),
         buttonLabel: str(block?.buttonLabel, 80) || 'Ouvrir la page',
         buttons: normalizeChecklistButtons(block),
+        perPage: num(block?.perPage, 1, 20, 1),
       };
     case 'react':
       return { ...base, emoji: str(block?.emoji, 8) || '👍' };
@@ -2031,6 +2032,7 @@ export async function runFlow(flow, input = {}) {
           intro: interpolate(block.intro, ctx, vars),
           message: interpolate(block.message, ctx, vars),
           buttonLabel: interpolate(block.buttonLabel, ctx, vars),
+          perPage: block.perPage,
           buttons: block.buttons.map((button) => ({
             id: button.id,
             label: interpolate(button.label, ctx, vars),

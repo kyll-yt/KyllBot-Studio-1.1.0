@@ -2279,6 +2279,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
             title: output.title,
             intro: output.intro,
             buttons: output.buttons,
+            perPage: output.perPage,
             run: {
               flowId: flow.id,
               blockId: output.blockId,
