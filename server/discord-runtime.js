@@ -2075,6 +2075,48 @@ async function refreshHierarchyBoard(board, index = 0) {
   return true;
 }
 
+const DM_BLAST_LIMIT = 400;
+const DM_EVERYONE = /^(everyone|@everyone|here|@here|all|tous|tout le monde|tlm)$/i;
+
+function dmHumans(guild) {
+  const list = [];
+  for (const entry of guild?.members?.cache?.values?.() || []) {
+    if (!entry?.user || entry.user.bot) continue;
+    list.push(entry);
+    if (list.length >= DM_BLAST_LIMIT) break;
+  }
+  return list;
+}
+
+function dmRoleByName(guild, raw) {
+  const text = String(raw || '').trim();
+  const mention = text.match(/^<@&([^>]+)>$/);
+  if (mention) return guild?.roles?.cache?.get?.(mention[1]) || null;
+  const bare = text.replace(/^role\s*:\s*/i, '').replace(/^@/, '').trim();
+  if (!bare) return null;
+  const byId = guild?.roles?.cache?.get?.(bare) || null;
+  if (byId) return byId;
+  const lower = bare.toLowerCase();
+  return [...(guild?.roles?.cache?.values?.() || [])].find((role) => String(role?.name || '').toLowerCase() === lower) || null;
+}
+
+function dmRoleMembers(guild, role) {
+  if (!role) return [];
+  const cached = role.members?.size ? [...role.members.values()] : null;
+  const list = cached || [...(guild?.members?.cache?.values?.() || [])].filter((entry) => entry?.roles?.cache?.has?.(role.id));
+  return list.filter((entry) => entry && !entry.user?.bot).slice(0, DM_BLAST_LIMIT);
+}
+
+async function resolveDmRecipients(guild, member, rawTarget) {
+  const raw = String(rawTarget || '').trim();
+  if (!raw) return member ? [member] : [];
+  if (DM_EVERYONE.test(raw)) return dmHumans(guild);
+  if (/^(role\s*:|<@&)/i.test(raw)) return dmRoleMembers(guild, dmRoleByName(guild, raw));
+  const person = await resolveMember(guild, raw);
+  if (person) return [person];
+  return dmRoleMembers(guild, dmRoleByName(guild, raw));
+}
+
 async function executeFlow({ bot, ws, flow, guild, member, channel, message, interaction, startBlock, vars = {}, dmOnly = false }) {
   const runtime = ensureRuntime(bot.id);
   const user = member?.user || interaction?.user || message?.author;
@@ -2255,14 +2297,26 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           break;
         }
         case 'dm': {
-          const dmTarget = output.target ? (await resolveMember(guild, output.target)) || member : member;
-          if (dmTarget) {
-            const payload = output.embed
-              ? { embeds: [toEmbed(output.embed)] }
-              : { content: String(output.text || '') };
-            await sendInChunks((chunk) => dmTarget.send(chunk), payload);
-            sent = true;
+          const recipients = await resolveDmRecipients(guild, member, output.target);
+          if (!recipients.length) {
+            log(runtime, 'warn', 'Message privé : aucun destinataire trouvé.');
+            break;
           }
+          const payload = output.embed
+            ? { embeds: [toEmbed(output.embed)] }
+            : { content: String(output.text || '') };
+          let delivered = 0;
+          for (let index = 0; index < recipients.length; index += 1) {
+            const person = recipients[index];
+            const result = await sendInChunks((chunk) => person.send(chunk).catch(() => null), payload).catch(() => null);
+            if (result) delivered += 1;
+            if ((index + 1) % 5 === 0 && index + 1 < recipients.length) {
+              await new Promise((resolve) => setTimeout(resolve, 700));
+            }
+          }
+          if (!delivered) log(runtime, 'warn', 'Message privé : aucun envoi réussi (MP fermés ?).');
+          else if (recipients.length > 1) log(runtime, 'info', `Message privé envoyé à ${delivered}/${recipients.length} membre(s).`);
+          sent = delivered > 0;
           break;
         }
         case 'buttons': {

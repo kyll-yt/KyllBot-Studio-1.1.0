@@ -171,3 +171,9 @@
 - Éditeur : `renderModalField` affiche une carte `.audience-toggle` (switch `includeEveryone`, vrai par défaut) ; la normalisation client et serveur (`normalizeModalFields`) doit conserver `includeEveryone`.
 - Runtime : `buildModal(flow, block, page, guild)` a besoin de la guilde pour lister les rôles (repli sur « Tout le monde » sans guilde) ; valeurs `everyone` / `role:<id>`.
 - Jetons produits : `{{form.<clé>}}` et `{{form.<clé>_mention}}` = `@everyone` ou `<@&id>` (à mettre dans un bloc message pour prévenir le groupe), plus `_id` et `_name`.
+
+## Bloc « Message privé » : destinataire (personne, tout le monde, rôle)
+- `target` accepte : vide = déclencheur ; `everyone`/`@everyone`/`all`/`tous`/`tout le monde`/`tlm` = tous les humains du serveur ; `role:<id|nom>` ou `<@&id>` = les membres du rôle ; sinon un membre (nom, ID, mention).
+- `dmMode` (`trigger|everyone|role|member`) ne sert qu'à l'éditeur : les chips `.dm-target-chip` écrivent `dmMode` + `target` (le runtime n'utilise que `target`, donc les anciens blocs restent valides).
+- Envoi : `resolveDmRecipients` renvoie la liste (bots exclus, plafond `DM_BLAST_LIMIT` = 400), puis boucle séquentielle avec pause de 700 ms toutes les 5 personnes pour respecter les limites de Discord ; un log résume `envoyé à n/N`.
+- Le sélecteur de rôle liste **tous** les rôles synchronisés (`flowDiscord().roles`), pas seulement quelques-uns.

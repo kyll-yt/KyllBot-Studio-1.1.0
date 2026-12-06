@@ -520,6 +520,7 @@ function normalizeBlock(block) {
         ...base,
         text: str(block?.text, 50000),
         target: str(block?.target, 80),
+        dmMode: ['trigger', 'everyone', 'role', 'member'].includes(block?.dmMode) ? block.dmMode : '',
         embed: Boolean(block?.embed),
         title: str(block?.title, 120),
         description: str(block?.description, 1800),
@@ -2005,7 +2006,8 @@ export async function runFlow(flow, input = {}) {
             }
           : null;
         outputs.push({ kind: 'dm', to: target || ctx.user.name, text, embed, target });
-        entry.detail = `message privé à ${target || ctx.user.name} · ${text.slice(0, 80)}`;
+        const dmLabel = /^(everyone|@everyone|all|tous|tout le monde|tlm)$/i.test(target) ? 'tout le monde' : target || ctx.user.name;
+        entry.detail = `message privé à ${dmLabel} · ${text.slice(0, 80)}`;
         break;
       }
       case 'button': {

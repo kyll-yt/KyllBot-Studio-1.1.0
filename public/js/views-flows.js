@@ -1424,8 +1424,15 @@ function flowBlockRows(block) {
       ]);
     case 'embed':
       return flowSummaryRows([['Titre', block.title || 'Sans titre'], ['Description', block.description], ['Auteur', block.author], ['Champs', `${(block.fields || []).length}`], ['Mode', block.dm ? 'message privé' : block.ephemeral ? 'éphémère' : 'normal'], ['Couleur', block.color]]);
-    case 'dm':
-      return flowSummaryRows([['Message privé', block.text], ['Destinataire', block.target || 'membre déclencheur'], ['Embed', block.embed ? 'oui' : 'non']]);
+    case 'dm': {
+      const target = String(block.target || '');
+      const label = !target
+        ? 'membre déclencheur'
+        : /^(everyone|@everyone|all|tous|tout le monde|tlm)$/i.test(target)
+          ? 'tout le monde'
+          : target.replace(/^role\s*:\s*/i, 'rôle : @');
+      return flowSummaryRows([['Message privé', block.text], ['Destinataire', label], ['Embed', block.embed ? 'oui' : 'non']]);
+    }
     case 'button': {
       const buttons = blockButtons(block);
       return flowSummaryRows([
@@ -2662,9 +2669,41 @@ function renderNodeFieldsDirect(block) {
           ${nodeField('Horodatage', `<button class="switch ${block.timestamp ? 'on' : ''}" data-action="flow-node-toggle" data-id="${block.id}" data-field="timestamp"></button>`, 'shrink')}
         </div>
         ${renderEmbedFields(block)}`;
-    case 'dm':
-      return `<div class="fld-row">
-          ${nodeField('Destinataire', `<input class="input" ${bind('target')} value="${esc(block.target || '')}" placeholder="Vide = membre déclencheur, sinon ID ou mention">`, 'grow')}
+    case 'dm': {
+      const dmTarget = String(block.target || '').trim();
+      const dmMode = ['trigger', 'everyone', 'role', 'member'].includes(block.dmMode)
+        ? block.dmMode
+        : !dmTarget
+          ? 'trigger'
+          : /^(everyone|@everyone|all|tous|tout le monde|tlm)$/i.test(dmTarget)
+            ? 'everyone'
+            : /^(role\s*:|<@&)/i.test(dmTarget)
+              ? 'role'
+              : 'member';
+      const chip = (value, emoji, label) => `<button type="button" class="dm-target-chip${dmMode === value ? ' on' : ''}" data-action="flow-dm-target" data-id="${block.id}" data-mode="${value}"><span class="dm-chip-emoji">${emoji}</span>${esc(label)}</button>`;
+      const dmRoles = flowDiscord().roles || [];
+      const roleOptions = dmRoles
+        .map((role) => {
+          const value = `role:${role.name}`;
+          return `<option value="${esc(value)}" ${dmTarget === value ? 'selected' : ''}>@${esc(role.name)}</option>`;
+        })
+        .join('');
+      return `<div class="dm-target-picker">
+          ${chip('trigger', '👤', 'La personne qui a fait la commande')}
+          ${chip('everyone', '🌍', 'Tout le monde')}
+          ${chip('role', '🏷️', 'Tout le monde qui a un rôle')}
+          ${chip('member', '🙋', 'Un membre précis')}
+        </div>
+        ${dmMode === 'role'
+          ? `<div class="fld-row">${nodeField('Rôle', `<select class="select" ${bind('target')}><option value="">Choisir un rôle…</option>${roleOptions}</select>`, 'grow')}</div>
+             <p class="hint">${dmRoles.length ? `Tous les rôles du serveur sont listés (${dmRoles.length}).` : 'Aucun rôle synchronisé : lance « Synchroniser » en haut de l’éditeur.'}</p>`
+          : ''}
+        ${dmMode === 'member'
+          ? `<div class="fld-row">${nodeField('Membre', `<input class="input" ${bind('target')} value="${esc(dmTarget)}" placeholder="Nom, ID ou @mention">`, 'grow')}</div>`
+          : ''}
+        ${dmMode === 'everyone' ? '<p class="hint">Le message part en privé à tous les membres du serveur (hors bots).</p>' : ''}
+        ${dmMode === 'trigger' ? '<p class="hint">Le message part en privé à la personne qui a déclenché le flux.</p>' : ''}
+        <div class="fld-row">
           ${nodeField('Envoyer en embed', `<button class="switch ${block.embed ? 'on' : ''}" data-action="flow-node-toggle" data-id="${block.id}" data-field="embed"></button>`, 'shrink')}
         </div>
         ${block.embed ? `<div class="fld-row">
@@ -2672,7 +2711,8 @@ function renderNodeFieldsDirect(block) {
           ${nodeField('Couleur', `<input class="input color-mini" type="color" ${bind('color')} value="${esc(block.color || '#7c5cff')}">`, 'shrink')}
         </div>
         ${nodeField('Description', `<textarea class="textarea" rows="3" ${bind('description')} placeholder="Salut {{user.name}} !">${esc(block.description || '')}</textarea>`)}` : nodeField('Message privé', `<textarea class="textarea" rows="3" ${bind('text')} placeholder="Salut {{user.name}} !">${esc(block.text)}</textarea>`)}
-        <p class="hint">Le message privé n’est visible que par la personne concernée. Laisse le destinataire vide pour écrire au membre qui a déclenché le flux.</p>`;
+        <p class="hint">Le message privé n’est visible que par la personne concernée. Pour écrire à un groupe, choisis « Tout le monde » ou un rôle : chaque membre reçoit son propre MP.</p>`;
+    }
     case 'button': {
       const buttons = blockButtons(block);
       const buttonBind = (index, field) => `data-node="${block.id}" data-button="${index}" data-button-field="${field}"`;
@@ -4373,6 +4413,18 @@ onAction('flow-del-form-field', (el) => {
   if (fields.length <= 1) return toast('Gardez au moins un champ.', 'error');
   fields.splice(Number(el.dataset.index), 1);
   block.fields = fields;
+  flowEditor.dirty = true;
+  refreshBlockEditor(block.id);
+});
+
+onAction('flow-dm-target', (el) => {
+  const block = flowNode(el.dataset.id);
+  if (!block || block.type !== 'dm') return;
+  const mode = el.dataset.mode;
+  block.dmMode = mode;
+  if (mode === 'everyone') block.target = 'everyone';
+  else if (mode === 'role') block.target = `role:${flowDiscord().roles?.[0]?.name || ''}`;
+  else block.target = '';
   flowEditor.dirty = true;
   refreshBlockEditor(block.id);
 });

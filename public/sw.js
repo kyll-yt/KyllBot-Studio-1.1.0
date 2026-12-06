@@ -1,4 +1,4 @@
-const CACHE = 'kyllbot-studio-1.1.6-live-20261202-23';
+const CACHE = 'kyllbot-studio-1.1.6-live-20261202-24';
 const PRECACHE = [
   '/login',
   '/offline.html',
@@ -6,8 +6,8 @@ const PRECACHE = [
   '/assets/logo.svg',
   '/assets/icon-192.png',
   '/assets/icon-512.png',
-  '/css/v22/site.css',
-  '/css/v22/app.css',
+  '/css/v23/site.css',
+  '/css/v23/app.css',
 ];
 
 self.addEventListener('install', (event) => {
