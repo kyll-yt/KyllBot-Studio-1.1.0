@@ -119,6 +119,7 @@
   - Ancien format `acceptText`/`denyText`/`acceptLinkUrl`/`denyLinkUrl` migré automatiquement en 2 boutons (✅ Valider / ❌ Refuser).
   - `group` (1–99, défaut 1) = **numéro de série** : la liste est découpée par série (`tournoi`, `tournoi serie 2`, …). Le bloc d'inscription de série 1 inscrit les gens dans la série 1, celui de série 2 dans la série 2 ; la page de cochage d'une série n'affiche que ses inscrits (tokens différents).
   - Un clic met `entry.checked = true` : la personne **quitte la liste des résultats** (`pendingEntries`), le flux est enregistré et la page se met à jour sans rechargement. Une réinscription remet `checked = false`.
+  - Tout ce que déclenche un bouton part **en message privé** : `resolveChecklistTarget` ouvre `member.createDM()` (aucun repli sur le salon ; MP fermés → `MP impossible`) et `runChecklistBranch` exécute la suite avec `dmOnly: true`, donc même un bloc « message » qui vise un salon écrit dans le MP.
   - Lignes et cartes restent **neutres (gris)** : plus de vert/rouge sur les pages publiques.
   - Chaque entrée garde le pseudo Discord (`username`) affiché en `@pseudo` ; la page de cochage a une **barre de recherche** (filtre client sur `data-search`).
   - Message Discord : embed stylé (emoji dans le titre, accroche, champs Liste / À traiter-Inscrits / Lien privé, auteur = bot, vignette = serveur, horodatage, couleur violette pour l'inscription et turquoise pour le cochage).

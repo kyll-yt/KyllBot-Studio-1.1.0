@@ -3147,7 +3147,6 @@ app.post(
         bot: found.bot,
         ws: found.ws,
         guildId: found.list.run.guildId,
-        channelId: found.list.run.channelId,
         flowId: found.list.run.flowId,
         startBlock: result.next,
         memberId: entry.memberId,

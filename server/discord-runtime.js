@@ -234,24 +234,32 @@ export async function sendBotDirectMessage({ botId, guildId, memberId, payload }
   }
 }
 
-export async function runChecklistBranch({ bot, ws, guildId, channelId, flowId, startBlock, memberId, vars = {} }) {
+export async function resolveChecklistTarget(client, guildId, memberId) {
+  const guild = client.guilds?.cache?.get?.(String(guildId || '')) || null;
+  if (!guild) return { error: 'Serveur introuvable.' };
+  let member = guild.members?.cache?.get?.(String(memberId || '')) || null;
+  if (!member && guild.members?.fetch) member = await guild.members.fetch(String(memberId)).catch(() => null);
+  if (!member) return { error: 'Membre introuvable.' };
+  let channel = null;
+  try {
+    channel = (await member.createDM?.()) || (await member.user?.createDM?.()) || null;
+  } catch {
+    channel = null;
+  }
+  if (!channel) return { error: 'MP impossible : ce membre n’accepte pas les messages privés.' };
+  return { guild, member, channel };
+}
+
+export async function runChecklistBranch({ bot, ws, guildId, flowId, startBlock, memberId, vars = {} }) {
   const runtime = runtimes.get(bot?.id);
   const client = runtime?.client;
   if (!client || !client.isReady?.()) return { ok: false, reason: 'Bot hors ligne.' };
   const flow = (bot.flows || []).find((entry) => entry.id === flowId);
   if (!flow) return { ok: false, reason: 'Flux introuvable.' };
-  const guild = client.guilds?.cache?.get?.(String(guildId || '')) || null;
-  if (!guild) return { ok: false, reason: 'Serveur introuvable.' };
-  let member = guild.members?.cache?.get?.(String(memberId || '')) || null;
-  if (!member && guild.members?.fetch) member = await guild.members.fetch(String(memberId)).catch(() => null);
-  if (!member) return { ok: false, reason: 'Membre introuvable.' };
-  const channel =
-    (channelId && guild.channels?.cache?.get?.(String(channelId))) ||
-    guild.channels?.cache?.find?.((entry) => entry?.isTextBased?.() && !entry?.isDMBased?.()) ||
-    null;
-  if (!channel) return { ok: false, reason: 'Salon introuvable.' };
+  const { guild, member, channel, error } = await resolveChecklistTarget(client, guildId, memberId);
+  if (error) return { ok: false, reason: error };
   try {
-    await executeFlow({ bot, ws, flow, guild, member, channel, message: null, interaction: null, startBlock, vars });
+    await executeFlow({ bot, ws, flow, guild, member, channel, message: null, interaction: null, startBlock, vars, dmOnly: true });
     bumpFlow(ws, bot, flow, 'web:checklist', member.user);
     return { ok: true };
   } catch (error) {
@@ -2040,7 +2048,7 @@ async function refreshHierarchyBoard(board, index = 0) {
   return true;
 }
 
-async function executeFlow({ bot, ws, flow, guild, member, channel, message, interaction, startBlock, vars = {} }) {
+async function executeFlow({ bot, ws, flow, guild, member, channel, message, interaction, startBlock, vars = {}, dmOnly = false }) {
   const runtime = ensureRuntime(bot.id);
   const user = member?.user || interaction?.user || message?.author;
   const roles = member?.roles?.cache ? member.roles.cache.map((role) => role.name) : [];
@@ -2138,7 +2146,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
       switch (output.kind) {
         case 'message':
         case 'reply': {
-          const target = resolveChannel(guild, output.channel) || channel;
+          const target = dmOnly ? channel : resolveChannel(guild, output.channel) || channel;
           const content = String(output.text || '').trim();
           const messageButtons = Array.isArray(output.buttons) ? output.buttons.slice(0, 5) : [];
           if (!content && !messageButtons.length) {
