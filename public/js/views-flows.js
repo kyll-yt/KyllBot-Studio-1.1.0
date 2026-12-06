@@ -687,7 +687,7 @@ function flowNewBlock(type, x = 120, y = 120) {
         intro: 'Clique sur le bouton pour confirmer ton inscription.',
         message: '',
         buttonLabel: 'Ouvrir la page',
-        perPage: 1,
+        group: 1,
         buttons: [
           { id: 'ok', label: 'Valider', style: 'success', emoji: '✅', text: '✅ {{name}}, c’est validé !', linkLabel: '', linkUrl: '', next: null },
           { id: 'no', label: 'Refuser', style: 'danger', emoji: '❌', text: '❌ {{name}}, ce n’est pas validé.', linkLabel: '', linkUrl: '', next: null },
@@ -1437,11 +1437,9 @@ function flowBlockRows(block) {
       return flowSummaryRows([
         ['Panneau', block.panel === 'check' ? 'cocher les inscrits' : 'inscription'],
         ['Liste', block.list || 'principale'],
+        ['Série', String(block.group || 1)],
         ...(block.panel === 'check'
-          ? [
-              ['Boutons', `${checklistButtons(block).length} (1 bouton = 1 sortie)`],
-              ['Par page', String(block.perPage || 1)],
-            ]
+          ? [['Boutons', `${checklistButtons(block).length} (1 bouton = 1 sortie)`]]
           : []),
         ['Page', block.title || 'Inscription'],
         ['Salon', block.channel || 'salon du déclencheur'],
@@ -2717,9 +2715,10 @@ function renderNodeFieldsDirect(block) {
           ${nodeField('Liste', `<input class="input" ${bind('list')} value="${esc(block.list || '')}" placeholder="principale">`, 'grow')}
           ${nodeField('Bouton', `<input class="input" ${bind('buttonLabel')} value="${esc(block.buttonLabel || '')}" placeholder="Ouvrir la page">`, 'grow')}
         </div>
-        ${isCheck
-          ? `<div class="fld-row">${nodeField('Joueurs par page', `<input class="input" type="number" min="1" max="20" ${bind('perPage')} value="${esc(block.perPage || 1)}">`, 'grow')}<span class="hint">1 = une personne à la fois, avec Précédent / Suivant</span></div>`
-          : ''}
+        <div class="fld-row">
+          ${nodeField('Numéro (série)', `<input class="input" type="number" min="1" max="99" ${bind('group')} value="${esc(block.group || 1)}">`, 'grow')}
+          <span class="hint">1 = la page des gens qui s’inscrivent à 1 · 2 = ceux qui s’inscrivent à 2</span>
+        </div>
         ${nodeField('Titre de la page', `<input class="input" ${bind('title')} value="${esc(block.title || '')}" placeholder="${isCheck ? 'Validation' : 'Inscription'}">`)}
         ${nodeField('Introduction de la page', `<textarea class="textarea" rows="2" ${bind('intro')} placeholder="${isCheck ? 'Clique sur ✅ ou ❌ pour chaque personne.' : 'Clique sur le bouton pour confirmer ton inscription.'}">${esc(block.intro || '')}</textarea>`)}
         ${nodeField('Message Discord (facultatif)', `<textarea class="textarea" rows="2" ${bind('message')} placeholder="${isCheck ? 'Valide les inscrits du tournoi : {{url}}' : 'Inscris-toi au tournoi : {{url}}'}">${esc(block.message || '')}</textarea>`)}

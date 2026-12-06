@@ -42,34 +42,23 @@
 
   const listEl = document.querySelector('.list');
   if (!listEl) return;
-  const pager = document.querySelector('[data-pager]');
-  const pageInfo = document.querySelector('[data-page-info]');
-  const prevButton = document.querySelector('[data-page="prev"]');
-  const nextButton = document.querySelector('[data-page="next"]');
   const statusEl = document.querySelector('[data-status]');
   const emptyEl = document.querySelector('[data-empty]');
   const noResultEl = document.querySelector('[data-no-result]');
   const countEl = document.querySelector('[data-count]');
   const searchInput = document.querySelector('[data-search-input]');
-  const perPage = Math.max(1, Number(listEl.dataset.perPage) || 1);
-  let page = 0;
   let query = '';
 
   const allItems = () => [...listEl.querySelectorAll('.item')];
-  const matches = () =>
-    allItems().filter((item) => !query || String(item.dataset.search || '').includes(query));
 
-  const showPage = () => {
-    const visible = matches();
-    const total = Math.max(1, Math.ceil(visible.length / perPage));
-    page = Math.min(Math.max(0, page), total - 1);
-    allItems().forEach((item) => { item.hidden = true; });
-    visible.slice(page * perPage, (page + 1) * perPage).forEach((item) => { item.hidden = false; });
-    if (pageInfo) pageInfo.textContent = `${page + 1} / ${total}`;
-    if (pager) pager.hidden = total <= 1;
-    if (prevButton) prevButton.disabled = page === 0;
-    if (nextButton) nextButton.disabled = page >= total - 1;
-    if (noResultEl) noResultEl.hidden = visible.length > 0 || !query;
+  const applySearch = () => {
+    let shown = 0;
+    allItems().forEach((item) => {
+      const match = !query || String(item.dataset.search || '').includes(query);
+      item.hidden = !match;
+      if (match) shown += 1;
+    });
+    if (noResultEl) noResultEl.hidden = shown > 0 || !query;
   };
 
   const refresh = () => {
@@ -80,17 +69,13 @@
     });
     if (countEl) countEl.textContent = `${remaining.length} personne(s) à traiter.`;
     if (emptyEl) emptyEl.hidden = remaining.length > 0;
-    showPage();
+    applySearch();
   };
 
   searchInput?.addEventListener('input', () => {
     query = searchInput.value.trim().toLowerCase();
-    page = 0;
-    showPage();
+    applySearch();
   });
-
-  prevButton?.addEventListener('click', () => { page -= 1; showPage(); });
-  nextButton?.addEventListener('click', () => { page += 1; showPage(); });
 
   allItems().forEach((item) => {
     item.querySelectorAll('button[data-action]').forEach((button) => {

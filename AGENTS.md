@@ -117,12 +117,12 @@
   - `panel: 'register'` → ajoute automatiquement le membre qui déclenche le bloc (`addChecklistEntry`) et poste le lien de **sa** page d'inscription (`/c/<tokenPerso>`, avec bouton « Me désinscrire »).
   - `panel: 'check'` → poste le lien de la page de **cochage** (`/c/<checkToken>`) qui liste les inscrits avec un bouton par personne. Les boutons sont libres (`buttons` : `label`, `emoji`, `style`, `text`, `linkUrl`, `next`) : **1 bouton = 1 sortie**. Un clic enregistre l'état, envoie le MP du bouton puis reprend le flux à `button.next` (`runChecklistBranch` → `executeFlow({ startBlock })`). Le bloc arrête le flux (`next = null`) : la suite passe par les sorties des boutons.
   - Ancien format `acceptText`/`denyText`/`acceptLinkUrl`/`denyLinkUrl` migré automatiquement en 2 boutons (✅ Valider / ❌ Refuser).
-  - `perPage` (1–20, défaut 1) : nombre de personnes affichées à la fois sur la page de cochage, avec Précédent / Suivant et un numéro par personne (renuméroté après chaque validation).
+  - `group` (1–99, défaut 1) = **numéro de série** : la liste est découpée par série (`tournoi`, `tournoi serie 2`, …). Le bloc d'inscription de série 1 inscrit les gens dans la série 1, celui de série 2 dans la série 2 ; la page de cochage d'une série n'affiche que ses inscrits (tokens différents).
   - Un clic met `entry.checked = true` : la personne **quitte la liste des résultats** (`pendingEntries`), le flux est enregistré et la page se met à jour sans rechargement. Une réinscription remet `checked = false`.
   - Lignes et cartes restent **neutres (gris)** : plus de vert/rouge sur les pages publiques.
-  - Chaque entrée garde le pseudo Discord (`username`) affiché en `@pseudo` ; la page de cochage a une **barre de recherche** (filtre client sur `data-search`, la pagination se recalcule).
+  - Chaque entrée garde le pseudo Discord (`username`) affiché en `@pseudo` ; la page de cochage a une **barre de recherche** (filtre client sur `data-search`).
   - Message Discord : embed stylé (emoji dans le titre, accroche, champs Liste / À traiter-Inscrits / Lien privé, auteur = bot, vignette = serveur, horodatage, couleur violette pour l'inscription et turquoise pour le cochage).
-- Champs : `channel`, `panel`, `list`, `title`, `intro`, `message` (texte Discord), `buttonLabel`, `buttons` (panneau cocher, 6 max), `perPage` (panneau cocher).
+- Champs : `channel`, `panel`, `list`, `title`, `intro`, `message` (texte Discord), `buttonLabel`, `buttons` (panneau cocher, 6 max), `group` (numéro de série).
 - Le bloc expose `{{url}}` (lien de la page), `{{lien}}` et `{{inscrits}}` dans `result.variables` → réutilisables dans les blocs suivants.
 - Éditeur : seuls les champs du panneau choisi s'affichent (`panel` est dans la liste de `refreshBlockEditor`).
 - Stockage : `bot.checklistLists[clé] = { entries[], panels: { register, check }, checkToken }` (TTL 30 j, max 60 listes/bot, 200 entrées/liste). L'ancien `bot.checklists` est supprimé au passage.

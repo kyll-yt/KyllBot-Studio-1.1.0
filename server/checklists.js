@@ -50,7 +50,6 @@ export function panelConfig(list, panel) {
     accept: normalizeAction(config.accept || list.accept),
     deny: normalizeAction(config.deny || list.deny),
     buttons: normalizeButtons(config.buttons),
-    perPage: Math.max(1, Math.min(20, Number(config.perPage) || 1)),
   };
 }
 
@@ -80,13 +79,16 @@ export function ensureChecklistList(bot, data) {
   }
   if (bot.checklists) delete bot.checklists;
 
-  const key = listKey(data.guildId, data.list);
+  const group = Math.max(1, Math.min(99, Number(data.group) || 1));
+  const baseName = String(data.list || 'principale').slice(0, 40);
+  const key = listKey(data.guildId, group > 1 ? `${baseName} serie ${group}` : baseName);
   const now = Date.now();
   let list = bot.checklistLists[key];
   if (!list || typeof list !== 'object' || Array.isArray(list)) {
     list = {
       key,
-      name: String(data.list || 'principale').slice(0, 40),
+      name: baseName,
+      group,
       guildId: String(data.guildId || 'dm'),
       flowId: String(data.flowId || '').slice(0, 60),
       blockId: String(data.blockId || '').slice(0, 60),
@@ -115,8 +117,8 @@ export function ensureChecklistList(bot, data) {
     accept: normalizeAction(incomingAccept || previous.accept),
     deny: normalizeAction(incomingDeny || previous.deny),
     buttons: data.buttons ? normalizeButtons(data.buttons) : previous.buttons || [],
-    perPage: data.perPage ? Math.max(1, Math.min(20, Number(data.perPage) || 1)) : previous.perPage || 1,
   };
+  list.group = group;
   if (panel === 'check' && data.run) {
     list.run = {
       flowId: String(data.run.flowId || '').slice(0, 60),
@@ -294,10 +296,6 @@ button:active{transform:scale(.96)}
 .chip.selected{outline:2px solid currentColor;outline-offset:1px}
 .num{display:inline-block;min-width:22px;margin-right:8px;padding:1px 6px;border-radius:8px;background:#241f33;color:#b9b3d0;font-size:12px;text-align:center}
 .item[hidden]{display:none}
-.pager{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:18px}
-.pager[hidden]{display:none}
-.page-info{font-size:13px;color:#a9a3c2}
-.pager button[disabled]{opacity:.4}
 .status{margin-top:14px;font-size:13px;color:#a9a3c2;min-height:18px;text-align:center}
 .search{display:block;margin-top:14px}
 .search .input{width:100%;padding:11px 14px;font-size:14px}
@@ -339,6 +337,7 @@ export function renderRegisterPage(list, entry) {
   const panel = panelConfig(list, 'register');
   const body = `    <header>
       <h1>${esc(panel.title)}</h1>
+      ${Math.max(1, Number(list.group) || 1) > 1 ? `<p class="intro">Série ${Math.max(1, Number(list.group) || 1)}</p>` : ''}
       ${panel.intro ? `<p class="intro">${esc(panel.intro)}</p>` : ''}
     </header>
     <div class="card${active ? '' : ' off'}" data-entry="${esc(entry.id)}">
@@ -360,7 +359,7 @@ export function pendingEntries(list) {
 export function renderCheckPage(list) {
   const entries = pendingEntries(list);
   const panel = panelConfig(list, 'check');
-  const perPage = Math.max(1, Math.min(20, Number(panel.perPage) || 1));
+  const group = Math.max(1, Number(list.group) || 1);
   const buttons = panel.buttons.length
     ? panel.buttons
     : [
@@ -386,17 +385,13 @@ export function renderCheckPage(list) {
   const body = `    <header>
       <h1>${esc(panel.title)}</h1>
       ${panel.intro ? `<p class="intro">${esc(panel.intro)}</p>` : ''}
+      ${group > 1 ? `<p class="intro">Série ${group}</p>` : ''}
       <p class="intro" data-count>${entries.length} personne(s) à traiter.</p>
       <label class="search"><input type="search" class="input" data-search-input placeholder="Rechercher un nom ou un @pseudo…" autocomplete="off"></label>
     </header>
-    <div class="list" data-per-page="${perPage}">${rows}</div>
+    <div class="list">${rows}</div>
     <p class="empty" data-empty${entries.length ? ' hidden' : ''}>Plus personne à traiter 🎉</p>
     <p class="empty" data-no-result hidden>Aucun joueur ne correspond à la recherche.</p>
-    <div class="pager" data-pager hidden>
-      <button type="button" class="chip secondary" data-page="prev">◀ Précédent</button>
-      <span class="page-info" data-page-info>1 / 1</span>
-      <button type="button" class="chip secondary" data-page="next">Suivant ▶</button>
-    </div>
     <p class="status" data-status></p>`;
   return shell(panel.title, body, { mode: 'check', token: list.checkToken });
 }
