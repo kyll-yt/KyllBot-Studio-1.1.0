@@ -177,3 +177,8 @@
 - `dmMode` (`trigger|everyone|role|member`) ne sert qu'à l'éditeur : les chips `.dm-target-chip` écrivent `dmMode` + `target` (le runtime n'utilise que `target`, donc les anciens blocs restent valides).
 - Envoi : `resolveDmRecipients` renvoie la liste (bots exclus, plafond `DM_BLAST_LIMIT` = 400), puis boucle séquentielle avec pause de 700 ms toutes les 5 personnes pour respecter les limites de Discord ; un log résume `envoyé à n/N`.
 - Le sélecteur de rôle liste **tous** les rôles synchronisés (`flowDiscord().roles`), pas seulement quelques-uns.
+
+## Formulaire : plus de 5 champs (limite Discord)
+- Un modal Discord accepte **5 composants maximum** : `modalPage` découpe les champs par pages de 5 (`MODAL_PAGE_SIZE`) et le titre affiche `(1/2)`.
+- À la validation d'une page, `showModal` ouvre **directement la page suivante** (les valeurs sont conservées dans `pendingModals`) ; le bouton « Continuer » ne sert que de repli si `showModal` échoue.
+- Ne jamais augmenter `MODAL_PAGE_SIZE` : Discord rejette le modal au-delà de 5 champs.

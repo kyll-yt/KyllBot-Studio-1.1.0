@@ -2306,7 +2306,7 @@ function renderModalField(block, field, index) {
 function renderModalFields(block) {
   const fields = normalizeModalFields(block);
   return `<div class="form-field-editor">
-    <div class="form-field-editor-head"><b>Champs du formulaire</b><span>${fields.length}/${MAX_MODAL_FIELDS} · type et choix par champ</span></div>
+    <div class="form-field-editor-head"><b>Champs du formulaire</b><span>${fields.length}/${MAX_MODAL_FIELDS} · ${fields.length > 5 ? `${Math.ceil(fields.length / 5)} pages de 5 champs (enchaînées automatiquement)` : 'type et choix par champ'}</span></div>
     ${fields.map((field, index) => renderModalField(block, field, index)).join('')}
     <button type="button" class="link-btn" data-action="flow-add-form-field" data-id="${block.id}" ${fields.length >= MAX_MODAL_FIELDS ? 'disabled' : ''}>${icon('plus')} Ajouter un champ</button>
   </div>`;

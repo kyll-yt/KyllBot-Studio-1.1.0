@@ -4348,6 +4348,9 @@ async function handleInteraction(botId, interaction) {
         },
         900,
       );
+      const { modal: nextModal } = buildModal(flow, block, nextPage, guild);
+      const opened = await interaction.showModal(nextModal).then(() => true).catch(() => false);
+      if (opened) return;
       const button = new ButtonBuilder()
         .setCustomId(`kfmodalnext:${flowId}:${blockId}:${nextPage}`)
         .setLabel(`Continuer (${nextPage + 1}/${pages})`)
