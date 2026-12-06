@@ -165,3 +165,9 @@
 - Ne pas toucher à `data/` (tokens Discord chiffrés, éphémère sur Render).
 - Ne pas commiter `server.log` ni les scripts de test temporaires (`/tmp/*.mjs`).
 - Zones de saisie de l'éditeur de blocs : les `textarea` de `.block-editor .be-fields` font au moins 132 px de haut (160 px sous 760 px de large), police 14 px (16 px sur mobile), `.fld.shrink` 148 px — ne pas rapetisser ces champs, l'utilisateur écrit beaucoup de texte.
+
+## Bloc « Formulaire » : champ « Choisir un groupe » (`audience`)
+- Troisième type de sélection à côté de `user` (une personne) et `role` (un rôle imposé) : `audience` propose **« 🌍 Tout le monde »** puis **tous les rôles du serveur**, triés du plus haut au plus bas (25 choix max, rôles gérés et `@everyone` exclus).
+- Éditeur : `renderModalField` affiche une carte `.audience-toggle` (switch `includeEveryone`, vrai par défaut) ; la normalisation client et serveur (`normalizeModalFields`) doit conserver `includeEveryone`.
+- Runtime : `buildModal(flow, block, page, guild)` a besoin de la guilde pour lister les rôles (repli sur « Tout le monde » sans guilde) ; valeurs `everyone` / `role:<id>`.
+- Jetons produits : `{{form.<clé>}}` et `{{form.<clé>_mention}}` = `@everyone` ou `<@&id>` (à mettre dans un bloc message pour prévenir le groupe), plus `_id` et `_name`.

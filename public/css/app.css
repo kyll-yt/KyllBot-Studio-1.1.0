@@ -3582,6 +3582,30 @@ body.pwa-standalone .sidebar-install { display: none; }
 }
 .block-editor .checklist-button .button-editor-row + .button-editor-row { margin-top: 8px; }
 .block-editor .checklist-link-label { flex: 0 1 190px; }
+
+/* ---------------- formulaire : champ « groupe » (tout le monde / rôle) ---------------- */
+.audience-editor { display: flex; flex-direction: column; gap: 8px; }
+.audience-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  text-align: left;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  color: inherit;
+  cursor: pointer;
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+.audience-toggle:hover { border-color: rgba(124, 92, 255, 0.5); background: rgba(124, 92, 255, 0.08); }
+.audience-toggle.on { border-color: rgba(124, 92, 255, 0.55); background: linear-gradient(180deg, rgba(124, 92, 255, 0.18), rgba(124, 92, 255, 0.06)); }
+.audience-emoji { font-size: 18px; line-height: 1; }
+.audience-text { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
+.audience-text b { font-size: 12.5px; font-weight: 700; }
+.audience-text small { font-size: 11px; color: var(--muted-2); }
+.audience-editor .form-field-note { margin: 0; }
 .block-editor .be-fields .fld > span { font-size: 11px; letter-spacing: 0.07em; }
 .block-editor .be-fields .fld.shrink { width: 148px; }
 .block-editor .be-fields .fld-row { gap: 12px; }

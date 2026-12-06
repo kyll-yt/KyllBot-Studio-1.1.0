@@ -288,7 +288,7 @@ const num = (value, min, max, fallback) => {
   return Math.min(max, Math.max(min, parsed));
 };
 
-const MODAL_FIELD_TYPES = new Set(['short', 'paragraph', 'select', 'checkbox', 'multi', 'role', 'user', 'info']);
+const MODAL_FIELD_TYPES = new Set(['short', 'paragraph', 'select', 'checkbox', 'multi', 'role', 'user', 'audience', 'info']);
 const MAX_MODAL_FIELDS = 35;
 
 function modalFieldTypeFromStyle(style) {
@@ -370,6 +370,7 @@ export function normalizeModalFields(raw) {
       placeholder: str(field.placeholder, 100),
       options: modalFieldOptions(field.options, type),
       value: str(field.value, 1000),
+      includeEveryone: type === 'audience' ? field.includeEveryone !== false : false,
     };
   });
 }

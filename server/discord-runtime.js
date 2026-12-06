@@ -1610,7 +1610,7 @@ function modalPage(block, page = 0) {
   };
 }
 
-function buildModal(flow, block, page = 0) {
+function buildModal(flow, block, page = 0, guild = null) {
   const { fields, page: current, pages } = modalPage(block, page);
   const suffix = pages > 1 ? ` (${current + 1}/${pages})` : '';
   const modal = new ModalBuilder()
@@ -1637,6 +1637,33 @@ function buildModal(flow, block, page = 0) {
         .setMaxValues(1)
         .setRequired(field.required);
       label.setUserSelectMenuComponent(select);
+    } else if (field.type === 'audience') {
+      const options = [];
+      if (field.includeEveryone !== false) {
+        options.push({ label: 'Tout le monde', description: 'Mentionne tout le serveur', value: 'everyone', emoji: '🌍' });
+      }
+      const roles = guild?.roles?.cache ? [...guild.roles.cache.values()] : [];
+      roles
+        .filter((role) => role && role.id !== guild?.id && !role.managed)
+        .sort((a, b) => (b.position || 0) - (a.position || 0))
+        .forEach((role) => {
+          if (options.length >= 25) return;
+          const members = role.members?.size;
+          options.push({
+            label: `@${String(role.name || 'Rôle')}`.slice(0, 100),
+            description: (members ? `${members} membre(s) avec ce rôle` : 'Tout le monde qui a ce rôle').slice(0, 100),
+            value: `role:${role.id}`.slice(0, 100),
+          });
+        });
+      if (!options.length) options.push({ label: 'Tout le monde', description: 'Mentionne tout le serveur', value: 'everyone', emoji: '🌍' });
+      const select = new StringSelectMenuBuilder()
+        .setCustomId(field.customId)
+        .setPlaceholder(field.placeholder || 'Tout le monde ou un rôle…')
+        .setMinValues(field.required ? 1 : 0)
+        .setMaxValues(1)
+        .setRequired(field.required)
+        .addOptions(options);
+      label.setStringSelectMenuComponent(select);
     } else if (field.type === 'select') {
       const select = new StringSelectMenuBuilder()
         .setCustomId(field.customId)
@@ -3345,7 +3372,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
             title: output.title || sourceBlock.title,
             fields: sourceBlock.fields || output.fields || [],
           };
-          const { modal } = buildModal(flow, modalBlock, 0);
+          const { modal } = buildModal(flow, modalBlock, 0, guild);
           rememberPending(
             pendingModals,
             pendingKey(flow.id, output.blockId, user?.id),
@@ -4217,6 +4244,19 @@ async function handleInteraction(botId, interaction) {
         value = roles.map((role) => `<@&${role.id}>`).join(', ');
         idValue = roles.map((role) => role.id).join(', ');
         nameValue = roles.map((role) => role.name).join(', ');
+      } else if (field.type === 'audience') {
+        const [picked] = interaction.fields.getStringSelectValues(field.customId) || [];
+        if (picked === 'everyone') {
+          value = '@everyone';
+          idValue = 'everyone';
+          nameValue = 'Tout le monde';
+        } else if (String(picked || '').startsWith('role:')) {
+          const roleId = String(picked).slice(5);
+          const role = guild?.roles?.cache?.get?.(roleId);
+          value = `<@&${roleId}>`;
+          idValue = roleId;
+          nameValue = role?.name || 'Rôle';
+        }
       } else if (field.type === 'user') {
         const selected = interaction.fields.getSelectedUsers(field.customId);
         const users = selected ? [...selected.values()] : [];
@@ -4228,11 +4268,13 @@ async function handleInteraction(botId, interaction) {
       }
       values[field.key] = value;
       values[`form.${field.key}`] = value;
-      if (field.type === 'role' || field.type === 'user') {
+      if (field.type === 'role' || field.type === 'user' || field.type === 'audience') {
         values[`${field.key}_id`] = idValue;
         values[`${field.key}_name`] = nameValue;
+        values[`${field.key}_mention`] = value;
         values[`form.${field.key}_id`] = idValue;
         values[`form.${field.key}_name`] = nameValue;
+        values[`form.${field.key}_mention`] = value;
       }
     }
     if (page + 1 < pages) {
@@ -4549,7 +4591,7 @@ async function handleInteraction(botId, interaction) {
         },
         900,
       );
-      const { modal } = buildModal(flow, block, page);
+      const { modal } = buildModal(flow, block, page, guild);
       await interaction.showModal(modal);
       return;
     }

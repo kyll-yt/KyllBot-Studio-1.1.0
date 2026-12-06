@@ -1316,6 +1316,7 @@ const MODAL_FIELD_TYPES = {
   multi: { label: 'Cases multiples', shortLabel: 'multi', hint: 'Plusieurs choix possibles' },
   role: { label: 'Choisir un rôle', shortLabel: 'rôle', hint: 'Sélection d’un rôle du serveur' },
   user: { label: 'Choisir une personne', shortLabel: 'membre', hint: 'Sélection d’un membre du serveur' },
+  audience: { label: 'Choisir un groupe (🌍 / rôle)', shortLabel: 'groupe', hint: 'Tout le monde ou un rôle du serveur' },
   info: { label: 'Informations', shortLabel: 'info', hint: 'Texte affiché dans le formulaire, sans saisie obligatoire' },
 };
 
@@ -1393,6 +1394,7 @@ function normalizeModalFields(block) {
       placeholder: String(entry?.placeholder || '').slice(0, 100),
       options: options || modalFieldDefaultOptions(type),
       value: String(entry?.value || '').slice(0, 1000),
+      includeEveryone: type === 'audience' ? entry?.includeEveryone !== false : false,
     };
   });
 }
@@ -1753,9 +1755,10 @@ function flowVariableGroups(block) {
         token: `{{form.${key}}}`,
         hint: MODAL_FIELD_TYPES[field.type]?.label || field.type,
       });
-      if (field.type === 'role' || field.type === 'user') {
+      if (field.type === 'role' || field.type === 'user' || field.type === 'audience') {
         forms.push({ label: `${baseLabel} · identifiant`, token: `{{form.${key}_id}}` });
         forms.push({ label: `${baseLabel} · nom`, token: `{{form.${key}_name}}` });
+        forms.push({ label: `${baseLabel} · mention`, token: `{{form.${key}_mention}}` });
       }
     });
   }
@@ -2253,6 +2256,8 @@ function renderModalField(block, field, index) {
   const bind = (key) => `data-node="${block.id}" data-form-index="${index}" data-form-key="${key}"`;
   const choice = field.type === 'select' || field.type === 'multi';
   const isInfo = field.type === 'info';
+  const isAudience = field.type === 'audience';
+  const everyoneOn = field.includeEveryone !== false;
   const note = field.type === 'checkbox'
     ? 'Case oui/non · pas de choix à saisir'
     : field.type === 'select'
@@ -2271,13 +2276,22 @@ function renderModalField(block, field, index) {
       <span class="form-field-req-text">${field.required ? 'requis' : 'optionnel'}</span>
       <button type="button" class="mini-btn danger" data-action="flow-del-form-field" data-id="${block.id}" data-index="${index}" title="Supprimer ce champ">${icon('x')}</button>
     </div>
-    <div class="form-field-options${choice ? ' has-choice' : ''}">
+    <div class="form-field-options${choice || isAudience ? ' has-choice' : ''}">
       ${isInfo
         ? `<label class="form-field-choice"><span>Texte d’information <small>affiché dans le formulaire</small></span><textarea class="textarea" rows="2" ${bind('value')} placeholder="Ex : Ce formulaire sert à rejoindre le serveur.">${esc(field.value || '')}</textarea></label>`
         : `<input class="input" ${bind('placeholder')} value="${esc(field.placeholder)}" placeholder="Aide (optionnel)" maxlength="100">
       ${choice
         ? `<label class="form-field-choice"><span>Choix / variantes <small>une par ligne</small></span><textarea class="textarea" rows="2" ${bind('options')} placeholder="Option 1\nOption 2">${esc(field.options)}</textarea></label>`
-        : `<span class="form-field-note">${note}</span>`}`}
+        : isAudience
+          ? `<div class="audience-editor">
+              <button type="button" class="audience-toggle${everyoneOn ? ' on' : ''}" data-action="flow-form-everyone" data-id="${block.id}" data-index="${index}">
+                <span class="audience-emoji">🌍</span>
+                <span class="audience-text"><b>Tout le monde</b><small>${everyoneOn ? 'proposé dans le menu' : 'masqué du menu'}</small></span>
+                <span class="switch ${everyoneOn ? 'on' : ''}"></span>
+              </button>
+              <p class="form-field-note">Les rôles du serveur sont ajoutés automatiquement, du plus haut au plus bas (25 choix max).</p>
+            </div>`
+          : `<span class="form-field-note">${note}</span>`}`}
     </div>
   </div>`;
 }
@@ -4358,6 +4372,18 @@ onAction('flow-del-form-field', (el) => {
   const fields = normalizeModalFields(block);
   if (fields.length <= 1) return toast('Gardez au moins un champ.', 'error');
   fields.splice(Number(el.dataset.index), 1);
+  block.fields = fields;
+  flowEditor.dirty = true;
+  refreshBlockEditor(block.id);
+});
+
+onAction('flow-form-everyone', (el) => {
+  const block = flowNode(el.dataset.id);
+  if (!block) return;
+  const fields = normalizeModalFields(block);
+  const field = fields[Number(el.dataset.index)];
+  if (!field) return;
+  field.includeEveryone = field.includeEveryone === false;
   block.fields = fields;
   flowEditor.dirty = true;
   refreshBlockEditor(block.id);
