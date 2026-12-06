@@ -193,3 +193,8 @@
 - `server/ai.js` : `DEFAULT_OPENAI_MODEL = 'gpt-6.2-astra'` (le plus puissant). Chaîne de repli `OPENAI_MODEL_FALLBACKS = ['gpt-6.2-sol','gpt-6.1-terra','gpt-4o-mini']`, utilisée seulement si l'API répond 404 ou 400 « model ».
 - Les modèles `gpt-6*`, `gpt-5*`, `o1…o4` sont des modèles de raisonnement : `openAIBody()` envoie `max_completion_tokens` (plafond 32 000) et **jamais** `temperature`/`top_p` (l'API les refuse). `OPENAI_REASONING_EFFORT` (low/medium/high/xhigh/max) est optionnel.
 - `server/ai-plan.js` : budget de sortie du plan `min(24000, 6000 + roleBudget*140)`, `DEFAULT_TIMEOUT` 32 s ; le prompt exige couleur/hoist/mentionable/permissions par rôle, fondateur en premier, ≥2 salons utiles par catégorie.
+
+### Aucune limite de salons
+- `server/server-builder.js` : `MAX_CATEGORIES = 50`, `MAX_CHANNELS = 200` ; `SCALE_LIMITS` n'a plus de plafond par catégorie (`channelsPerCategory: 99`) et les totaux passent à mini 40 / standard 120 / full 200.
+- `server/ai-plan.js` : `MAX_PLAN_CHANNELS = 200`, aucune coupe de rôles (hors `MAX_PLAN_ROLES = 40`) ni de catégories (50) ; le prompt demande « au moins 3 salons par catégorie, pas de maximum ».
+- `channelGroupExact()` : la déduplication garde « support »/« tickets » comme doublons, mais plus « staff-general »/« staff-logs ».

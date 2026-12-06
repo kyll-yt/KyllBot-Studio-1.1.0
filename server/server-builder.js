@@ -1,15 +1,15 @@
 import { flowTemplate, sanitizeFlow } from './flows.js';
 
-const MAX_CATEGORIES = 16;
-const MAX_CHANNELS = 70;
+const MAX_CATEGORIES = 50;
+const MAX_CHANNELS = 200;
 const MAX_COMMANDS = 24;
 const MAX_FLOWS = 16;
 const MAX_AUTOMATIONS = 16;
 
 const SCALE_LIMITS = {
-  mini: { maxPriority: 4, categories: 6, channelsPerCategory: 3, channels: 20, commands: 7, flows: 3, automations: 4, panels: 3 },
-  standard: { maxPriority: 9, categories: 9, channelsPerCategory: 5, channels: 38, commands: 10, flows: 5, automations: 6, panels: 5 },
-  full: { maxPriority: 99, categories: 12, channelsPerCategory: 99, channels: 70, commands: 14, flows: 8, automations: 10, panels: 6 },
+  mini: { maxPriority: 4, categories: 6, channelsPerCategory: 99, channels: 40, commands: 7, flows: 3, automations: 4, panels: 3 },
+  standard: { maxPriority: 9, categories: 12, channelsPerCategory: 99, channels: 120, commands: 10, flows: 5, automations: 6, panels: 5 },
+  full: { maxPriority: 99, categories: 50, channelsPerCategory: 99, channels: 200, commands: 14, flows: 8, automations: 10, panels: 6 },
 };
 
 export const ROLE_LIMITS = { mini: 6, standard: 9, full: 13 };
@@ -1254,7 +1254,7 @@ function limitPlanCategories(categories, intent) {
     let channels = (category.channels || []).filter(
       (channel) => !(excluded.has('voice') && channel.type === 'voice') && !(excluded.has('text') && channel.type !== 'voice'),
     );
-    channels = channels.slice(0, limits.channelsPerCategory).slice(0, channelBudget);
+    channels = channels.slice(0, channelBudget);
     channelBudget -= channels.length;
     if (!channels.length && !category.custom) continue;
     selected.push({ ...category, channels });

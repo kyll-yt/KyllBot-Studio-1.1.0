@@ -291,7 +291,7 @@ CONTRAINTES :
 - Un seul rôle par fonction : pas de doublon du type "Admin" + "Administrateur" ou "Membre" + "Membres".
 - Chaque rôle a une couleur hexadécimale, hoist et mentionable explicites, et la liste exacte de ses permissions (tableau vide si aucune). Le rôle fondateur vient en premier (plus haut dans la hiérarchie).
 - Chaque catégorie contient au moins 2 salons utiles et chaque salon un topic spécifique de 70 caractères maximum.
-- Entre 3 et ${Math.min(Math.max(budget.categoryBudget, 5), 5)} catégories, entre 3 et 5 salons par catégorie.
+- Au moins ${Math.max(budget.categoryBudget, 5)} catégories et au moins 3 salons par catégorie : pas de maximum, tu peux en créer autant que la demande le justifie (un seul salon par besoin).
 - Aucun salon redondant : un seul salon par besoin (pas de #support + #tickets, ni #signaler + #signalements, ni #general + #discussion).
 - Chaque salon doit servir à quelque chose de précis dans ce serveur ; pas de salon décoratif.
 - Entre 5 et ${Math.min(budget.commandBudget, 6)} commandes réellement utiles, réponse de 150 caractères maximum.
@@ -447,14 +447,14 @@ function normalizeAIPlan(raw, base) {
   const roles = uniqueBy(
     (Array.isArray(raw?.roles) ? raw.roles : []).map(normalizeRole).filter(Boolean),
     (role) => roleKey(role.name) || norm(role.name),
-  ).slice(0, Math.max(4, (base.roles || []).length, (base.intent?.requiredRoles || []).length + 4));
+  ).slice(0, MAX_PLAN_ROLES);
 
   const categories = uniqueBy(
     (Array.isArray(raw?.categories) ? raw.categories : []).map(normalizeCategory).filter(Boolean),
     (category) => norm(category.name),
-  ).slice(0, Math.max(2, (base.categories || []).length));
+  ).slice(0, 50);
 
-  const channelBudget = Math.max(6, (base.stats?.channels || 20));
+  const channelBudget = Math.min(MAX_PLAN_CHANNELS, Math.max(12, (base.stats?.channels || 24) * 2));
   let channelCount = 0;
   const seenChannels = new Set();
   const limitedCategories = categories
@@ -467,7 +467,7 @@ function normalizeAIPlan(raw, base) {
           seenChannels.add(key);
           return true;
         })
-        .slice(0, Math.min(room, 12));
+        .slice(0, room);
       channelCount += channels.length;
       return { ...category, channels };
     })
@@ -521,6 +521,14 @@ function channelGroup(value) {
   return CHANNEL_GROUPS.findIndex((group) =>
     group.some((word) => key === word || (word.length >= 4 && key.startsWith(word)) || (key.length >= 4 && word.startsWith(key))),
   );
+}
+
+// Variante stricte : « staff-general » et « staff-logs » ne sont pas des doublons,
+// alors que « support » et « tickets » le sont.
+function channelGroupExact(value) {
+  const key = norm(value).replace(/[^a-z0-9]/g, '');
+  if (!key) return -1;
+  return CHANNEL_GROUPS.findIndex((group) => group.includes(key));
 }
 
 function channelBySlug(categories, wanted) {
@@ -605,6 +613,7 @@ function remapStrings(value, map) {
 const channelSlugOf = (value) => norm(value).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32);
 
 const MAX_PLAN_ROLES = 40;
+const MAX_PLAN_CHANNELS = 200;
 const ESSENTIAL_ROLE_TESTS = [/(^|\s)bot(\s|$)/, /support|ticket|aide/];
 
 const plainWords = (value) => norm(value).replace(/[^a-z0-9]+/g, ' ').trim();
@@ -663,7 +672,7 @@ function ensureRequestedItems(base, plan) {
     category.channels = category.channels.filter((channel) => {
       const key = singularName(channel.name);
       if (FILLER_CHANNELS.has(key) && !baseChannelKeys.has(key)) return false;
-      const group = channelGroup(channel.name);
+      const group = channelGroupExact(channel.name);
       const groupKey = group >= 0 ? `g${group}` : `n${key}`;
       if (seenGroups.has(groupKey)) return false;
       seenGroups.add(groupKey);
