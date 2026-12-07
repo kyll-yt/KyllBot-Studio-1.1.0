@@ -203,3 +203,8 @@
 - `server/flows.js` : le bloc `counter` accepte `target` (mention, ID ou pseudo, interpolable : `{{user.mention}}`). Renseigné → compteur persistant par membre dans `bot.flowDatabase` sous la clé `<variable>:<memberId>` (écrit via un output `{kind:'var', databaseKey, databaseAction:'set'}`), et `{{<variable>_membre}}` / `{{<variable>_id}}` exposent la personne. Vide → variable de flux (comportement d'origine).
 - `runFlow()` accepte `input.resolveMember(ref)` (fourni par `executeFlow` dans `discord-runtime.js`) ; sans serveur (aperçu studio) la cible `{{user.mention}}` reste locale et n'est pas persistée. Cible introuvable → `entry.status = 'error'`.
 - `public/js/views-flows.js` : champ « Personne ciblée (optionnel) » + ligne « Personne » dans le résumé du bloc.
+
+### Salons créés : visibles tout de suite dans les sélecteurs
+- `public/js/views-flows.js` : `flowDiscord()` expose `declaredChannels` (blocs « Salon » du flux ouvert) et `channels` = vrais salons Discord + salons créés par le flux + salons du studio. `flowChannelSelect()` affiche trois groupes : « Sur Discord », « Créés par ce flux », « Plan du studio (pas encore sur Discord) ». Le déclencheur et l'assistant simple utilisent aussi `channels`.
+- `server/discord-runtime.js` : `rememberCreatedChannel()` ajoute un salon créé par un flux dans `bot.discord.channels` (puis `persist()`), donc il apparaît sans attendre une synchronisation.
+- `flow-sync` envoie le `serverId` du flux ouvert à `/api/bots/:id/discord/sync`.

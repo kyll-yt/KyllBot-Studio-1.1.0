@@ -216,10 +216,23 @@ function flowDiscord() {
 
   const buckets = discordChannelBuckets({ channels: source.channels?.length ? source.channels : [] });
   const { live: liveChannels, stored: localChannels } = buckets;
-  // Seuls les salons réellement présents sur Discord sont proposés : le modèle
-  // du studio (presets, construction automatique non appliquée) n'alimente
-  // jamais les listes de choix.
-  const channels = liveChannels;
+  // Salons créés par les blocs « Salon » du flux ouvert : ils existent à
+  // l'exécution, donc ils doivent être proposés même avant le premier envoi.
+  const declaredChannels = [];
+  const seenDeclared = new Set(liveChannels.map((channel) => String(channel.name || '').toLowerCase()));
+  for (const block of flowEditor.flow?.blocks || []) {
+    if (block?.type !== 'channel' || !block.name) continue;
+    const name = String(block.name).replace(/^#/, '').trim();
+    if (!name || seenDeclared.has(name.toLowerCase())) continue;
+    seenDeclared.add(name.toLowerCase());
+    declaredChannels.push({
+      id: '',
+      name,
+      type: block.kind === 'voice' ? 'voice' : block.kind === 'forum' ? 'forum' : 'text',
+      category: String(block.category || '').trim(),
+    });
+  }
+  const channels = [...liveChannels, ...declaredChannels, ...localChannels];
 
   const asRoles = (list) => (Array.isArray(list) ? list : [])
     .map((role) => (typeof role === 'string' ? { name: role, color: '#7c5cff' } : role))
@@ -233,11 +246,16 @@ function flowDiscord() {
   const everyone = { id: 'everyone', name: 'everyone', color: '#94a3b8' };
   const roles = [...liveRoles, everyone];
 
-  const categories = [...new Set(liveChannels.map((channel) => channel.category).filter(Boolean))];
+  const categories = [...new Set(
+    [...liveChannels, ...declaredChannels, ...localChannels]
+      .map((channel) => String(channel.category || '').trim())
+      .filter((category) => category && category !== 'Sans catégorie' && category !== 'Général'),
+  )];
   return {
     name: source.name || 'Serveur Discord',
     channels,
     liveChannels,
+    declaredChannels,
     storedChannels: localChannels,
     liveRoles,
     storedRoles: localRoles,
@@ -334,14 +352,21 @@ function flowChannelEntry(channel) {
 function flowChannelSelect(bind, value, options = {}) {
   const meta = flowDiscord();
   const types = options.types || ['text', 'forum', 'voice', 'announcement', 'stage'];
-  const pick = (list) => list
+  const pick = (list) => (list || [])
     .filter((channel) => types.includes(channel.type || 'text'))
     .map(flowChannelEntry);
   const live = pick(meta.liveChannels);
-  const groups = [{ label: '', entries: live }];
+  const declared = pick(meta.declaredChannels);
+  const declaredNames = new Set((meta.declaredChannels || []).map((channel) => String(channel.name).toLowerCase()));
+  const studio = pick((meta.storedChannels || []).filter((channel) => !declaredNames.has(String(channel.name).toLowerCase())));
+  const groups = [
+    ...(live.length ? [{ label: 'Sur Discord', entries: live }] : []),
+    ...(declared.length ? [{ label: 'Créés par ce flux', entries: declared }] : []),
+    ...(studio.length ? [{ label: 'Plan du studio (pas encore sur Discord)', entries: studio }] : []),
+  ];
   const hint = live.length
     ? ''
-    : `<div class="hint">Aucun salon Discord synchronisé pour l’instant : le studio n’affiche pas ses salons internes.
+    : `<div class="hint">Aucun salon synchronisé pour l’instant : les salons du studio sont proposés ci-dessus, et tu peux aussi les créer depuis le bloc « Salon ».
         <button type="button" class="btn btn-ghost btn-sm" data-action="flow-sync" data-id="${esc(flowEditor.botId || '')}">${icon('arrow')} Synchroniser</button></div>`;
   return `<select class="select" ${bind}>${flowSelectGroups(groups, value, options.emptyLabel ?? 'Salon du déclencheur')}</select>${hint}`;
 }
@@ -1162,9 +1187,9 @@ function renderTriggerCard(flow) {
   const trigger = flow.trigger || {};
   const type = trigger.type || 'slash';
   const discord = flowDiscord();
-  const channelOptions = (discord.liveChannels.length ? discord.liveChannels : discord.channels)
+  const channelOptions = [...new Set(discord.channels
     .filter((channel) => channel.type !== 'category')
-    .map((channel) => `#${channel.name}`);
+    .map((channel) => `#${channel.name}`))];
   let fields = '';
 
   if (type === 'slash') {
@@ -1222,7 +1247,7 @@ function renderTriggerCard(flow) {
     <datalist id="flowChannelSuggestions">${channelOptions.map((item) => `<option value="${esc(item)}"></option>`).join('')}</datalist>
     <datalist id="flowCategorySuggestions">${discord.categories.map((item) => `<option value="${esc(item)}"></option>`).join('')}</datalist>
     <p class="hint">Choisissez un salon ou une catégorie dans la liste, ou saisissez le vôtre.</p>
-    ${channelOptions.length ? '' : `<p class="hint">Aucun salon Discord synchronisé : les salons du studio ne sont plus proposés.
+    ${channelOptions.length ? '' : `<p class="hint">Aucun salon connu pour l’instant : ajoute un bloc « Salon » ou clique sur Synchroniser.
       <button type="button" class="btn btn-ghost btn-sm" data-action="flow-sync" data-id="${esc(flowEditor.botId || '')}">${icon('arrow')} Synchroniser</button></p>`}`;
   }
 
@@ -4018,7 +4043,8 @@ onAction('flow-sync', async (el) => {
   if (!botId) return;
   el.disabled = true;
   try {
-    const result = await api(`/api/bots/${botId}/discord/sync`, { method: 'POST', body: JSON.stringify({}) });
+    const guildId = flowEditor.flow?.serverId || flowEditor.flow?.guildId || '';
+    const result = await api(`/api/bots/${botId}/discord/sync`, { method: 'POST', body: JSON.stringify(guildId ? { guildId } : {}) });
     toast(`${result.channels || 0} salon(s) et ${result.roles || 0} rôle(s) synchronisés depuis ${result.guildName || 'Discord'}.`, 'success');
     await refresh();
   } catch (error) {
@@ -4055,9 +4081,9 @@ function openSimpleFlowWizard() {
   const flow = flowEditor.flow;
   if (!flow) return;
   const discord = flowDiscord();
-  const channels = (discord.liveChannels?.length ? discord.liveChannels : discord.channels || [])
+  const channels = [...new Set((discord.channels || [])
     .filter((channel) => channel.type !== 'voice')
-    .map((channel) => `#${channel.name}`);
+    .map((channel) => `#${channel.name}`))];
   const form = openModal({
     title: 'Créer un flux simple',
     subtitle: 'Trois choix, un message : pas besoin de comprendre le canvas 2D.',

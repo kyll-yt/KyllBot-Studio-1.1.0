@@ -1866,6 +1866,28 @@ function deleteFlowDatabaseKeys(bot, key) {
   return removed;
 }
 
+// Un salon créé par un flux doit apparaître tout de suite dans les sélecteurs,
+// sans attendre une synchronisation complète du serveur.
+function rememberCreatedChannel(bot, channel, parent, output) {
+  const server = activeDiscordServer(bot.discord);
+  if (!server || !channel?.id) return;
+  const channels = (Array.isArray(server.channels) ? server.channels : []).filter((entry) => entry.id !== channel.id);
+  channels.push({
+    id: channel.id,
+    name: String(channel.name || output?.name || 'salon'),
+    type: output?.channelKind === 'voice' ? 'voice' : output?.channelKind === 'forum' ? 'forum' : 'text',
+    category: String(parent?.name || output?.category || 'Sans catégorie'),
+  });
+  const categories = Array.isArray(server.categories) ? [...server.categories] : [];
+  const categoryName = String(parent?.name || '').trim();
+  if (categoryName && !categories.includes(categoryName)) categories.push(categoryName);
+  bot.discord = upsertDiscordServer(
+    bot.discord,
+    { ...server, channels, categories, syncedAt: new Date().toISOString() },
+    bot,
+  );
+}
+
 function setFlowDatabaseValue(bot, key, value) {
   if (!bot.flowDatabase || typeof bot.flowDatabase !== 'object') bot.flowDatabase = {};
   const cleanKey = String(key).slice(0, 80);
@@ -3960,6 +3982,8 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
               nsfw: Boolean(output.nsfw),
               rateLimitPerUser: Number(output.slowmode) || 0,
             });
+            rememberCreatedChannel(bot, lastChannel, parent, output);
+            persist();
           }
           break;
         case 'stop':
