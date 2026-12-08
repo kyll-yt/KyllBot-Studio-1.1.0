@@ -213,3 +213,8 @@
 - Les listes dédoublonnent sur `nom + catégorie` (jamais le nom seul) : `discordChannelBuckets()` dans `core.js`, `flowDiscord()` dans `views-flows.js`.
 - Quand un nom existe dans plusieurs catégories, la valeur du sélecteur devient `#Catégorie/salon` (sinon `#salon`), via `flowChannelEntry(channel, qualified)` et `flowChannelSuggestions()`.
 - `server/discord-runtime.js` : `resolveChannel()` comprend `#Catégorie/salon` (filtre sur le salon parent) ; `channelRefName()` nettoie la référence pour les envois REST (`sendTestMessage`, `resolveTargetChannel`).
+
+### Bloc « Calcul » (counter) : addition cumulée
+- Le bloc repart toujours du total enregistré (`vars['db:<var>:<membre>']`) : 1 puis +1 → 2, puis 3…
+- Opérations : `add`, `sub`, `mul`, `set`, et `read` (lire le total sans rien modifier, aucune écriture en base).
+- Variables exposées : `{{<var>}}` = nouveau total, `{{<var>_membre}}` = nom, `{{<var>_id}}` = identifiant. Sans `target`, le total reste dans le flux (non persistant).

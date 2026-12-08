@@ -1526,12 +1526,14 @@ function flowBlockRows(block) {
       return flowSummaryRows([['Messages', `${block.count || 1}`], ...(block.channel ? [['Salon', block.channel]] : [])]);
     case 'setvar':
       return flowSummaryRows([['Variable', block.name], ['Valeur', block.value]]);
-    case 'counter':
+    case 'counter': {
+      const ops = { add: 'ajouter', sub: 'retirer', mul: 'multiplier par', set: 'définir à', read: 'lire' };
       return flowSummaryRows([
         ['Variable', block.name],
-        ['Opération', `${block.op || 'add'} ${block.value || 1}`],
+        ['Opération', block.op === 'read' ? 'lire le total' : `${ops[block.op] || ops.add} ${block.value || 1}`],
         ...(block.target ? [['Personne', block.target]] : []),
       ]);
+    }
     case 'condition':
       return flowSummaryRows([['Mode', block.mode === 'any' ? 'au moins une règle' : 'toutes les règles'], ['Règles', `${rules.length}`]]);
     case 'wait':
@@ -1905,7 +1907,12 @@ function flowVariableGroups(block) {
     if (entry.type === 'timer') continue;
     if (entry.type === 'chrono' && entry.action === 'start') continue;
     const name = entry.name || entry.variable;
-    if (name) variables.push({ label: `${FLOW_BLOCKS[entry.type]?.label || entry.type} · ${name}`, token: `{{${name}}}` });
+    if (!name) continue;
+    variables.push({ label: `${FLOW_BLOCKS[entry.type]?.label || entry.type} · ${name}`, token: `{{${name}}}` });
+    if (entry.type === 'counter') {
+      variables.push({ label: `Calcul · nom du membre`, token: `{{${name}_membre}}` });
+      variables.push({ label: `Calcul · identifiant`, token: `{{${name}_id}}` });
+    }
   }
   add('Variables du flux', variables);
 
@@ -3184,17 +3191,18 @@ function renderNodeFieldsB(block) {
       return `<div class="fld-row">
           ${nodeField('Variable', `<input class="input" ${bind('name')} value="${esc(block.name || '')}" placeholder="score">`, 'grow')}
           ${nodeField('Opération', `<select class="select" ${bind('op')}>
-            <option value="add" ${block.op === 'add' ? 'selected' : ''}>+</option>
-            <option value="sub" ${block.op === 'sub' ? 'selected' : ''}>−</option>
-            <option value="mul" ${block.op === 'mul' ? 'selected' : ''}>×</option>
-            <option value="set" ${block.op === 'set' ? 'selected' : ''}>=</option>
-          </select>`, 'shrink')}
+            <option value="add" ${block.op !== 'sub' && block.op !== 'mul' && block.op !== 'set' && block.op !== 'read' ? 'selected' : ''}>Ajouter (+)</option>
+            <option value="sub" ${block.op === 'sub' ? 'selected' : ''}>Retirer (−)</option>
+            <option value="mul" ${block.op === 'mul' ? 'selected' : ''}>Multiplier (×)</option>
+            <option value="set" ${block.op === 'set' ? 'selected' : ''}>Définir (=)</option>
+            <option value="read" ${block.op === 'read' ? 'selected' : ''}>Lire le total</option>
+          </select>`, 'grow')}
           ${nodeField('Valeur', `<input class="input" ${bind('value')} value="${esc(block.value || '')}" placeholder="1">`, 'shrink')}
         </div>
         <div class="fld-row">
           ${nodeField('Personne ciblée (optionnel)', `<input class="input" ${bind('target')} value="${esc(block.target || '')}" placeholder="@membre, ID ou {{user.mention}}">`, 'grow')}
         </div>
-        <p class="hint">Vide : le calcul reste dans la variable du flux. Renseigné : le total est enregistré pour cette personne (il reste en mémoire, et le bloc « Classement » peut l'afficher). <code>{{${esc(block.name || 'score')}_membre}}</code> donne son nom.</p>`;
+        <p class="hint">Le calcul <b>repart du total déjà enregistré</b> : 1 puis « Ajouter 1 » donne 2, puis 3… <code>{{${esc(block.name || 'score')}}}</code> donne le <b>nouveau total</b> (pas le +1). Avec une personne ciblée, chaque membre a son propre total et il est gardé en mémoire ; <code>{{${esc(block.name || 'score')}_membre}}</code> donne son nom, <code>{{${esc(block.name || 'score')}_id}}</code> son identifiant. Sans personne, le total reste dans le flux (remis à zéro au prochain déclenchement).</p>`;
     case 'wait':
       return nodeField('Durée (secondes)', `<input class="input" type="number" min="1" max="30" ${bind('seconds')} value="${block.seconds || 3}">`, 'shrink');
     case 'timer':

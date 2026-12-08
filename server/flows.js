@@ -610,7 +610,7 @@ function normalizeBlock(block) {
       return {
         ...base,
         name: str(block?.name, 40).replace(/[^\w.-]/g, '') || 'compteur',
-        op: ['add', 'sub', 'mul', 'set'].includes(block?.op) ? block.op : 'add',
+        op: ['add', 'sub', 'mul', 'set', 'read'].includes(block?.op) ? block.op : 'add',
         value: str(block?.value, 40) || '1',
         target: str(block?.target, 100),
       };
@@ -2186,15 +2186,18 @@ export async function runFlow(flow, input = {}) {
           }
         }
         const storageKey = person ? `db:${block.name}:${person.id || person.name}` : block.name;
-        const currentValue = Number(String(vars[storageKey] ?? '0').replace(',', '.')) || 0;
+        const stored = vars[storageKey] ?? vars[`db:${storageKey}`] ?? '0';
+        const currentValue = Number(String(stored).replace(',', '.')) || 0;
         const result =
-          block.op === 'sub'
-            ? currentValue - delta
-            : block.op === 'mul'
-              ? currentValue * delta
-              : block.op === 'set'
-                ? delta
-                : currentValue + delta;
+          block.op === 'read'
+            ? currentValue
+            : block.op === 'sub'
+              ? currentValue - delta
+              : block.op === 'mul'
+                ? currentValue * delta
+                : block.op === 'set'
+                  ? delta
+                  : currentValue + delta;
         vars[storageKey] = String(result);
         vars[block.name] = String(result);
         if (person) {
@@ -2205,9 +2208,13 @@ export async function runFlow(flow, input = {}) {
           kind: 'var',
           name: block.name,
           value: String(result),
-          ...(person && !person.preview ? { databaseKey: `${block.name}:${person.id}`, databaseAction: 'set' } : {}),
+          ...(person && !person.preview && block.op !== 'read'
+            ? { databaseKey: `${block.name}:${person.id}`, databaseAction: 'set' }
+            : {}),
         });
-        entry.detail = `${person ? `${person.name} · ` : ''}${block.name} : ${currentValue} ${block.op === 'sub' ? '−' : block.op === 'mul' ? '×' : block.op === 'set' ? '→' : '+'} ${delta} = ${result}`;
+        entry.detail = block.op === 'read'
+          ? `${person ? `${person.name} · ` : ''}${block.name} = ${result} (lu, rien de modifié)`
+          : `${person ? `${person.name} · ` : ''}${block.name} : ${currentValue} ${block.op === 'sub' ? '−' : block.op === 'mul' ? '×' : block.op === 'set' ? '→' : '+'} ${delta} = ${result}`;
         break;
       }
       case 'condition': {
