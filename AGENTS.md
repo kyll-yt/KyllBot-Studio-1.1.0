@@ -218,3 +218,5 @@
 - Le bloc repart toujours du total enregistré (`vars['db:<var>:<membre>']`) : 1 puis +1 → 2, puis 3…
 - Opérations : `add`, `sub`, `mul`, `set`, et `read` (lire le total sans rien modifier, aucune écriture en base).
 - Variables exposées : `{{<var>}}` = nouveau total, `{{<var>_membre}}` = nom, `{{<var>_id}}` = identifiant. Sans `target`, le total reste dans le flux (non persistant).
+- `parseNumber()` accepte « -2 », « −2 » (moins unicode), les espaces et la virgule décimale ; une valeur non numérique met le bloc en erreur au lieu de valoir 0.
+- `{{<var>_avant}}` = total avant l'opération (utile pour vérifier un calcul).

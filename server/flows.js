@@ -1796,6 +1796,18 @@ function interpolate(text, ctx, vars) {
   return String(text ?? '').replace(VAR_PATTERN, (_, expr) => resolvePath(expr, ctx, vars));
 }
 
+// Accepte « -2 », « −2 » (moins unicode), « 1 000 » et « 1,5 ».
+function parseNumber(raw) {
+  const text = String(raw ?? '')
+    .trim()
+    .replace(/[\u2212\u2013\u2014]/g, '-')
+    .replace(/[\u00a0\s]/g, '')
+    .replace(',', '.');
+  if (!text) return null;
+  const value = Number(text);
+  return Number.isFinite(value) ? value : null;
+}
+
 function resolveOperand(value, ctx, vars) {
   const raw = String(value ?? '').trim();
   const single = raw.match(/^\{\{\s*([\w.-]+)\s*\}\}$/);
@@ -2170,7 +2182,6 @@ export async function runFlow(flow, input = {}) {
       }
       case 'counter': {
         const raw = interpolate(block.value, ctx, vars);
-        const delta = Number(String(raw).replace(',', '.')) || 0;
         const targetRef = block.target ? interpolate(block.target, ctx, vars).trim() : '';
         let person = null;
         if (targetRef) {
@@ -2185,9 +2196,15 @@ export async function runFlow(flow, input = {}) {
             break;
           }
         }
+        const delta = block.op === 'read' ? 0 : parseNumber(raw);
+        if (delta === null) {
+          entry.status = 'error';
+          entry.detail = `valeur invalide : « ${raw} » (écris un nombre, par exemple -2 ou 1)`;
+          break;
+        }
         const storageKey = person ? `db:${block.name}:${person.id || person.name}` : block.name;
         const stored = vars[storageKey] ?? vars[`db:${storageKey}`] ?? '0';
-        const currentValue = Number(String(stored).replace(',', '.')) || 0;
+        const currentValue = parseNumber(stored) ?? 0;
         const result =
           block.op === 'read'
             ? currentValue
@@ -2199,6 +2216,7 @@ export async function runFlow(flow, input = {}) {
                   ? delta
                   : currentValue + delta;
         vars[storageKey] = String(result);
+        vars[`${block.name}_avant`] = String(currentValue);
         vars[block.name] = String(result);
         if (person) {
           vars[`${block.name}_membre`] = person.name;

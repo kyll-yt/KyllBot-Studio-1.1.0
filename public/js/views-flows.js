@@ -1910,6 +1910,7 @@ function flowVariableGroups(block) {
     if (!name) continue;
     variables.push({ label: `${FLOW_BLOCKS[entry.type]?.label || entry.type} · ${name}`, token: `{{${name}}}` });
     if (entry.type === 'counter') {
+      variables.push({ label: `Calcul · total avant`, token: `{{${name}_avant}}` });
       variables.push({ label: `Calcul · nom du membre`, token: `{{${name}_membre}}` });
       variables.push({ label: `Calcul · identifiant`, token: `{{${name}_id}}` });
     }
@@ -3202,7 +3203,7 @@ function renderNodeFieldsB(block) {
         <div class="fld-row">
           ${nodeField('Personne ciblée (optionnel)', `<input class="input" ${bind('target')} value="${esc(block.target || '')}" placeholder="@membre, ID ou {{user.mention}}">`, 'grow')}
         </div>
-        <p class="hint">Le calcul <b>repart du total déjà enregistré</b> : 1 puis « Ajouter 1 » donne 2, puis 3… <code>{{${esc(block.name || 'score')}}}</code> donne le <b>nouveau total</b> (pas le +1). Avec une personne ciblée, chaque membre a son propre total et il est gardé en mémoire ; <code>{{${esc(block.name || 'score')}_membre}}</code> donne son nom, <code>{{${esc(block.name || 'score')}_id}}</code> son identifiant. Sans personne, le total reste dans le flux (remis à zéro au prochain déclenchement).</p>`;
+        <p class="hint">Le calcul <b>repart du total déjà enregistré</b> : 1 puis « Ajouter 1 » donne 2, puis 3… <code>{{${esc(block.name || 'score')}}}</code> donne le <b>nouveau total</b> (pas le +1), <code>{{${esc(block.name || 'score')}_avant}}</code> le total d'avant. Avec une personne ciblée, chaque membre a son propre total et il est gardé en mémoire ; <code>{{${esc(block.name || 'score')}_membre}}</code> donne son nom, <code>{{${esc(block.name || 'score')}_id}}</code> son identifiant. Sans personne, le total reste dans le flux (remis à zéro au prochain déclenchement).</p>`;
     case 'wait':
       return nodeField('Durée (secondes)', `<input class="input" type="number" min="1" max="30" ${bind('seconds')} value="${block.seconds || 3}">`, 'shrink');
     case 'timer':
