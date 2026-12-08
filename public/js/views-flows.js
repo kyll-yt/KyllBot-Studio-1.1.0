@@ -219,17 +219,19 @@ function flowDiscord() {
   // Salons créés par les blocs « Salon » du flux ouvert : ils existent à
   // l'exécution, donc ils doivent être proposés même avant le premier envoi.
   const declaredChannels = [];
-  const seenDeclared = new Set(liveChannels.map((channel) => String(channel.name || '').toLowerCase()));
+  const channelKey = (name, category) => `${String(name).toLowerCase()}|${String(category || '').toLowerCase()}`;
+  const seenDeclared = new Set(liveChannels.map((channel) => channelKey(channel.name, channel.category)));
   for (const block of flowEditor.flow?.blocks || []) {
     if (block?.type !== 'channel' || !block.name) continue;
     const name = String(block.name).replace(/^#/, '').trim();
-    if (!name || seenDeclared.has(name.toLowerCase())) continue;
-    seenDeclared.add(name.toLowerCase());
+    const category = String(block.category || '').trim();
+    if (!name || seenDeclared.has(channelKey(name, category))) continue;
+    seenDeclared.add(channelKey(name, category));
     declaredChannels.push({
       id: '',
       name,
       type: block.kind === 'voice' ? 'voice' : block.kind === 'forum' ? 'forum' : 'text',
-      category: String(block.category || '').trim(),
+      category,
     });
   }
   const channels = [...liveChannels, ...declaredChannels, ...localChannels];
@@ -342,23 +344,46 @@ function flowSelectOptions(values, selected, emptyLabel = '') {
 
 const CHANNEL_ICONS = { voice: '🔊', forum: '🧵', announcement: '📣', stage: '🎙️' };
 
-function flowChannelEntry(channel) {
+function flowChannelEntry(channel, qualified = false) {
   const name = String(channel.name || '').replace(/^#/, '');
   const icon = CHANNEL_ICONS[channel.type] ? `${CHANNEL_ICONS[channel.type]} ` : '';
-  const category = channel.category ? ` · ${channel.category}` : '';
-  return { value: `#${name}`, label: `${icon}#${name}${category}` };
+  const rawCategory = String(channel.category || '').trim();
+  const category = rawCategory ? ` · ${rawCategory}` : '';
+  // Deux salons peuvent porter le même nom dans deux catégories : on les distingue
+  // par « #Catégorie/salon » pour que le choix reste unique.
+  const value = qualified && rawCategory ? `#${rawCategory}/${name}` : `#${name}`;
+  return { value, label: `${icon}#${name}${category}` };
+}
+
+function flowChannelSuggestions(types = null) {
+  const meta = flowDiscord();
+  const known = [...(meta.liveChannels || []), ...(meta.declaredChannels || []), ...(meta.storedChannels || [])]
+    .filter((channel) => !types || types.includes(channel.type || 'text'));
+  const count = new Map();
+  for (const channel of known) {
+    const name = String(channel?.name || '').toLowerCase();
+    if (name) count.set(name, (count.get(name) || 0) + 1);
+  }
+  return [...new Set(known.map((channel) => flowChannelEntry(channel, count.get(String(channel.name || '').toLowerCase()) > 1).value))];
 }
 
 function flowChannelSelect(bind, value, options = {}) {
   const meta = flowDiscord();
   const types = options.types || ['text', 'forum', 'voice', 'announcement', 'stage'];
+  const known = [...(meta.liveChannels || []), ...(meta.declaredChannels || []), ...(meta.storedChannels || [])];
+  const nameCount = new Map();
+  for (const channel of known) {
+    const name = String(channel?.name || '').toLowerCase();
+    if (name) nameCount.set(name, (nameCount.get(name) || 0) + 1);
+  }
+  const isAmbiguous = (channel) => nameCount.get(String(channel?.name || '').toLowerCase()) > 1;
   const pick = (list) => (list || [])
     .filter((channel) => types.includes(channel.type || 'text'))
-    .map(flowChannelEntry);
+    .map((channel) => flowChannelEntry(channel, isAmbiguous(channel)));
   const live = pick(meta.liveChannels);
   const declared = pick(meta.declaredChannels);
-  const declaredNames = new Set((meta.declaredChannels || []).map((channel) => String(channel.name).toLowerCase()));
-  const studio = pick((meta.storedChannels || []).filter((channel) => !declaredNames.has(String(channel.name).toLowerCase())));
+  const declaredKeys = new Set((meta.declaredChannels || []).map((channel) => `${String(channel.name).toLowerCase()}|${String(channel.category || '').toLowerCase()}`));
+  const studio = pick((meta.storedChannels || []).filter((channel) => !declaredKeys.has(`${String(channel.name).toLowerCase()}|${String(channel.category || '').toLowerCase()}`)));
   const groups = [
     ...(live.length ? [{ label: 'Sur Discord', entries: live }] : []),
     ...(declared.length ? [{ label: 'Créés par ce flux', entries: declared }] : []),
@@ -1187,9 +1212,7 @@ function renderTriggerCard(flow) {
   const trigger = flow.trigger || {};
   const type = trigger.type || 'slash';
   const discord = flowDiscord();
-  const channelOptions = [...new Set(discord.channels
-    .filter((channel) => channel.type !== 'category')
-    .map((channel) => `#${channel.name}`))];
+  const channelOptions = flowChannelSuggestions();
   let fields = '';
 
   if (type === 'slash') {
@@ -4081,9 +4104,7 @@ function openSimpleFlowWizard() {
   const flow = flowEditor.flow;
   if (!flow) return;
   const discord = flowDiscord();
-  const channels = [...new Set((discord.channels || [])
-    .filter((channel) => channel.type !== 'voice')
-    .map((channel) => `#${channel.name}`))];
+  const channels = flowChannelSuggestions(['text', 'forum', 'announcement', 'stage']);
   const form = openModal({
     title: 'Créer un flux simple',
     subtitle: 'Trois choix, un message : pas besoin de comprendre le canvas 2D.',

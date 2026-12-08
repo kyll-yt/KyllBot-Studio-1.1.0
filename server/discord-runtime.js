@@ -934,22 +934,46 @@ function isDisallowedIntents(error) {
   return /disallowed intents|4014/i.test(String(error?.message || ''));
 }
 
-function resolveChannel(guild, ref) {
+// « #Catégorie/salon » → « salon » (un nom de salon Discord ne contient jamais « / »).
+function channelRefName(ref) {
+  const raw = String(ref || '').trim().replace(/^#/, '');
+  const slash = raw.indexOf('/');
+  return (slash > 0 ? raw.slice(slash + 1) : raw).trim();
+}
+
+// Accepte « #salon » et « #Catégorie/salon » (deux salons peuvent avoir le même nom).
+export function resolveChannel(guild, ref) {
   if (!guild) return null;
   const raw = String(ref || '').trim().replace(/^#/, '');
   if (!raw) return null;
   if (/^\d{17,20}$/.test(raw)) return guild.channels.cache.get(raw) || null;
-  const lower = raw.toLowerCase();
-  const normalized = normalizePlanName(raw);
-  return (
-    guild.channels.cache.find((channel) => channel.name?.toLowerCase() === lower && typeof channel.send === 'function') ||
-    guild.channels.cache.find((channel) => channel.name?.toLowerCase() === lower) ||
-    guild.channels.cache.find(
-      (channel) => normalized && normalizePlanName(channel.name) === normalized && typeof channel.send === 'function',
-    ) ||
-    guild.channels.cache.find((channel) => normalized && normalizePlanName(channel.name) === normalized) ||
-    null
-  );
+
+  const byName = (needle, categoryNeedle = '') => {
+    const lower = needle.toLowerCase();
+    const normalized = normalizePlanName(needle);
+    const categoryKey = normalizePlanName(categoryNeedle);
+    const pool = [...guild.channels.cache.values()].filter((channel) => {
+      if (!categoryKey) return true;
+      const parent = channel.parent || guild.channels.cache.get(channel.parentId);
+      const parentName = String(parent?.name || '');
+      return parentName && (normalizePlanName(parentName) === categoryKey || parentName.toLowerCase() === categoryNeedle.toLowerCase());
+    });
+    return (
+      pool.find((channel) => channel.name?.toLowerCase() === lower && typeof channel.send === 'function') ||
+      pool.find((channel) => channel.name?.toLowerCase() === lower) ||
+      pool.find((channel) => normalized && normalizePlanName(channel.name) === normalized && typeof channel.send === 'function') ||
+      pool.find((channel) => normalized && normalizePlanName(channel.name) === normalized) ||
+      null
+    );
+  };
+
+  const slash = raw.indexOf('/');
+  if (slash > 0) {
+    const categoryRef = raw.slice(0, slash).trim();
+    const nameRef = raw.slice(slash + 1).trim();
+    if (nameRef) return byName(nameRef, categoryRef) || byName(nameRef);
+  }
+  return byName(raw);
 }
 
 function resolveForumPost(guild, ref, channelRef, currentChannel, lastChannel) {
@@ -6057,7 +6081,7 @@ export async function sendTestMessage(botId, channelRef) {
   if (!guildId) throw new Error('Renseigne d’abord l’ID du serveur Discord dans les paramètres du bot.');
   const token = decryptSecret(bot.tokenEnc);
   const channels = await discordRequest(token, `/guilds/${guildId}/channels`);
-  const wanted = String(channelRef || '').trim().replace(/^#/, '').toLowerCase();
+  const wanted = channelRefName(channelRef).toLowerCase();
   const channel = wanted
     ? channels.find((entry) => entry.id === wanted || entry.name?.toLowerCase() === wanted)
     : channels.find((entry) => entry.type === ChannelType.GuildText) || channels.find((entry) => entry.type === ChannelType.GuildAnnouncement);
@@ -6079,7 +6103,7 @@ async function resolveTargetChannel(bot, target, token) {
   const server = resolveDiscordServer(bot.discord, target.serverId);
   const guildId = String(server?.guildId || bot.discord?.guildId || '').trim();
   if (!guildId) throw new Error('Renseigne l’ID du serveur Discord dans les paramètres du bot.');
-  const wanted = ref.replace(/^#/, '').toLowerCase();
+  const wanted = channelRefName(ref).toLowerCase();
   const known = (server?.channels?.length ? server.channels : bot.discord?.channels || []).find(
     (channel) => channel.id === ref || String(channel.name || '').toLowerCase() === wanted,
   );

@@ -296,9 +296,10 @@ function discordChannelBuckets(discord) {
       : channel))
     .filter((channel) => channel?.name);
   const live = list.filter((channel) => DISCORD_SNOWFLAKE.test(String(channel.id || '')));
-  const liveNames = new Set(live.map((channel) => String(channel.name).toLowerCase()));
+  const key = (channel) => `${String(channel.name).toLowerCase()}|${String(channel.category || '').toLowerCase()}`;
+  const liveKeys = new Set(live.map(key));
   const stored = list.filter(
-    (channel) => !DISCORD_SNOWFLAKE.test(String(channel.id || '')) && !liveNames.has(String(channel.name).toLowerCase()),
+    (channel) => !DISCORD_SNOWFLAKE.test(String(channel.id || '')) && !liveKeys.has(key(channel)),
   );
   return { live, stored, all: [...live, ...stored] };
 }

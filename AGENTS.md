@@ -208,3 +208,8 @@
 - `public/js/views-flows.js` : `flowDiscord()` expose `declaredChannels` (blocs « Salon » du flux ouvert) et `channels` = vrais salons Discord + salons créés par le flux + salons du studio. `flowChannelSelect()` affiche trois groupes : « Sur Discord », « Créés par ce flux », « Plan du studio (pas encore sur Discord) ». Le déclencheur et l'assistant simple utilisent aussi `channels`.
 - `server/discord-runtime.js` : `rememberCreatedChannel()` ajoute un salon créé par un flux dans `bot.discord.channels` (puis `persist()`), donc il apparaît sans attendre une synchronisation.
 - `flow-sync` envoie le `serverId` du flux ouvert à `/api/bots/:id/discord/sync`.
+
+### Deux salons de même nom dans deux catégories
+- Les listes dédoublonnent sur `nom + catégorie` (jamais le nom seul) : `discordChannelBuckets()` dans `core.js`, `flowDiscord()` dans `views-flows.js`.
+- Quand un nom existe dans plusieurs catégories, la valeur du sélecteur devient `#Catégorie/salon` (sinon `#salon`), via `flowChannelEntry(channel, qualified)` et `flowChannelSuggestions()`.
+- `server/discord-runtime.js` : `resolveChannel()` comprend `#Catégorie/salon` (filtre sur le salon parent) ; `channelRefName()` nettoie la référence pour les envois REST (`sendTestMessage`, `resolveTargetChannel`).
