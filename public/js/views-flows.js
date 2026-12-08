@@ -1422,6 +1422,15 @@ function modalFieldType(type) {
   return MODAL_FIELD_TYPES[type] ? type : 'short';
 }
 
+function formVarSlug(title) {
+  return String(title || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '') || 'formulaire';
+}
+
 function formVarKey(label, index) {
   return String(label || '')
     .normalize('NFD')
@@ -1857,20 +1866,20 @@ function flowVariableGroups(block) {
   const forms = [];
   for (const entry of flow.blocks || []) {
     if (entry.type !== 'modal' || entry.id === block?.id) continue;
+    const slug = formVarSlug(entry.title);
     normalizeModalFields(entry).forEach((field, index) => {
       if (field.type === 'info') return;
       const key = formVarKey(field.label, index);
       const baseLabel = `${entry.title || 'Formulaire'} · ${field.label || `Champ ${index + 1}`}`;
-      forms.push({
-        label: baseLabel,
-        token: `{{form.${key}}}`,
-        hint: MODAL_FIELD_TYPES[field.type]?.label || field.type,
-      });
-      if (field.type === 'role' || field.type === 'user' || field.type === 'audience') {
-        forms.push({ label: `${baseLabel} · identifiant`, token: `{{form.${key}_id}}` });
-        forms.push({ label: `${baseLabel} · nom`, token: `{{form.${key}_name}}` });
-        forms.push({ label: `${baseLabel} · mention`, token: `{{form.${key}_mention}}` });
+      const hint = MODAL_FIELD_TYPES[field.type]?.label || field.type;
+      const extras = field.type === 'role' || field.type === 'user' || field.type === 'audience'
+        ? [['identifiant', '_id'], ['nom', '_name'], ['mention', '_mention']]
+        : [];
+      forms.push({ label: baseLabel, token: `{{form.${slug}.${key}}}`, hint });
+      for (const [suffixLabel, suffix] of extras) {
+        forms.push({ label: `${baseLabel} · ${suffixLabel}`, token: `{{form.${slug}.${key}${suffix}}}` });
       }
+      forms.push({ label: `${baseLabel} · raccourci`, token: `{{form.${key}}}`, hint: 'même valeur, si le flux n’a qu’un formulaire' });
     });
   }
   add('Formulaires', forms);
@@ -2410,6 +2419,7 @@ function renderModalField(block, field, index) {
             </div>`
           : `<span class="form-field-note">${note}</span>`}`}
     </div>
+    <p class="form-field-note">Variable : <code>{{form.${esc(formVarSlug(block.title))}.${esc(formVarKey(field.label, index))}}}</code></p>
   </div>`;
 }
 

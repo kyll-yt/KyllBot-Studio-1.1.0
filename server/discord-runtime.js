@@ -1602,6 +1602,24 @@ function setPresence(client, bot) {
   if (result && typeof result.catch === 'function') result.catch(() => {});
 }
 
+// Nom court du formulaire (titre), pour que deux formulaires différents
+// n'écrivent pas dans la même variable.
+function formSlug(title) {
+  const slug = String(title || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  return slug || 'formulaire';
+}
+
+// Clés écrites pour un champ : nom brut, `form.<champ>` (compatibilité) et
+// `form.<formulaire>.<champ>` (une variable par formulaire).
+function modalVariableKeys(block, field) {
+  return [field.key, `form.${field.key}`, `form.${formSlug(block?.title)}.${field.key}`];
+}
+
 function formVarKey(label, index) {
   return String(label || '')
     .normalize('NFD')
@@ -4378,15 +4396,14 @@ async function handleInteraction(botId, interaction) {
       } else {
         value = interaction.fields.getTextInputValue(field.customId) || '';
       }
-      values[field.key] = value;
-      values[`form.${field.key}`] = value;
+      const keys = modalVariableKeys(block, field);
+      for (const key of keys) values[key] = value;
       if (field.type === 'role' || field.type === 'user' || field.type === 'audience') {
-        values[`${field.key}_id`] = idValue;
-        values[`${field.key}_name`] = nameValue;
-        values[`${field.key}_mention`] = value;
-        values[`form.${field.key}_id`] = idValue;
-        values[`form.${field.key}_name`] = nameValue;
-        values[`form.${field.key}_mention`] = value;
+        for (const key of keys) {
+          values[`${key}_id`] = idValue;
+          values[`${key}_name`] = nameValue;
+          values[`${key}_mention`] = value;
+        }
       }
     }
     if (page + 1 < pages) {
@@ -6371,4 +6388,4 @@ export async function shutdownBots() {
 
 export { getBotContext };
 
-export { buildModal, buildServicePenaltyModal, parseModalFields, executeFlow };
+export { buildModal, buildServicePenaltyModal, parseModalFields, executeFlow, modalVariableKeys };

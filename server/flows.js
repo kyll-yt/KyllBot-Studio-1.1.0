@@ -1920,7 +1920,7 @@ export async function runFlow(flow, input = {}) {
   const vars = {};
   for (const variable of flow.variables || []) vars[variable.name] = variable.value;
   if (input.vars && typeof input.vars === 'object') {
-    for (const [key, value] of Object.entries(input.vars)) vars[str(key, 40)] = str(value, 300);
+    for (const [key, value] of Object.entries(input.vars)) vars[str(key, 80)] = str(value, 300);
   }
 
   const trace = [];

@@ -229,3 +229,9 @@
 - Les blocs `role`, `moderation` (roleAdd/roleRemove) et `captcha` interpolent leur champ `role` : `{{form.<champ>}}` (mention `<@&id>`), `{{form.<champ>_id}}`, `{{form.<champ>_name}}`, `{{select}}`.
 - `resolveRoleList()` côté runtime accepte plusieurs rôles séparés par une virgule.
 - L'éditeur utilise `flowRoleInput()` (champ libre + datalist) au lieu d'un `<select>` fermé ; une variable vide met le bloc en erreur explicite.
+
+### Deux formulaires aux mêmes questions = deux variables
+- Chaque champ écrit 3 clés : `<champ>`, `form.<champ>` (raccourci historique) et `form.<slug_du_titre>.<champ>` (`modalVariableKeys()` dans discord-runtime.js). Les variantes `_id`, `_name`, `_mention` suivent la même règle.
+- `formVarSlug()` (serveur + client) = titre du formulaire en minuscules, sans accents ; vide → `formulaire`.
+- `runFlow` accepte des clés de variable jusqu'à 80 caractères (les noms `form.<slug>.<champ>_id` dépassent 40).
+- L'éditeur affiche « Variable : {{...}} » sous chaque champ du formulaire et liste une série par formulaire dans le panneau des variables.
