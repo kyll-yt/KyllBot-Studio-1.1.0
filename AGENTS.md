@@ -220,3 +220,7 @@
 - Variables exposées : `{{<var>}}` = nouveau total, `{{<var>_membre}}` = nom, `{{<var>_id}}` = identifiant. Sans `target`, le total reste dans le flux (non persistant).
 - `parseNumber()` accepte « -2 », « −2 » (moins unicode), les espaces et la virgule décimale ; une valeur non numérique met le bloc en erreur au lieu de valoir 0.
 - `{{<var>_avant}}` = total avant l'opération (utile pour vérifier un calcul).
+
+### Salons Discord : synchro automatique
+- `flowAutoSync()` (views-flows.js) lance `POST /api/bots/:id/discord/sync` à l'ouverture de l'éditeur si `discord.syncedAt` a plus de 60 s ; `flowSyncNow()` fait la synchro + `refresh()`. Garde-fou `flowSyncGuard` (60 s, un seul appel à la fois) pour éviter les boucles de rendu.
+- Le sélecteur de salon affiche « Salons mis à jour il y a X » + un bouton Synchroniser.

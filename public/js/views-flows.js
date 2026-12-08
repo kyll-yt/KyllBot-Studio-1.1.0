@@ -235,6 +235,7 @@ function flowDiscord() {
     });
   }
   const channels = [...liveChannels, ...declaredChannels, ...localChannels];
+  const syncedAt = String(source.syncedAt || '');
 
   const asRoles = (list) => (Array.isArray(list) ? list : [])
     .map((role) => (typeof role === 'string' ? { name: role, color: '#7c5cff' } : role))
@@ -389,10 +390,10 @@ function flowChannelSelect(bind, value, options = {}) {
     ...(declared.length ? [{ label: 'Créés par ce flux', entries: declared }] : []),
     ...(studio.length ? [{ label: 'Plan du studio (pas encore sur Discord)', entries: studio }] : []),
   ];
-  const hint = live.length
-    ? ''
-    : `<div class="hint">Aucun salon synchronisé pour l’instant : les salons du studio sont proposés ci-dessus, et tu peux aussi les créer depuis le bloc « Salon ».
-        <button type="button" class="btn btn-ghost btn-sm" data-action="flow-sync" data-id="${esc(flowEditor.botId || '')}">${icon('arrow')} Synchroniser</button></div>`;
+  const hint = `<div class="hint">${live.length
+    ? `Salons mis à jour ${esc(timeAgo(meta.syncedAt || new Date().toISOString()))}.`
+    : 'Aucun salon synchronisé pour l’instant : les salons du studio sont proposés ci-dessus, et tu peux aussi les créer depuis le bloc « Salon ».'}
+      <button type="button" class="btn btn-ghost btn-sm" data-action="flow-sync" data-id="${esc(flowEditor.botId || '')}">${icon('arrow')} Synchroniser</button></div>`;
   return `<select class="select" ${bind}>${flowSelectGroups(groups, value, options.emptyLabel ?? 'Salon du déclencheur')}</select>${hint}`;
 }
 
@@ -1091,6 +1092,47 @@ function viewBotFlows(bot) {
 /* éditeur                                                             */
 /* ------------------------------------------------------------------ */
 
+const flowSyncGuard = { at: 0, running: false };
+
+async function flowSyncNow({ silent = false } = {}) {
+  const botId = flowEditor.botId;
+  if (!botId || flowSyncGuard.running) return null;
+  const bot = state.ws?.bots?.find((entry) => entry.id === botId);
+  if (!bot?.hasToken) {
+    if (!silent) toast('Ajoute le token Discord du bot pour synchroniser les salons.', 'error');
+    return null;
+  }
+  flowSyncGuard.running = true;
+  flowSyncGuard.at = Date.now();
+  try {
+    const guildId = flowEditor.flow?.serverId || flowEditor.flow?.guildId || '';
+    const result = await api(`/api/bots/${botId}/discord/sync`, {
+      method: 'POST',
+      body: JSON.stringify(guildId ? { guildId } : {}),
+    });
+    await refresh();
+    if (!silent) {
+      toast(`${result.channels || 0} salon(s) et ${result.roles || 0} rôle(s) synchronisés depuis ${result.guildName || 'Discord'}.`, 'success');
+    }
+    return result;
+  } catch (error) {
+    if (!silent) toast(error.message, 'error');
+    return null;
+  } finally {
+    flowSyncGuard.running = false;
+  }
+}
+
+// Les salons changent côté Discord : on rafraîchit tout seul en ouvrant l'éditeur.
+function flowAutoSync() {
+  const bot = state.ws?.bots?.find((entry) => entry.id === flowEditor.botId);
+  if (!bot?.hasToken || flowSyncGuard.running) return;
+  if (Date.now() - flowSyncGuard.at < 60000) return;
+  const syncedAt = Date.parse(bot.discord?.syncedAt || '') || 0;
+  if (Date.now() - syncedAt < 60000) return;
+  flowSyncNow({ silent: true });
+}
+
 function flowEnsureLoaded(botId, flowId) {
   if (flowEditor.flow?.id === flowId && flowEditor.botId === botId) return true;
   const bot = state.ws.bots.find((entry) => entry.id === botId);
@@ -1133,6 +1175,7 @@ function viewFlowEditor(botId, flowId) {
 
   requestAnimationFrame(() => {
     initFlowCanvas();
+    flowAutoSync();
   });
 
   return `<div class="flow-shell">
@@ -4071,16 +4114,12 @@ async function flowSave({ exit = false } = {}) {
 onAction('flow-save', () => flowSave({ exit: true }));
 
 onAction('flow-sync', async (el) => {
-  const botId = el.dataset.id || flowEditor.botId;
-  if (!botId) return;
+  if (el.dataset.id) flowEditor.botId = el.dataset.id;
   el.disabled = true;
+  flowSyncGuard.at = 0;
   try {
-    const guildId = flowEditor.flow?.serverId || flowEditor.flow?.guildId || '';
-    const result = await api(`/api/bots/${botId}/discord/sync`, { method: 'POST', body: JSON.stringify(guildId ? { guildId } : {}) });
-    toast(`${result.channels || 0} salon(s) et ${result.roles || 0} rôle(s) synchronisés depuis ${result.guildName || 'Discord'}.`, 'success');
-    await refresh();
-  } catch (error) {
-    toast(error.message, 'error');
+    await flowSyncNow();
+  } finally {
     el.disabled = false;
   }
 });
