@@ -2136,10 +2136,16 @@ export async function runFlow(flow, input = {}) {
         break;
       }
       case 'role': {
+        const roleRef = interpolate(block.role, ctx, vars).trim();
+        if (!roleRef || roleRef.includes('{{')) {
+          entry.status = 'error';
+          entry.detail = `rôle introuvable : « ${block.role || '—'} » (vérifie la variable du formulaire ou du bouton)`;
+          break;
+        }
         outputs.push({
           kind: 'role',
           action: block.action,
-          role: block.role,
+          role: roleRef,
           user: ctx.user.name,
           duration: block.duration,
           durationUnit: block.durationUnit,
@@ -2147,7 +2153,7 @@ export async function runFlow(flow, input = {}) {
           reason: interpolate(block.reason, ctx, vars),
         });
         const duration = block.duration > 0 ? ` · ${block.duration} ${block.durationUnit}` : ' · permanent';
-        entry.detail = `${block.action === 'remove' ? 'Retire' : 'Ajoute'} le rôle ${block.role || '—'} à ${ctx.user.name}${duration}`;
+        entry.detail = `${block.action === 'remove' ? 'Retire' : 'Ajoute'} le rôle ${roleRef} à ${ctx.user.name}${duration}`;
         break;
       }
       case 'channel': {
@@ -2753,7 +2759,7 @@ export async function runFlow(flow, input = {}) {
           deleteMessages: block.deleteMessages,
           amount: block.amount,
           seconds: block.seconds,
-          role: block.role,
+          role: interpolate(block.role, ctx, vars),
           channel: block.channel || ctx.channel,
           nickname: interpolate(block.nickname, ctx, vars),
           notify: block.notify,
@@ -3028,7 +3034,7 @@ export async function runFlow(flow, input = {}) {
           user: ctx.user.name,
           mode: block.kind,
           timeout: block.timeout,
-          role: block.role,
+          role: interpolate(block.role, ctx, vars),
           blockId: block.id,
           next: block.next,
         });

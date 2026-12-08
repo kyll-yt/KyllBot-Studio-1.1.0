@@ -2488,9 +2488,10 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           break;
         }
         case 'role': {
-          const role = resolveRole(guild, output.role);
-          if (!role) log(runtime, 'warn', `Rôle introuvable : « ${output.role || '—'} » (${flow.name || flow.id}).`);
-          if (role && member) {
+          const roles = resolveRoleList(guild, output.role);
+          if (!roles.length) log(runtime, 'warn', `Rôle introuvable : « ${output.role || '—'} » (${flow.name || flow.id}).`);
+          for (const role of roles) {
+            if (!member) break;
             if (output.action === 'remove') await member.roles.remove(role, 'KyllBot Studio');
             else await member.roles.add(role, 'KyllBot Studio');
             if (Number(output.duration) > 0) {
@@ -3880,11 +3881,13 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
                 break;
               case 'roleAdd':
               case 'roleRemove': {
-                const role = resolveRole(guild, output.role);
-                if (!role || !targetMember) throw new Error('rôle ou membre introuvable');
-                if (action === 'roleAdd') await targetMember.roles.add(role, reason);
-                else await targetMember.roles.remove(role, reason);
-                detail = `rôle ${role.name} ${action === 'roleAdd' ? 'ajouté' : 'retiré'}`;
+                const roles = resolveRoleList(guild, output.role);
+                if (!roles.length || !targetMember) throw new Error('rôle ou membre introuvable');
+                for (const role of roles) {
+                  if (action === 'roleAdd') await targetMember.roles.add(role, reason);
+                  else await targetMember.roles.remove(role, reason);
+                }
+                detail = `rôle ${roles.map((role) => role.name).join(', ')} ${action === 'roleAdd' ? 'ajouté' : 'retiré'}`;
                 break;
               }
               case 'nickname':

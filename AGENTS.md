@@ -224,3 +224,8 @@
 ### Salons Discord : synchro automatique
 - `flowAutoSync()` (views-flows.js) lance `POST /api/bots/:id/discord/sync` à l'ouverture de l'éditeur si `discord.syncedAt` a plus de 60 s ; `flowSyncNow()` fait la synchro + `refresh()`. Garde-fou `flowSyncGuard` (60 s, un seul appel à la fois) pour éviter les boucles de rendu.
 - Le sélecteur de salon affiche « Salons mis à jour il y a X » + un bouton Synchroniser.
+
+### Rôle choisi par variable (formulaire, menu, bouton)
+- Les blocs `role`, `moderation` (roleAdd/roleRemove) et `captcha` interpolent leur champ `role` : `{{form.<champ>}}` (mention `<@&id>`), `{{form.<champ>_id}}`, `{{form.<champ>_name}}`, `{{select}}`.
+- `resolveRoleList()` côté runtime accepte plusieurs rôles séparés par une virgule.
+- L'éditeur utilise `flowRoleInput()` (champ libre + datalist) au lieu d'un `<select>` fermé ; une variable vide met le bloc en erreur explicite.

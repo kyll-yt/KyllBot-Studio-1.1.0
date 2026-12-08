@@ -247,7 +247,7 @@ function flowDiscord() {
   const liveRoleNames = new Set(liveRoles.map((role) => role.name));
   const localRoles = uniqueRoles(storedRoles.filter((role) => !isLive(role) && !liveRoleNames.has(role.name)));
   const everyone = { id: 'everyone', name: 'everyone', color: '#94a3b8' };
-  const roles = [...liveRoles, everyone];
+  const roles = [...liveRoles, ...localRoles, everyone];
 
   const categories = [...new Set(
     [...liveChannels, ...declaredChannels, ...localChannels]
@@ -395,6 +395,13 @@ function flowChannelSelect(bind, value, options = {}) {
     : 'Aucun salon synchronisé pour l’instant : les salons du studio sont proposés ci-dessus, et tu peux aussi les créer depuis le bloc « Salon ».'}
       <button type="button" class="btn btn-ghost btn-sm" data-action="flow-sync" data-id="${esc(flowEditor.botId || '')}">${icon('arrow')} Synchroniser</button></div>`;
   return `<select class="select" ${bind}>${flowSelectGroups(groups, value, options.emptyLabel ?? 'Salon du déclencheur')}</select>${hint}`;
+}
+
+// Champ libre : accepte un nom de rôle, un ID, une mention ou une variable {{...}}.
+function flowRoleInput(bind, value, placeholder = 'Membre, ID, ou {{choix_role}}') {
+  const names = flowDiscord().roles.map((role) => role.name);
+  return `<input class="input" list="flowRoleNames" ${bind} value="${esc(value || '')}" placeholder="${esc(placeholder)}">
+    <datalist id="flowRoleNames">${names.map((name) => `<option value="${esc(name)}"></option>`).join('')}</datalist>`;
 }
 
 function flowRoleSelect(bind, value) {
@@ -3177,7 +3184,7 @@ function renderNodeFieldsDirect(block) {
             <option value="add" ${block.action === 'add' ? 'selected' : ''}>Ajouter</option>
             <option value="remove" ${block.action === 'remove' ? 'selected' : ''}>Retirer</option>
           </select>`, 'shrink')}
-          ${nodeField('Rôle', flowRoleSelect(bind('role'), block.role), 'grow')}
+          ${nodeField('Rôle', flowRoleInput(bind('role'), block.role), 'grow')}
         </div>
         <div class="fld-row">
           ${nodeField('Durée', `<div class="form-row">
@@ -3191,6 +3198,7 @@ function renderNodeFieldsDirect(block) {
           ${nodeField('Raison', `<input class="input" ${bind('reason')} value="${esc(block.reason || '')}" placeholder="Rôle temporaire">`, 'grow')}
         </div>
         <p class="hint">Durée <b>0</b> = rôle permanent. Une durée positive retire automatiquement le rôle à la fin.</p>
+        <p class="hint">Le champ <b>Rôle</b> accepte une variable : <code>{{choix_role}}</code> (rôle choisi dans un formulaire ou un menu), <code>{{choix_role_id}}</code>, <code>{{choix_role_name}}</code>. Plusieurs rôles séparés par une virgule fonctionnent aussi.</p>
         <p class="hint">La cible est le membre qui a déclenché le flux : auteur du message, membre qui a cliqué le bouton ou validé le formulaire.</p>`;
     case 'channel':
       return `<div class="fld-row">
@@ -3731,7 +3739,8 @@ function renderNodeFieldsB(block) {
           </select>`, 'grow')}
           ${nodeField('Délai (s)', `<input class="input" type="number" min="10" max="3600" ${bind('timeout')} value="${block.timeout || 120}">`, 'shrink')}
         </div>
-        ${nodeField('Rôle après vérification', flowRoleSelect(bind('role'), block.role), 'grow')}`;
+        ${nodeField('Rôle après vérification', flowRoleInput(bind('role'), block.role, 'Vérifié ou {{choix_role}}'), 'grow')}
+        <p class="hint">Ce champ accepte aussi une variable : <code>{{choix_role}}</code>.</p>`;
     case 'condition':
       return renderConditionFields(block);
     default:
