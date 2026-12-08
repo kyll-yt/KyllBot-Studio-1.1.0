@@ -235,3 +235,9 @@
 - `formVarSlug()` (serveur + client) = titre du formulaire en minuscules, sans accents ; vide → `formulaire`.
 - `runFlow` accepte des clés de variable jusqu'à 80 caractères (les noms `form.<slug>.<champ>_id` dépassent 40).
 - L'éditeur affiche « Variable : {{...}} » sous chaque champ du formulaire et liste une série par formulaire dans le panneau des variables.
+
+### Portabilité d'hébergement (pas de dépendance Render)
+- `publicBase(req)` (server/index.js) = `PUBLIC_URL` → `RENDER_EXTERNAL_URL` → proto/host de la requête.
+- `/robots.txt`, `/sitemap.xml` et les balises `canonical` des pages publiques sont générés à la volée : changer de domaine = changer `PUBLIC_URL`, rien à éditer dans `public/`.
+- `Dockerfile` + `.dockerignore` + `DEPLOIEMENT.md` : image unique (Node 20, tini, healthcheck `/healthz`), volume `/app/data`.
+- Les données restent dans `data/db.json` ou dans Supabase (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`).

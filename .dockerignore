@@ -1,0 +1,12 @@
+node_modules
+data
+.git
+.github
+server.log
+*.log
+.env
+.DS_Store
+public/previews
+public/*.zip
+supabase
+AGENTS.md

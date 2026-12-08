@@ -3266,6 +3266,88 @@ app.get('/manifest.webmanifest', (req, res) => {
   res.sendFile(path.join(process.cwd(), 'public/manifest.webmanifest'));
 });
 
+/* ------------------------------------------------------------------ */
+/* URLs publiques — indépendantes de l'hébergeur                       */
+/* ------------------------------------------------------------------ */
+
+const LEGACY_HOST = 'https://kyllbot-studio-1-1-0.onrender.com';
+
+function publicBase(req) {
+  const configured = String(process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '')
+    .trim()
+    .replace(/\/+$/, '');
+  if (configured) return configured;
+  const proto = String(req.get('x-forwarded-proto') || req.protocol || 'https').split(',')[0].trim();
+  return `${proto}://${req.get('host')}`;
+}
+
+const PUBLIC_PAGES = {
+  '/': 'index.html',
+  '/index.html': 'index.html',
+  '/legal': 'legal.html',
+  '/login': 'login.html',
+};
+
+app.use((req, res, next) => {
+  const file = PUBLIC_PAGES[req.path];
+  if (!file) return next();
+  fs.readFile(path.join(process.cwd(), 'public', file), 'utf8', (error, html) => {
+    if (error) return next();
+    res.set('Cache-Control', 'no-store');
+    res.type('html').send(html.split(LEGACY_HOST).join(publicBase(req)));
+  });
+});
+
+app.get('/robots.txt', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.type('text/plain');
+  res.send(
+    [
+      '# KyllBot Studio — robots.txt',
+      '# Les pages publiques (accueil, mentions légales) sont indexables.',
+      "# Seule l'API technique est exclue : elle ne contient aucune page.",
+      '',
+      'User-agent: *',
+      'Allow: /',
+      'Disallow: /api/',
+      '',
+      'User-agent: Googlebot',
+      'Allow: /',
+      'Disallow: /api/',
+      '',
+      `Sitemap: ${publicBase(req)}/sitemap.xml`,
+      '',
+    ].join('\n'),
+  );
+});
+
+app.get('/sitemap.xml', (req, res) => {
+  const base = publicBase(req);
+  const lastmod = new Date().toISOString().slice(0, 10);
+  res.set('Cache-Control', 'no-store');
+  res.type('application/xml');
+  res.send(
+    [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+      '  <url>',
+      `    <loc>${base}/</loc>`,
+      `    <lastmod>${lastmod}</lastmod>`,
+      '    <changefreq>weekly</changefreq>',
+      '    <priority>1.0</priority>',
+      '  </url>',
+      '  <url>',
+      `    <loc>${base}/legal</loc>`,
+      `    <lastmod>${lastmod}</lastmod>`,
+      '    <changefreq>yearly</changefreq>',
+      '    <priority>0.3</priority>',
+      '  </url>',
+      '</urlset>',
+      '',
+    ].join('\n'),
+  );
+});
+
 app.use(
   express.static(path.join(process.cwd(), 'public'), {
     extensions: ['html'],
