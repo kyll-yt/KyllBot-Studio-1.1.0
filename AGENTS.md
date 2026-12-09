@@ -268,3 +268,10 @@
 - `/api/auth/config` expose `discord` et `github` ; `public/js/auth.js` affiche les boutons uniquement si le fournisseur est configuré (`[hidden]` sur `.btn-google` / `.btn-social`).
 - Un email déjà connu relie automatiquement le compte (pas de doublon) ; `findOrCreateUser` stocke `discordId` / `githubId`.
 - Erreurs renvoyées au login : `unconfigured`, `cancelled`, `error`, `noemail` (email non vérifié / non partagé).
+
+### Code de sécurité oublié (réinitialisation par email)
+- Écran `#stepForgot` (login) : lien « Code oublié ? Recevoir un code par email » depuis l'étape sécurité (mode `verify` uniquement).
+- API : `POST /api/auth/reset-code/request` `{ email }` → envoie un code à 6 chiffres (10 min) ; réponse neutre (`transport: 'unknown'`) si le compte n'existe pas (anti-énumération).
+- API : `POST /api/auth/reset-code` `{ email, emailCode, code, confirm }` → vérifie le code, enregistre le nouveau code de sécurité, régénère le code de secours, ouvre la session.
+- Stockage dédié `db.resetCodes` (hash + expiration + tentatives + usage unique) ; limites 4 demandes / 15 min par email, 20 / h par IP, 5 essais par code.
+- Nécessite `RESEND_API_KEY` ou SMTP pour un envoi réel ; `resetCode` dans `/api/auth/config` indique si le parcours peut aboutir.

@@ -3,6 +3,7 @@ const els = {
   stepEmail: document.getElementById('stepEmail'),
   stepCode: document.getElementById('stepCode'),
   stepSecurity: document.getElementById('stepSecurity'),
+  stepForgot: document.getElementById('stepForgot'),
   stepRecovery: document.getElementById('stepRecovery'),
   emailForm: document.getElementById('emailForm'),
   email: document.getElementById('email'),
@@ -39,6 +40,18 @@ const els = {
   securityEmailDisplay: document.getElementById('securityEmailDisplay'),
   securityCodeLabel: document.getElementById('securityCodeLabel'),
   recoveryToggle: document.getElementById('recoveryToggle'),
+  forgotCodeLink: document.getElementById('forgotCodeLink'),
+  forgotForm: document.getElementById('forgotForm'),
+  forgotEmail: document.getElementById('forgotEmail'),
+  forgotSubmit: document.getElementById('forgotSubmit'),
+  resetForm: document.getElementById('resetForm'),
+  resetNote: document.getElementById('resetNote'),
+  resetCode: document.getElementById('resetCode'),
+  resetNewCode: document.getElementById('resetNewCode'),
+  resetConfirm: document.getElementById('resetConfirm'),
+  resetSubmit: document.getElementById('resetSubmit'),
+  resetResend: document.getElementById('resetResend'),
+  forgotBack: document.getElementById('forgotBack'),
   recoveryFields: document.getElementById('recoveryFields'),
   recoveryCode: document.getElementById('recoveryCode'),
   recoveryNewCode: document.getElementById('recoveryNewCode'),
@@ -102,6 +115,7 @@ function showStep(name) {
   els.stepEmail.classList.toggle('active', name === 'email');
   els.stepCode.classList.toggle('active', name === 'code');
   els.stepSecurity.classList.toggle('active', name === 'security');
+  els.stepForgot.classList.toggle('active', name === 'forgot');
   els.stepRecovery.classList.toggle('active', name === 'recovery');
   clearError();
   if (name === 'code') setTimeout(() => inputs[0].focus(), 120);
@@ -407,7 +421,7 @@ function setRecoveryMode(active) {
   els.recoveryFields.hidden = !active;
   els.securityCode.closest('.field').hidden = active;
   els.securityConfirmField.hidden = active || state.mode !== 'setup';
-  els.recoveryToggle.textContent = active ? 'Revenir à mon code de sécurité' : 'Code oublié ? Utiliser mon code de secours';
+  els.recoveryToggle.textContent = active ? 'Revenir à mon code de sécurité' : 'J’ai déjà un code de secours';
   els.securitySubmit.textContent = active ? 'Réinitialiser mon code' : state.mode === 'setup' ? 'Enregistrer mon code' : 'Déverrouiller mon studio';
   clearError();
   (active ? els.recoveryCode : els.securityCode).focus();
@@ -431,9 +445,120 @@ function showSecurity(payload) {
   els.recoveryNewCode.value = '';
   els.recoveryConfirm.value = '';
   els.recoveryToggle.hidden = setup;
+  els.forgotCodeLink.hidden = setup;
   setRecoveryMode(false);
   showStep('security');
 }
+
+function resetNoteText(payload, email) {
+  if (payload.delivered) return `Code envoyé à ${email}. Il expire dans 10 minutes.`;
+  if (payload.devCode) return `Mode démonstration : aucun email envoyé. Ton code est ${payload.devCode}.`;
+  if (payload.transport === 'unknown') return 'Si un compte existe avec cette adresse, un code vient d’être envoyé.';
+  return "L'envoi d'emails n'est pas configuré sur cette instance : ajoute RESEND_API_KEY (ou SMTP) puis réessaie.";
+}
+
+async function sendResetCode() {
+  const email = els.forgotEmail.value.trim();
+  if (!email) {
+    showError('Entre ton adresse email.');
+    els.forgotEmail.focus();
+    throw new Error('email manquant');
+  }
+  return api('/api/auth/reset-code/request', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  });
+}
+
+els.forgotCodeLink.addEventListener('click', () => {
+  els.forgotForm.hidden = false;
+  els.resetForm.hidden = true;
+  els.resetNote.hidden = true;
+  if (state.email) els.forgotEmail.value = state.email;
+  showStep('forgot');
+  setTimeout(() => els.forgotEmail.focus(), 120);
+});
+
+els.forgotForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  clearError();
+  setBusy(els.forgotSubmit, true, 'Envoi…');
+  try {
+    const payload = await sendResetCode();
+    els.resetNote.hidden = false;
+    els.resetNote.textContent = resetNoteText(payload, els.forgotEmail.value.trim());
+    if (payload.delivered || payload.devCode) {
+      els.forgotForm.hidden = true;
+      els.resetForm.hidden = false;
+      setTimeout(() => els.resetCode.focus(), 120);
+    }
+  } catch (error) {
+    if (error.message !== 'email manquant') showError(error.message);
+  } finally {
+    setBusy(els.forgotSubmit, false, 'Recevoir un code');
+  }
+});
+
+els.resetForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  clearError();
+  const emailCode = els.resetCode.value.replace(/\D/g, '');
+  const code = els.resetNewCode.value.replace(/\D/g, '');
+  const confirm = els.resetConfirm.value.replace(/\D/g, '');
+  if (emailCode.length !== 6) {
+    showError('Le code reçu doit contenir 6 chiffres.');
+    els.resetCode.focus();
+    return;
+  }
+  if (code.length !== 6) {
+    showError('Le nouveau code doit contenir 6 chiffres.');
+    els.resetNewCode.focus();
+    return;
+  }
+  if (code !== confirm) {
+    showError('Les deux codes ne correspondent pas.');
+    els.resetConfirm.focus();
+    return;
+  }
+  setBusy(els.resetSubmit, true, 'Réinitialisation…');
+  try {
+    const payload = await api('/api/auth/reset-code', {
+      method: 'POST',
+      body: JSON.stringify({ email: els.forgotEmail.value.trim(), emailCode, code, confirm }),
+    });
+    if (payload.recoveryCode) {
+      state.recoveryCode = payload.recoveryCode;
+      els.recoveryCodeValue.textContent = payload.recoveryCode;
+      showStep('recovery');
+      els.recoveryDone.focus();
+      setBusy(els.resetSubmit, false);
+      return;
+    }
+    window.location.href = '/app';
+  } catch (error) {
+    showError(error.message);
+    els.resetCode.value = '';
+    setBusy(els.resetSubmit, false, 'Choisir ce nouveau code');
+  }
+});
+
+els.resetResend.addEventListener('click', async () => {
+  clearError();
+  els.resetResend.disabled = true;
+  try {
+    const payload = await sendResetCode();
+    els.resetNote.hidden = false;
+    els.resetNote.textContent = resetNoteText(payload, els.forgotEmail.value.trim());
+    els.resetCode.value = '';
+    els.resetCode.focus();
+  } catch (error) {
+    if (error.message !== 'email manquant') showError(error.message);
+  } finally {
+    els.resetResend.disabled = false;
+  }
+});
+
+els.forgotBack.addEventListener('click', () => showStep('security'));
 
 els.securityForm.addEventListener('submit', async (event) => {
   event.preventDefault();

@@ -32,6 +32,12 @@ Plusieurs méthodes, sans mot de passe obligatoire :
 Les boutons sociaux n'apparaissent que si le fournisseur est configuré (voir plus bas). Un même
 email crée un seul compte, quelle que soit la méthode utilisée.
 
+**Code de sécurité oublié** : sur l'étape « Entre ton code de sécurité », le lien
+« Code oublié ? Recevoir un code par email » envoie un code à 6 chiffres (valable 10 minutes) qui
+permet de choisir un nouveau code. Un nouveau code de secours est alors généré et affiché une seule
+fois. L'envoi réel nécessite `RESEND_API_KEY` ou SMTP ; sans configuration, le lien l'indique
+explicitement (et le code s'affiche dans l'interface en mode démo).
+
 Sans configuration d'email, le site tourne en **mode démo** : le code est affiché directement dans
 l'interface (et dans les logs du serveur). Le bouton « Explorer la démo » du site public ouvre un
 compte de démonstration partagé.

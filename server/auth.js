@@ -307,6 +307,15 @@ function codeEmail(code) {
   </div>`;
 }
 
+function resetEmail(code) {
+  return `<div style="font-family:Inter,Arial,sans-serif;background:#0b0a14;color:#e9e7ff;padding:40px;border-radius:16px">
+    <h1 style="font-size:20px;margin:0 0 8px">KyllBot Studio</h1>
+    <p style="color:#a9a4c9;margin:0 0 24px">Voici votre code pour réinitialiser le code de sécurité. Il expire dans 10 minutes.</p>
+    <div style="font-size:34px;font-weight:700;letter-spacing:10px;background:#16132a;padding:18px 24px;border-radius:12px;display:inline-block">${code}</div>
+    <p style="color:#6f6a8f;font-size:12px;margin-top:28px">Si vous n'êtes pas à l'origine de cette demande, ignorez cet email : votre code actuel reste valable.</p>
+  </div>`;
+}
+
 let smtpTransport = null;
 
 function getSmtpTransport() {
@@ -324,7 +333,7 @@ function getSmtpTransport() {
   return smtpTransport;
 }
 
-async function sendWithResend(email, code) {
+async function sendWithResend(email, { subject, html }) {
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
@@ -334,8 +343,8 @@ async function sendWithResend(email, code) {
     body: JSON.stringify({
       from: mailFrom(),
       to: [email],
-      subject: `Votre code de connexion : ${code}`,
-      html: codeEmail(code),
+      subject,
+      html,
     }),
   });
   if (!response.ok) {
@@ -345,31 +354,42 @@ async function sendWithResend(email, code) {
   }
 }
 
-async function sendWithSmtp(email, code) {
-  await getSmtpTransport().sendMail({
-    from: mailFrom(),
-    to: email,
-    subject: `Votre code de connexion : ${code}`,
-    html: codeEmail(code),
-  });
+async function sendWithSmtp(email, { subject, html }) {
+  await getSmtpTransport().sendMail({ from: mailFrom(), to: email, subject, html });
 }
 
-async function sendCodeEmail(email, code) {
+async function sendCodeMessage(email, code, { subject, html, label }) {
   if (!mailConfigured) {
-    console.log(`\n  [KyllBot Studio] Code de connexion pour ${email} : ${code}\n`);
+    console.log(`\n  [KyllBot Studio] ${label} pour ${email} : ${code}\n`);
     return { delivered: false, transport: 'demo' };
   }
   if (resendConfigured) {
     try {
-      await sendWithResend(email, code);
+      await sendWithResend(email, { subject, html });
       return { delivered: true, transport: 'resend' };
     } catch (error) {
       if (!smtpConfigured) throw error;
       console.warn(`[KyllBot Studio] Resend indisponible, bascule SMTP : ${error.message}`);
     }
   }
-  await sendWithSmtp(email, code);
+  await sendWithSmtp(email, { subject, html });
   return { delivered: true, transport: 'smtp' };
+}
+
+function sendCodeEmail(email, code) {
+  return sendCodeMessage(email, code, {
+    subject: `Votre code de connexion : ${code}`,
+    html: codeEmail(code),
+    label: 'Code de connexion',
+  });
+}
+
+function sendResetCodeEmail(email, code) {
+  return sendCodeMessage(email, code, {
+    subject: `Réinitialisation de votre code : ${code}`,
+    html: resetEmail(code),
+    label: 'Code de réinitialisation',
+  });
 }
 
 /* ---------------- login codes ---------------- */
@@ -443,6 +463,92 @@ export function verifyLoginCode(rawEmail, rawCode, req) {
 
   const user = findOrCreateUser(email, { provider: 'email' });
   return beginSecurityChallenge(user);
+}
+
+/* ---------------- code de sécurité oublié ---------------- */
+
+function findResetEntry(email) {
+  db.resetCodes = (db.resetCodes || []).filter((entry) => entry.expiresAt > Date.now() || entry.consumed);
+  return db.resetCodes.find((entry) => entry.email === email && !entry.consumed) || null;
+}
+
+export async function requestSecurityCodeReset(rawEmail, ip) {
+  const email = normalizeEmail(rawEmail);
+  if (!isValidEmail(email)) throw Object.assign(new Error('Adresse email invalide.'), { status: 400 });
+  if (!rateLimit(`reset-email:${email}`, 4, 15 * 60e3)) {
+    throw Object.assign(new Error('Trop de demandes. Réessayez dans quelques minutes.'), { status: 429 });
+  }
+  if (!rateLimit(`reset-ip:${ip || 'unknown'}`, 20, 60 * 60e3)) {
+    throw Object.assign(new Error('Trop de tentatives depuis cette connexion.'), { status: 429 });
+  }
+
+  const user = findUserByEmail(email);
+  // Réponse identique pour un compte inconnu : pas d’énumération d’adresses.
+  if (!user) return { ok: true, delivered: false, transport: 'unknown' };
+  if (!mailConfigured && !DEV_LOGIN_CODE) return { ok: true, delivered: false, transport: 'unconfigured' };
+
+  const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
+  db.resetCodes = (db.resetCodes || []).filter((entry) => entry.email !== email || entry.consumed);
+  db.resetCodes.push({
+    id: newId(),
+    email,
+    hash: codeHash(email, code),
+    expiresAt: Date.now() + CODE_TTL,
+    attempts: 0,
+    consumed: false,
+    createdAt: new Date().toISOString(),
+  });
+  persist();
+
+  const result = await sendResetCodeEmail(email, code);
+  return {
+    ok: true,
+    delivered: result.delivered,
+    transport: result.transport,
+    devCode: result.delivered || !DEV_LOGIN_CODE ? undefined : code,
+  };
+}
+
+export function completeSecurityCodeReset(rawEmail, rawCode, input = {}, req) {
+  const email = normalizeEmail(rawEmail);
+  const code = String(rawCode || '').replace(/\D/g, '');
+  const newCode = normalizeSecurityCode(input.code);
+  const confirm = normalizeSecurityCode(input.confirm);
+  if (!isValidEmail(email)) throw Object.assign(new Error('Adresse email invalide.'), { status: 400 });
+  if (code.length !== 6) throw Object.assign(new Error('Le code reçu doit contenir 6 chiffres.'), { status: 400 });
+  if (newCode.length !== 6) throw Object.assign(new Error('Le nouveau code doit contenir 6 chiffres.'), { status: 400 });
+  if (newCode !== confirm) throw Object.assign(new Error('Les deux codes ne correspondent pas.'), { status: 400 });
+  if (!rateLimit(`reset-verify:${email}`, 10, 15 * 60e3)) {
+    throw Object.assign(new Error('Trop de tentatives. Demandez un nouveau code.'), { status: 429 });
+  }
+
+  const entry = findResetEntry(email);
+  if (!entry) throw Object.assign(new Error('Code incorrect ou expiré. Demandez un nouveau code.'), { status: 400 });
+  if (entry.attempts >= MAX_ATTEMPTS) {
+    throw Object.assign(new Error('Trop d’essais sur ce code. Demandez un nouveau code.'), { status: 429 });
+  }
+  entry.attempts += 1;
+
+  const expected = Buffer.from(entry.hash, 'hex');
+  const provided = Buffer.from(codeHash(email, code), 'hex');
+  const ok = expected.length === provided.length && crypto.timingSafeEqual(expected, provided);
+  if (!ok) {
+    persist();
+    throw Object.assign(new Error('Code incorrect ou expiré.'), { status: 401 });
+  }
+
+  const user = findUserByEmail(email);
+  if (!user) throw Object.assign(new Error('Compte introuvable.'), { status: 404 });
+
+  entry.consumed = true;
+  db.resetCodes = (db.resetCodes || []).filter((item) => item.id !== entry.id);
+  setSecurityCode(user, newCode);
+  const recoveryCode = newRecoveryCode();
+  setRecoveryCode(user, recoveryCode);
+  persist();
+
+  const session = createSession(user.id, req);
+  return { user: publicUser(user), token: session.token, recoveryCode, mode: 'reset' };
 }
 
 /* ---------------- users & sessions ---------------- */

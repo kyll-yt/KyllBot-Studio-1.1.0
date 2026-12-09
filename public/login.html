@@ -214,10 +214,44 @@
               </div>
             </div>
             <button class="btn btn-primary btn-block" type="submit" id="securitySubmit">Continuer</button>
-            <button class="link-btn" type="button" id="recoveryToggle" style="display:block;margin:16px auto 0">Code oublié ? Utiliser mon code de secours</button>
+            <button class="link-btn" type="button" id="recoveryToggle" style="display:block;margin:16px auto 0">J’ai déjà un code de secours</button>
+            <button class="link-btn" type="button" id="forgotCodeLink" style="display:block;margin:10px auto 0">Code oublié ? Recevoir un code par email</button>
             <button class="link-btn" type="button" id="securityBack" style="display:block;margin:10px auto 0">Utiliser une autre adresse</button>
           </form>
           <p class="auth-legal" style="margin-top:18px">Ton studio et tes sauvegardes restent liés à ton compte, même après une déconnexion.</p>
+        </section>
+
+        <section class="auth-step" id="stepForgot">
+          <h2>Réinitialiser mon code</h2>
+          <p class="sub">Entre l’adresse email de ton compte : on t’envoie un code à 6 chiffres pour choisir un nouveau code de sécurité.</p>
+
+          <form id="forgotForm" novalidate>
+            <div class="field">
+              <label for="forgotEmail">Adresse email</label>
+              <input class="input" type="email" id="forgotEmail" name="email" placeholder="vous@exemple.com" autocomplete="email" inputmode="email" required />
+            </div>
+            <button class="btn btn-primary btn-block" type="submit" id="forgotSubmit">Recevoir un code</button>
+          </form>
+
+          <form id="resetForm" novalidate hidden>
+            <p class="auth-mail-note" id="resetNote"></p>
+            <div class="field">
+              <label for="resetCode">Code reçu par email</label>
+              <input class="input code-secret" id="resetCode" name="emailCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" required />
+            </div>
+            <div class="field">
+              <label for="resetNewCode">Nouveau code de sécurité</label>
+              <input class="input code-secret" type="password" id="resetNewCode" name="code" inputmode="numeric" autocomplete="new-password" maxlength="6" placeholder="••••••" required />
+            </div>
+            <div class="field">
+              <label for="resetConfirm">Confirme le nouveau code</label>
+              <input class="input code-secret" type="password" id="resetConfirm" name="confirm" inputmode="numeric" autocomplete="new-password" maxlength="6" placeholder="••••••" required />
+            </div>
+            <button class="btn btn-primary btn-block" type="submit" id="resetSubmit">Choisir ce nouveau code</button>
+            <button class="link-btn" type="button" id="resetResend" style="display:block;margin:14px auto 0">Renvoyer un code</button>
+          </form>
+
+          <button class="link-btn" type="button" id="forgotBack" style="display:block;margin:16px auto 0">Revenir au code de sécurité</button>
         </section>
 
         <section class="auth-step" id="stepRecovery">

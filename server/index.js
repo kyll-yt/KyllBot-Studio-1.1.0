@@ -12,6 +12,7 @@ import {
   clearCookie,
   clearDemoCookie,
   completeSecurityChallenge,
+  completeSecurityCodeReset,
   createSession,
   destroySession,
   devLoginEnabled,
@@ -28,6 +29,7 @@ import {
   registerWithPassword,
   requireAuth,
   requestLoginCode,
+  requestSecurityCodeReset,
   sessionCookie,
   userFromRequest,
   verifyLoginCode,
@@ -1160,6 +1162,7 @@ function workspacePayload(user, req) {
       mail: mailConfigured,
       mailMode,
       passwordSignup: !mailConfigured || process.env.ALLOW_PASSWORD_SIGNUP === '1',
+    resetCode: mailConfigured || devLoginEnabled,
       googleRedirectUri: req ? googleRedirectUri(req) : '',
       discordOAuthRedirectUri: req ? discordOAuthRedirectUri(req) : '',
     },
@@ -1200,6 +1203,23 @@ app.post(
   wrap(async (req, res) => {
     const result = verifyLoginCode(req.body?.email, req.body?.code, req);
     res.json(result);
+  }),
+);
+
+app.post(
+  '/api/auth/reset-code/request',
+  wrap(async (req, res) => {
+    const result = await requestSecurityCodeReset(req.body?.email, req.ip);
+    res.json(result);
+  }),
+);
+
+app.post(
+  '/api/auth/reset-code',
+  wrap(async (req, res) => {
+    const result = completeSecurityCodeReset(req.body?.email, req.body?.emailCode, req.body || {}, req);
+    res.setHeader('Set-Cookie', [sessionCookie(result.token), clearDemoCookie()]);
+    res.json({ user: result.user, recoveryCode: result.recoveryCode, mode: result.mode });
   }),
 );
 

@@ -12,6 +12,7 @@ function emptyState() {
     users: [],
     sessions: [],
     codes: [],
+    resetCodes: [],
     ownerAccess: { codeHash: null, createdAt: null, lastUsedAt: null },
     feedback: [],
     workspaces: {},
