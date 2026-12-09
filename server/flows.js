@@ -988,7 +988,7 @@ function normalizeBlock(block) {
     case 'nickname':
       return { ...base, nickname: str(block?.nickname, 32) };
     case 'move':
-      return { ...base, channel: str(block?.channel, 60) };
+      return { ...base, channel: str(block?.channel, 100), member: str(block?.member, 100) };
     case 'invite':
       return {
         ...base,
@@ -2793,8 +2793,10 @@ export async function runFlow(flow, input = {}) {
         break;
       }
       case 'move': {
-        outputs.push({ kind: 'move', user: ctx.user.name, channel: block.channel });
-        entry.detail = `${ctx.user.name} déplacé vers ${block.channel}`;
+        const channel = interpolate(block.channel, ctx, vars);
+        const member = interpolate(block.member, ctx, vars);
+        outputs.push({ kind: 'move', user: member || ctx.user.name, channel, member });
+        entry.detail = `${member || ctx.user.name} déplacé vers ${channel}`;
         break;
       }
       case 'invite': {

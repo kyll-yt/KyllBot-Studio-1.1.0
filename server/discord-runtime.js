@@ -945,7 +945,10 @@ function channelRefName(ref) {
 // Accepte « #salon » et « #Catégorie/salon » (deux salons peuvent avoir le même nom).
 export function resolveChannel(guild, ref) {
   if (!guild) return null;
-  const raw = String(ref || '').trim().replace(/^#/, '');
+  const raw = String(ref || '')
+    .trim()
+    .replace(/^#/, '')
+    .replace(/^<#(\d{17,20})>$/, '$1');
   if (!raw) return null;
   if (/^\d{17,20}$/.test(raw)) return guild.channels.cache.get(raw) || null;
 
@@ -4010,7 +4013,10 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           break;
         case 'move': {
           const target = resolveChannel(guild, output.channel);
-          if (member?.voice && target) await member.voice.setChannel(target);
+          if (!target || ![ChannelType.GuildVoice, ChannelType.GuildStageVoice].includes(target.type)) break;
+          const who = String(output.member || '').trim();
+          const victim = who ? await resolveMember(guild, who) : member;
+          if (victim?.voice) await victim.voice.setChannel(target);
           break;
         }
         case 'invite': {

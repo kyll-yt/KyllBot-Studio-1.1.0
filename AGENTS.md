@@ -247,3 +247,9 @@
 - Types proposés configurables (texte, annonces, forum, vocal, catégorie, conférence) stockés dans `field.options` ; défaut = texte + annonces + forum.
 - Valeur enregistrée : `<#id>` + variables `<champ>_id`, `_name`, `_mention` (comme rôle et membre).
 - Fichiers : `server/flows.js` (types autorisés), `server/discord-runtime.js` (menu + lecture de la réponse), `public/js/views-flows.js` (chips `flow-form-channel-type`), `public/css/app.css`.
+
+### Bloc « Déplacer en vocal » : salon variable + membre ciblé
+- `channel` et `member` sont des champs libres : nom, `#nom`, ID, `<#id>`/`<@id>` ou variable `{{...}}`.
+- Les deux valeurs sont interpolées à l'exécution (`server/flows.js`, case `move`).
+- `resolveChannel()` accepte désormais les mentions `<#id>` ; `resolveMember()` acceptait déjà les IDs et mentions.
+- Membre vide = membre qui a déclenché. Le salon doit être vocal ou conférence, sinon le déplacement est ignoré.

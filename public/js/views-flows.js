@@ -404,6 +404,22 @@ function flowRoleInput(bind, value, placeholder = 'Membre, ID, ou {{choix_role}}
     <datalist id="flowRoleNames">${names.map((name) => `<option value="${esc(name)}"></option>`).join('')}</datalist>`;
 }
 
+// Champ libre : salon (nom, #nom, ID, <#id>) ou variable {{...}}.
+function flowChannelInput(bind, value, placeholder = 'Salon, ID ou {{choix_salon}}', types = ['voice']) {
+  const names = [...new Set(
+    flowDiscord().channels
+      .filter((channel) => types.includes(channel.type || 'text'))
+      .map((channel) => `#${channel.name}`),
+  )];
+  return `<input class="input" list="flowChannelNames" ${bind} value="${esc(value || '')}" placeholder="${esc(placeholder)}">
+    <datalist id="flowChannelNames">${names.map((name) => `<option value="${esc(name)}"></option>`).join('')}</datalist>`;
+}
+
+// Champ libre : membre (pseudo, ID, @mention) ou variable {{...}}.
+function flowMemberInput(bind, value, placeholder = 'Membre, ID, @mention ou {{pers.id}}') {
+  return `<input class="input" ${bind} value="${esc(value || '')}" placeholder="${esc(placeholder)}">`;
+}
+
 function flowRoleSelect(bind, value) {
   return `<select class="select" ${bind}>${flowSelectOptions(flowDiscord().roles.map((role) => role.name), value, 'Choisir un rôle…')}</select>`;
 }
@@ -881,7 +897,7 @@ function flowNewBlock(type, x = 120, y = 120) {
     case 'nickname':
       return { ...base, nickname: '{{user.name}}' };
     case 'move':
-      return { ...base, channel: '#vocal' };
+      return { ...base, channel: '#vocal', member: '' };
     case 'invite':
       return {
         ...base,
@@ -1743,7 +1759,10 @@ function flowBlockRows(block) {
     case 'nickname':
       return flowSummaryRows([['Nouveau pseudo', block.nickname]]);
     case 'move':
-      return flowSummaryRows([['Salon vocal', block.channel]]);
+      return flowSummaryRows([
+        ['Salon vocal', block.channel],
+        ['Membre', block.member || 'membre qui a déclenché'],
+      ]);
     case 'invite':
       return flowSummaryRows([
         ['Action', block.action === 'view' ? 'voir le lien' : 'créer une invitation'],
@@ -3551,7 +3570,11 @@ function renderNodeFieldsB(block) {
     case 'nickname':
       return nodeField('Nouveau pseudo', `<input class="input" ${bind('nickname')} value="${esc(block.nickname || '')}" placeholder="{{user.name}}">`);
     case 'move':
-      return nodeField('Salon vocal', flowChannelSelect(bind('channel'), block.channel, { types: ['voice'], emptyLabel: 'Choisir un vocal…' }));
+      return `<div class="fld-row">
+          ${nodeField('Salon vocal', flowChannelInput(bind('channel'), block.channel, 'Vocal, ID ou {{choix_salon}}'), 'grow')}
+          ${nodeField('Membre à déplacer', flowMemberInput(bind('member'), block.member, 'Vide = membre qui a déclenché'), 'grow')}
+        </div>
+        <p class="hint">Salon et membre acceptent une variable (<code>{{form.…}}</code>, <code>{{pers.id}}</code>), une mention ou un ID.</p>`;
     case 'invite': {
       const action = block.action === 'view' ? 'view' : 'create';
       return `<div class="fld-row">
