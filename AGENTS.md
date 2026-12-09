@@ -241,3 +241,9 @@
 - `/robots.txt`, `/sitemap.xml` et les balises `canonical` des pages publiques sont générés à la volée : changer de domaine = changer `PUBLIC_URL`, rien à éditer dans `public/`.
 - `Dockerfile` + `.dockerignore` + `DEPLOIEMENT.md` : image unique (Node 20, tini, healthcheck `/healthz`), volume `/app/data`.
 - Les données restent dans `data/db.json` ou dans Supabase (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`).
+
+### Champ « Choisir un salon » dans les formulaires
+- Nouveau type de champ `channel` : menu de salons natif Discord (`ChannelSelectMenuBuilder`) dans la modale.
+- Types proposés configurables (texte, annonces, forum, vocal, catégorie, conférence) stockés dans `field.options` ; défaut = texte + annonces + forum.
+- Valeur enregistrée : `<#id>` + variables `<champ>_id`, `_name`, `_mention` (comme rôle et membre).
+- Fichiers : `server/flows.js` (types autorisés), `server/discord-runtime.js` (menu + lecture de la réponse), `public/js/views-flows.js` (chips `flow-form-channel-type`), `public/css/app.css`.

@@ -3,6 +3,7 @@ import {
   ActivityType,
   ButtonBuilder,
   ButtonStyle,
+  ChannelSelectMenuBuilder,
   ChannelType,
   CheckboxGroupBuilder,
   Client,
@@ -1629,6 +1630,26 @@ function formVarKey(label, index) {
     .replace(/^_+|_+$/g, '') || `champ_${index + 1}`;
 }
 
+const MODAL_CHANNEL_TYPES = {
+  text: () => ChannelType.GuildText,
+  voice: () => ChannelType.GuildVoice,
+  forum: () => ChannelType.GuildForum,
+  announcement: () => ChannelType.GuildAnnouncement,
+  category: () => ChannelType.GuildCategory,
+  stage: () => ChannelType.GuildStageVoice,
+};
+
+function modalChannelTypes(field) {
+  const keys = Array.isArray(field?.options) ? field.options : [];
+  const values = keys
+    .map((key) => MODAL_CHANNEL_TYPES[String(key).trim().toLowerCase()])
+    .filter(Boolean)
+    .map((build) => build());
+  return values.length
+    ? values
+    : [ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildForum];
+}
+
 function parseModalFields(block) {
   return normalizeModalFields(block?.fields).map((field, index) => ({
     ...field,
@@ -1679,6 +1700,15 @@ function buildModal(flow, block, page = 0, guild = null) {
         .setMaxValues(1)
         .setRequired(field.required);
       label.setUserSelectMenuComponent(select);
+    } else if (field.type === 'channel') {
+      const select = new ChannelSelectMenuBuilder()
+        .setCustomId(field.customId)
+        .setPlaceholder(field.placeholder || 'Choisissez un salon…')
+        .setMinValues(field.required ? 1 : 0)
+        .setMaxValues(1)
+        .setRequired(field.required)
+        .addChannelTypes(...modalChannelTypes(field));
+      label.setChannelSelectMenuComponent(select);
     } else if (field.type === 'audience') {
       const options = [];
       if (field.includeEveryone !== false) {
@@ -4374,6 +4404,12 @@ async function handleInteraction(botId, interaction) {
         value = roles.map((role) => `<@&${role.id}>`).join(', ');
         idValue = roles.map((role) => role.id).join(', ');
         nameValue = roles.map((role) => role.name).join(', ');
+      } else if (field.type === 'channel') {
+        const selected = interaction.fields.getSelectedChannels(field.customId);
+        const channels = selected ? [...selected.values()] : [];
+        value = channels.map((channel) => `<#${channel.id}>`).join(', ');
+        idValue = channels.map((channel) => channel.id).join(', ');
+        nameValue = channels.map((channel) => channel.name).join(', ');
       } else if (field.type === 'audience') {
         const [picked] = interaction.fields.getStringSelectValues(field.customId) || [];
         if (picked === 'everyone') {
@@ -4398,7 +4434,7 @@ async function handleInteraction(botId, interaction) {
       }
       const keys = modalVariableKeys(block, field);
       for (const key of keys) values[key] = value;
-      if (field.type === 'role' || field.type === 'user' || field.type === 'audience') {
+      if (field.type === 'role' || field.type === 'user' || field.type === 'channel' || field.type === 'audience') {
         for (const key of keys) {
           values[`${key}_id`] = idValue;
           values[`${key}_name`] = nameValue;

@@ -1413,6 +1413,7 @@ const MODAL_FIELD_TYPES = {
   checkbox: { label: 'Case à cocher', shortLabel: 'case', hint: 'Oui / non' },
   multi: { label: 'Cases multiples', shortLabel: 'multi', hint: 'Plusieurs choix possibles' },
   role: { label: 'Choisir un rôle', shortLabel: 'rôle', hint: 'Sélection d’un rôle du serveur' },
+  channel: { label: 'Choisir un salon', shortLabel: 'salon', hint: 'Sélection d’un salon du serveur' },
   user: { label: 'Choisir une personne', shortLabel: 'membre', hint: 'Sélection d’un membre du serveur' },
   audience: { label: 'Choisir un groupe (🌍 / rôle)', shortLabel: 'groupe', hint: 'Tout le monde ou un rôle du serveur' },
   info: { label: 'Informations', shortLabel: 'info', hint: 'Texte affiché dans le formulaire, sans saisie obligatoire' },
@@ -1872,7 +1873,7 @@ function flowVariableGroups(block) {
       const key = formVarKey(field.label, index);
       const baseLabel = `${entry.title || 'Formulaire'} · ${field.label || `Champ ${index + 1}`}`;
       const hint = MODAL_FIELD_TYPES[field.type]?.label || field.type;
-      const extras = field.type === 'role' || field.type === 'user' || field.type === 'audience'
+      const extras = field.type === 'role' || field.type === 'user' || field.type === 'channel' || field.type === 'audience'
         ? [['identifiant', '_id'], ['nom', '_name'], ['mention', '_mention']]
         : [];
       forms.push({ label: baseLabel, token: `{{form.${slug}.${key}}}`, hint });
@@ -2378,11 +2379,31 @@ function nodeField(label, inner, extra = '') {
   return `<label class="fld ${extra}"><span>${label}</span>${inner}</label>`;
 }
 
+const CHANNEL_FIELD_TYPES = [
+  ['text', 'Salon texte'],
+  ['announcement', 'Annonces'],
+  ['forum', 'Forum'],
+  ['voice', 'Vocal'],
+  ['category', 'Catégorie'],
+  ['stage', 'Conférence'],
+];
+
+const CHANNEL_FIELD_DEFAULT_TYPES = ['text', 'announcement', 'forum'];
+
+function channelFieldTypes(field) {
+  const active = String(field?.options || '')
+    .split(/[\n,]/)
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean);
+  return new Set(active.length ? active : CHANNEL_FIELD_DEFAULT_TYPES);
+}
+
 function renderModalField(block, field, index) {
   const bind = (key) => `data-node="${block.id}" data-form-index="${index}" data-form-key="${key}"`;
   const choice = field.type === 'select' || field.type === 'multi';
   const isInfo = field.type === 'info';
   const isAudience = field.type === 'audience';
+  const isChannel = field.type === 'channel';
   const everyoneOn = field.includeEveryone !== false;
   const note = field.type === 'checkbox'
     ? 'Case oui/non · pas de choix à saisir'
@@ -2408,7 +2429,17 @@ function renderModalField(block, field, index) {
         : `<input class="input" ${bind('placeholder')} value="${esc(field.placeholder)}" placeholder="Aide (optionnel)" maxlength="100">
       ${choice
         ? `<label class="form-field-choice"><span>Choix / variantes <small>une par ligne</small></span><textarea class="textarea" rows="2" ${bind('options')} placeholder="Option 1\nOption 2">${esc(field.options)}</textarea></label>`
-        : isAudience
+        : isChannel
+          ? `<div class="channel-editor">
+              <span class="form-field-note">Types de salons proposés</span>
+              <div class="channel-chips">
+                ${CHANNEL_FIELD_TYPES.map(([key, label]) => {
+                  const on = channelFieldTypes(field).has(key);
+                  return `<button type="button" class="channel-chip${on ? ' on' : ''}" data-action="flow-form-channel-type" data-id="${block.id}" data-index="${index}" data-type="${key}">${label}</button>`;
+                }).join('')}
+              </div>
+            </div>`
+          : isAudience
           ? `<div class="audience-editor">
               <button type="button" class="audience-toggle${everyoneOn ? ' on' : ''}" data-action="flow-form-everyone" data-id="${block.id}" data-index="${index}">
                 <span class="audience-emoji">🌍</span>
@@ -4558,6 +4589,24 @@ onAction('flow-form-everyone', (el) => {
   const field = fields[Number(el.dataset.index)];
   if (!field) return;
   field.includeEveryone = field.includeEveryone === false;
+  block.fields = fields;
+  flowEditor.dirty = true;
+  refreshBlockEditor(block.id);
+});
+
+onAction('flow-form-channel-type', (el) => {
+  const block = flowNode(el.dataset.id);
+  if (!block) return;
+  const fields = normalizeModalFields(block);
+  const field = fields[Number(el.dataset.index)];
+  if (!field) return;
+  const active = channelFieldTypes(field);
+  const key = String(el.dataset.type || '');
+  if (active.has(key)) active.delete(key);
+  else active.add(key);
+  field.options = CHANNEL_FIELD_TYPES.map(([value]) => value)
+    .filter((value) => active.has(value))
+    .join('\n');
   block.fields = fields;
   flowEditor.dirty = true;
   refreshBlockEditor(block.id);

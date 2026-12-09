@@ -288,7 +288,7 @@ const num = (value, min, max, fallback) => {
   return Math.min(max, Math.max(min, parsed));
 };
 
-const MODAL_FIELD_TYPES = new Set(['short', 'paragraph', 'select', 'checkbox', 'multi', 'role', 'user', 'audience', 'info']);
+const MODAL_FIELD_TYPES = new Set(['short', 'paragraph', 'select', 'checkbox', 'multi', 'role', 'user', 'channel', 'audience', 'info']);
 const MAX_MODAL_FIELDS = 35;
 
 function modalFieldTypeFromStyle(style) {
@@ -296,6 +296,7 @@ function modalFieldTypeFromStyle(style) {
   if (/para|long/.test(value)) return 'paragraph';
   if (/multi/.test(value)) return 'multi';
   if (/role/.test(value)) return 'role';
+  if (/salon|channel/.test(value)) return 'channel';
   if (/user|membre|personne/.test(value)) return 'user';
   if (/select|liste|dropdown/.test(value)) return 'select';
   if (/check|case/.test(value)) return 'checkbox';
