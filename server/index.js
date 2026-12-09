@@ -48,6 +48,17 @@ import {
 import { decryptSecret, encryptSecret, tokenKeySource } from './secrets.js';
 import { completeDiscordOAuth, createDiscordOAuthUrl, discordOAuthRedirectUri, takeDiscordOAuthResult } from './discord-oauth.js';
 import {
+  discordLoginAuthUrl,
+  discordLoginConfigured,
+  discordLoginRedirectUri,
+  exchangeDiscordLoginCode,
+  exchangeGithubLoginCode,
+  githubLoginAuthUrl,
+  githubLoginConfigured,
+  githubLoginRedirectUri,
+  socialProviders,
+} from './social-login.js';
+import {
   applyServerPlan,
   autostartBots,
   deleteServerPlan,
@@ -1163,12 +1174,15 @@ function workspacePayload(user, req) {
 app.get('/api/auth/config', (req, res) => {
   res.json({
     google: googleConfigured,
+    ...socialProviders(),
     mail: mailConfigured,
     mailMode,
     passwordSignup: !mailConfigured || process.env.ALLOW_PASSWORD_SIGNUP === '1',
     devLogin: devLoginEnabled,
     demo: true,
     googleRedirectUri: googleRedirectUri(req),
+    discordLoginRedirectUri: discordLoginRedirectUri(req),
+    githubLoginRedirectUri: githubLoginRedirectUri(req),
     discordRedirectUri: discordOAuthRedirectUri(req),
   });
 });
@@ -1267,6 +1281,77 @@ app.get(
     } catch (error) {
       console.error('Google OAuth:', error.message);
       res.redirect('/login?google=error');
+    }
+  }),
+);
+
+function oauthStateCookie(provider, state, secure) {
+  return `kyll_oauth_${provider}=${state}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600${secure ? '; Secure' : ''}`;
+}
+
+function oauthSecure() {
+  return process.env.NODE_ENV === 'production' || process.env.COOKIE_SECURE === '1';
+}
+
+function finishSocialLogin(req, res, provider, profile) {
+  const user = findOrCreateUser(profile.email, {
+    name: profile.name,
+    avatar: profile.avatar,
+    provider,
+    discordId: profile.discordId,
+    githubId: profile.githubId,
+  });
+  const challenge = beginSecurityChallenge(user);
+  res.setHeader('Set-Cookie', [`kyll_oauth_${provider}=; Path=/; Max-Age=0`, clearDemoCookie()]);
+  res.redirect(`/login?security=${encodeURIComponent(challenge.ticket)}&mode=${challenge.mode}`);
+}
+
+app.get('/api/auth/discord', (req, res) => {
+  if (!discordLoginConfigured) return res.redirect('/login?discord=unconfigured');
+  const state = crypto.randomBytes(16).toString('base64url');
+  res.setHeader('Set-Cookie', oauthStateCookie('discord', state, oauthSecure()));
+  res.redirect(discordLoginAuthUrl(req, state));
+});
+
+app.get(
+  '/api/auth/discord/callback',
+  wrap(async (req, res) => {
+    const state = parseCookies(req.headers.cookie || '').kyll_oauth_discord;
+    if (!discordLoginConfigured || !state || state !== req.query.state) {
+      return res.redirect('/login?discord=error');
+    }
+    if (req.query.error) return res.redirect('/login?discord=cancelled');
+    try {
+      const profile = await exchangeDiscordLoginCode(req, String(req.query.code || ''));
+      finishSocialLogin(req, res, 'discord', profile);
+    } catch (error) {
+      console.error('Discord OAuth:', error.message);
+      res.redirect(`/login?discord=${error.code === 'noemail' ? 'noemail' : 'error'}`);
+    }
+  }),
+);
+
+app.get('/api/auth/github', (req, res) => {
+  if (!githubLoginConfigured) return res.redirect('/login?github=unconfigured');
+  const state = crypto.randomBytes(16).toString('base64url');
+  res.setHeader('Set-Cookie', oauthStateCookie('github', state, oauthSecure()));
+  res.redirect(githubLoginAuthUrl(req, state));
+});
+
+app.get(
+  '/api/auth/github/callback',
+  wrap(async (req, res) => {
+    const state = parseCookies(req.headers.cookie || '').kyll_oauth_github;
+    if (!githubLoginConfigured || !state || state !== req.query.state) {
+      return res.redirect('/login?github=error');
+    }
+    if (req.query.error) return res.redirect('/login?github=cancelled');
+    try {
+      const profile = await exchangeGithubLoginCode(req, String(req.query.code || ''));
+      finishSocialLogin(req, res, 'github', profile);
+    } catch (error) {
+      console.error('GitHub OAuth:', error.message);
+      res.redirect(`/login?github=${error.code === 'noemail' ? 'noemail' : 'error'}`);
     }
   }),
 );
@@ -3437,6 +3522,8 @@ app.listen(PORT, '0.0.0.0', () => {
   }
   console.log(`\n  KyllBot Studio — http://localhost:${PORT}`);
   console.log(`  Google OAuth : ${googleConfigured ? 'activé' : 'non configuré (mode démo)'}`);
+  console.log(`  Discord OAuth : ${discordLoginConfigured ? 'activé' : 'non configuré'}`);
+  console.log(`  GitHub OAuth : ${githubLoginConfigured ? 'activé' : 'non configuré'}`);
   console.log(`  Envoi d'emails : ${mailMode === 'resend' ? 'Resend activé' : mailMode === 'smtp' ? 'SMTP activé' : 'mode démo (code affiché)'}`);
   let migrated = false;
   for (const ws of Object.values(db.workspaces || {})) {

@@ -1,4 +1,4 @@
-const CACHE = 'kyllbot-studio-1.1.6-live-20261202-39';
+const CACHE = 'kyllbot-studio-1.1.6-live-20261202-40';
 const PRECACHE = [
   '/login',
   '/offline.html',

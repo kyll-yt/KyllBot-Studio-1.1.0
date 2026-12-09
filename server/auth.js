@@ -447,7 +447,7 @@ export function verifyLoginCode(rawEmail, rawCode, req) {
 
 /* ---------------- users & sessions ---------------- */
 
-export function findOrCreateUser(email, { name, avatar, googleId, provider } = {}) {
+export function findOrCreateUser(email, { name, avatar, googleId, discordId, githubId, provider } = {}) {
   let user = findUserByEmail(email);
   if (!user) {
     const local = email.split('@')[0];
@@ -458,6 +458,8 @@ export function findOrCreateUser(email, { name, avatar, googleId, provider } = {
       name: displayName.slice(0, 60),
       avatar: avatar || '',
       googleId: googleId || null,
+      discordId: discordId || null,
+      githubId: githubId || null,
       plan: 'Gratuit',
       provider: provider || 'email',
       createdAt: new Date().toISOString(),
@@ -468,6 +470,8 @@ export function findOrCreateUser(email, { name, avatar, googleId, provider } = {
   } else {
     user.lastLoginAt = new Date().toISOString();
     if (googleId && !user.googleId) user.googleId = googleId;
+    if (discordId && !user.discordId) user.discordId = discordId;
+    if (githubId && !user.githubId) user.githubId = githubId;
     if (!db.workspaces[user.id]) {
       db.workspaces[user.id] = seedWorkspace(user, { includeBots: user.provider === 'demo' });
     }

@@ -76,6 +76,10 @@ ou qui servent les pages derrière une page d'authentification.
 - Ajouter la nouvelle adresse de retour dans Google Cloud :
   `https://ton-nouveau-domaine/api/auth/google/callback`
 - Si besoin, forcer : `GOOGLE_REDIRECT_URI=https://ton-nouveau-domaine/api/auth/google/callback`
+- Connexion Discord : renseigner `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET` et déclarer
+  `https://ton-nouveau-domaine/api/auth/discord/callback` dans l'onglet OAuth2 de l'application.
+- Connexion GitHub : renseigner `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` et déclarer
+  `https://ton-nouveau-domaine/api/auth/github/callback` comme Authorization callback URL.
 - Côté Discord Developer Portal : ajouter la même URL aux Redirects du bot si utilisée.
 
 ## 7. Après la bascule

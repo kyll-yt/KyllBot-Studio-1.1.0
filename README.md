@@ -20,11 +20,17 @@ Au premier lancement, `data/db.json` est créé et rempli avec un jeu de donnée
 
 ## Connexion
 
-Deux méthodes, sans mot de passe :
+Plusieurs méthodes, sans mot de passe obligatoire :
 
 1. **Code par email** : on saisit son adresse, un code à 6 chiffres est envoyé, il est valable
    10 minutes et à usage unique.
 2. **Google** : bouton « Continuer avec Google » (OAuth 2.0, scope `openid email profile`).
+3. **Discord** : bouton « Continuer avec Discord » (OAuth 2.0, scope `identify email`).
+4. **GitHub** : bouton « Continuer avec GitHub » (OAuth 2.0, scope `read:user user:email`).
+5. **Mot de passe** : secours local, ou inscription quand l'envoi d'emails n'est pas configuré.
+
+Les boutons sociaux n'apparaissent que si le fournisseur est configuré (voir plus bas). Un même
+email crée un seul compte, quelle que soit la méthode utilisée.
 
 Sans configuration d'email, le site tourne en **mode démo** : le code est affiché directement dans
 l'interface (et dans les logs du serveur). Le bouton « Explorer la démo » du site public ouvre un
@@ -43,6 +49,8 @@ shell avant `npm start` :
 | `RESEND_API_KEY` | Clé [Resend](https://resend.com) pour envoyer réellement les codes par email. |
 | `MAIL_FROM` | Expéditeur des emails, ex. `KyllBot Studio <no-reply@kyllbot.studio>`. |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Identifiants OAuth Google. |
+| `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET` | Identifiants OAuth Discord (connexion utilisateur). |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | Identifiants OAuth GitHub (connexion utilisateur). |
 | `COOKIE_SECURE=1` | Force le cookie de session en `Secure` (HTTPS). |
 | `KEEPALIVE_URL` | URL pingée toutes les 10 min pour éviter la mise en veille (détectée via `RENDER_EXTERNAL_URL` sur Render). |
 | `KEEPALIVE=0` | Désactive le keep-alive. |
@@ -56,10 +64,32 @@ Dans la console Google Cloud, créez un identifiant « Application Web » et ajo
 redirection autorisée :
 
 ```
-{PUBLIC_URL}/auth/google/callback
+{PUBLIC_URL}/api/auth/google/callback
 ```
 
-En local : `http://localhost:12000/auth/google/callback`.
+En local : `http://localhost:12000/api/auth/google/callback`.
+
+### Discord OAuth
+
+Sur <https://discord.com/developers/applications>, créez une application, puis dans **OAuth2** :
+
+- ajoutez l'URI de redirection `{PUBLIC_URL}/api/auth/discord/callback`
+  (local : `http://localhost:12000/api/auth/discord/callback`) ;
+- copiez le **Client ID** et le **Client Secret** dans `DISCORD_CLIENT_ID` et
+  `DISCORD_CLIENT_SECRET`.
+
+Le scope demandé est `identify email` : Discord doit donc partager une adresse email vérifiée.
+
+### GitHub OAuth
+
+Sur <https://github.com/settings/developers>, créez une **OAuth App** :
+
+- **Authorization callback URL** : `{PUBLIC_URL}/api/auth/github/callback`
+  (local : `http://localhost:12000/api/auth/github/callback`) ;
+- copiez le **Client ID** et générez un **Client Secret** dans `GITHUB_CLIENT_ID` et
+  `GITHUB_CLIENT_SECRET`.
+
+Scopes : `read:user user:email` (l'email principal vérifié est lu via `/user/emails`).
 
 ### Emails
 

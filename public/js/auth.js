@@ -48,6 +48,9 @@ const els = {
   copyRecovery: document.getElementById('copyRecovery'),
   recoveryDone: document.getElementById('recoveryDone'),
   googleBtn: document.getElementById('googleBtn'),
+  discordBtn: document.getElementById('discordBtn'),
+  githubBtn: document.getElementById('githubBtn'),
+  socialDivider: document.getElementById('socialDivider'),
   devNote: document.getElementById('devNote'),
   devCode: document.getElementById('devCode'),
   demoLink: document.getElementById('demoLink'),
@@ -61,6 +64,8 @@ const els = {
 const state = {
   email: '',
   google: false,
+  discord: false,
+  github: false,
   mail: false,
   passwordSignup: false,
   passwordMode: false,
@@ -537,16 +542,30 @@ els.changeEmail.addEventListener('click', () => {
   showStep('email');
 });
 
-els.googleBtn.addEventListener('click', () => {
-  clearError();
-  if (state.google) {
-    window.location.href = '/api/auth/google';
-    return;
-  }
-  showError(
-    "La connexion Google n'est pas configurée sur cette instance. Utilisez votre adresse email ou le compte de démonstration ci-dessous.",
-  );
-});
+function socialButton(button, provider, label) {
+  if (!button) return;
+  button.addEventListener('click', () => {
+    clearError();
+    if (state[provider]) {
+      window.location.href = `/api/auth/${provider}`;
+      return;
+    }
+    showError(
+      `La connexion ${label} n'est pas configurée sur cette instance. Utilisez votre adresse email ou le compte de démonstration ci-dessous.`,
+    );
+  });
+}
+
+socialButton(els.googleBtn, 'google', 'Google');
+socialButton(els.discordBtn, 'discord', 'Discord');
+socialButton(els.githubBtn, 'github', 'GitHub');
+
+function applySocialButtons() {
+  if (els.googleBtn) els.googleBtn.hidden = !state.google;
+  if (els.discordBtn) els.discordBtn.hidden = !state.discord;
+  if (els.githubBtn) els.githubBtn.hidden = !state.github;
+  if (els.socialDivider) els.socialDivider.hidden = !(state.google || state.discord || state.github);
+}
 
 els.demoLink.addEventListener('click', async (event) => {
   event.preventDefault();
@@ -607,6 +626,19 @@ els.ownerForm?.addEventListener('submit', async (event) => {
     showError('Connexion Google annulée.');
   }
 
+  const socialStatus = [
+    ['discord', 'Discord'],
+    ['github', 'GitHub'],
+  ];
+  for (const [provider, label] of socialStatus) {
+    const status = params.get(provider);
+    if (!status) continue;
+    if (status === 'cancelled') showError(`Connexion ${label} annulée.`);
+    else if (status === 'noemail') showError(`${label} n'a pas partagé d'adresse email vérifiée. Choisis une autre méthode.`);
+    else if (status === 'unconfigured') showError(`La connexion ${label} n'est pas configurée sur cette instance.`);
+    else showError(`La connexion ${label} a échoué. Réessayez avec une autre méthode.`);
+  }
+
   try {
     const response = await fetch('/api/me');
     if (response.ok) {
@@ -628,6 +660,9 @@ els.ownerForm?.addEventListener('submit', async (event) => {
   try {
     const config = await api('/api/auth/config');
     state.google = Boolean(config.google);
+    state.discord = Boolean(config.discord);
+    state.github = Boolean(config.github);
+    applySocialButtons();
     state.mail = Boolean(config.mail);
     state.passwordSignup = Boolean(config.passwordSignup);
     state.devLogin = Boolean(config.devLogin);
@@ -650,6 +685,9 @@ els.ownerForm?.addEventListener('submit', async (event) => {
     }
   } catch {
     state.google = false;
+    state.discord = false;
+    state.github = false;
+    applySocialButtons();
   }
 
   (state.passwordMode ? els.passwordEmail : els.email).focus();

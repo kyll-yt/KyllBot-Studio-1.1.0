@@ -804,6 +804,25 @@ section[id] { scroll-margin-top: 92px; }
 .btn-google:hover { transform: translateY(-1px); box-shadow: 0 10px 26px -12px rgba(0, 0, 0, 0.6); }
 .btn-google svg { width: 18px; height: 18px; }
 
+.auth-social { display: grid; gap: 10px; }
+.btn-social {
+  display: flex; align-items: center; justify-content: center; gap: 11px;
+  width: 100%;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  padding: 12px 18px;
+  color: #fff;
+  font-weight: 650;
+  font-size: 14.5px;
+  transition: transform 0.18s ease, box-shadow 0.2s ease, filter 0.18s ease;
+}
+.btn-social:hover { transform: translateY(-1px); box-shadow: 0 10px 26px -12px rgba(0, 0, 0, 0.6); filter: brightness(1.06); }
+.btn-social svg { width: 18px; height: 18px; }
+.btn-discord { background: #5865f2; border-color: #5865f2; }
+.btn-github { background: #24292f; border-color: #3d444d; }
+
+.btn-google[hidden], .btn-social[hidden], .divider[hidden], .auth-social[hidden] { display: none; }
+
 .auth-legal { font-size: 11.5px; color: var(--muted-2); margin-top: 22px; text-align: center; line-height: 1.6; }
 .auth-legal a { color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }
 

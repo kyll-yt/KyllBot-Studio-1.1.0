@@ -259,3 +259,12 @@
 - Avis & idées accepte un 3e type de contribution `poll`, **réservé au créateur** (contrôle serveur + bouton radio affiché seulement si `state.ws.owner`).
 - Un sondage = 2 à 10 options ; chaque membre vote pour une seule option, un second clic annule, changer d’option déplace le vote (`POST /api/feedback/:id/poll-vote`).
 - Résumé API : `summary.polls` ; carte : `.feedback-poll` / `.poll-option` / `.poll-fill`.
+
+### Connexions multiples (Google · Discord · GitHub)
+- Google : `server/auth.js` + `GOOGLE_CLIENT_ID/SECRET` (déjà existant).
+- Discord et GitHub : `server/social-login.js` + routes `/api/auth/discord[/callback]` et `/api/auth/github[/callback]`.
+- Variables : `DISCORD_CLIENT_ID/SECRET`, `GITHUB_CLIENT_ID/SECRET`, `*_REDIRECT_URI` optionnels.
+- Le cookie d’état est `kyll_oauth_<provider>` (HttpOnly, SameSite=Lax, 10 min) et comparé strictement.
+- `/api/auth/config` expose `discord` et `github` ; `public/js/auth.js` affiche les boutons uniquement si le fournisseur est configuré (`[hidden]` sur `.btn-google` / `.btn-social`).
+- Un email déjà connu relie automatiquement le compte (pas de doublon) ; `findOrCreateUser` stocke `discordId` / `githubId`.
+- Erreurs renvoyées au login : `unconfigured`, `cancelled`, `error`, `noemail` (email non vérifié / non partagé).
