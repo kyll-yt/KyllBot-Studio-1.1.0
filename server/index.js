@@ -1278,12 +1278,12 @@ app.post('/api/auth/logout', (req, res) => {
 });
 
 /* ------------------------------------------------------------------ */
-/* accès propriétaire                                                  */
+/* accès créateur                                                      */
 /* ------------------------------------------------------------------ */
 
 function requireAppOwner(req) {
   if (!isAppOwner(req.user)) {
-    throw Object.assign(new Error('Accès propriétaire réservé.'), { status: 403 });
+    throw Object.assign(new Error('Accès créateur réservé.'), { status: 403 });
   }
 }
 
@@ -1337,7 +1337,7 @@ app.post(
     }
     const user = ownerUser();
     if (!user || !verifyOwnerCode(req.body?.code)) {
-      throw Object.assign(new Error('Code propriétaire invalide.'), { status: 401 });
+      throw Object.assign(new Error('Code créateur invalide.'), { status: 401 });
     }
     persist();
     const { token } = createSession(user.id, req);
@@ -2857,7 +2857,7 @@ app.post(
     const ws = getWorkspace(req.user.id);
     const email = str(req.body?.email, 160).toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email)) throw bad('Email invalide.');
-    if (req.user.email.toLowerCase() === email) throw bad('Vous êtes déjà propriétaire de ce studio.');
+    if (req.user.email.toLowerCase() === email) throw bad('Vous êtes déjà créateur de ce studio.');
     if (ws.team.some((m) => m.email === email)) throw bad('Ce membre fait déjà partie de l’équipe.');
     assertLimit(ws, 'members', ws.team.length + 1, req.user);
     const account = findUserByEmail(email);
@@ -3039,7 +3039,7 @@ app.post(
 /* avis & idées                                                        */
 /* ------------------------------------------------------------------ */
 
-const FEEDBACK_KINDS = new Set(['idea', 'review']);
+const FEEDBACK_KINDS = new Set(['idea', 'review', 'poll']);
 
 function publicFeedback(item, user) {
   return {
@@ -3053,6 +3053,12 @@ function publicFeedback(item, user) {
     status: item.status || 'new',
     authorName: item.authorName,
     createdAt: item.createdAt,
+    options: (Array.isArray(item.options) ? item.options : []).map((option) => ({
+      id: option.id,
+      label: option.label,
+      votes: Array.isArray(option.votes) ? option.votes.length : 0,
+      voted: Array.isArray(option.votes) ? option.votes.includes(user.id) : false,
+    })),
     mine: item.authorId === user.id,
     canDelete: item.authorId === user.id || isAppOwner(user),
   };
@@ -3074,6 +3080,7 @@ app.get('/api/feedback', requireAuth, (req, res) => {
       total: items.length,
       ideas: items.filter((item) => item.kind === 'idea').length,
       reviews: reviews.length,
+      polls: items.filter((item) => item.kind === 'poll').length,
       average,
     },
   });
@@ -3084,12 +3091,23 @@ app.post(
   requireAuth,
   wrap(async (req, res) => {
     const kind = FEEDBACK_KINDS.has(req.body?.kind) ? req.body.kind : 'idea';
+    if (kind === 'poll' && !isAppOwner(req.user)) {
+      throw Object.assign(new Error('Les sondages sont réservés au créateur du studio.'), { status: 403 });
+    }
     const title = str(req.body?.title, 80);
     const message = str(req.body?.message, 1000);
     const rating = Math.min(5, Math.max(0, Math.round(Number(req.body?.rating) || 0)));
     if (title.length < 3) throw bad('Le titre doit contenir au moins 3 caractères.');
-    if (message.length < 5) throw bad('Le message doit contenir au moins 5 caractères.');
+    if (kind !== 'poll' && message.length < 5) throw bad('Le message doit contenir au moins 5 caractères.');
     if (kind === 'review' && (rating < 1 || rating > 5)) throw bad('Choisis une note entre 1 et 5.');
+
+    let pollOptions = [];
+    if (kind === 'poll') {
+      const raw = Array.isArray(req.body?.options) ? req.body.options : [];
+      pollOptions = [...new Set(raw.map((entry) => str(entry, 80)).filter(Boolean))];
+      if (pollOptions.length < 2) throw bad('Un sondage a besoin d’au moins 2 options.');
+      if (pollOptions.length > 10) throw bad('10 options maximum pour un sondage.');
+    }
 
     const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
     const recent = (db.feedback || []).filter(
@@ -3104,6 +3122,7 @@ app.post(
       message,
       rating: kind === 'review' ? rating : 0,
       votes: [],
+      options: pollOptions.map((label) => ({ id: newId(), label, votes: [] })),
       status: 'new',
       authorId: req.user.id,
       authorName: req.user.name || req.user.email.split('@')[0],
@@ -3125,6 +3144,25 @@ app.post(
     const index = item.votes.indexOf(req.user.id);
     if (index >= 0) item.votes.splice(index, 1);
     else item.votes.push(req.user.id);
+    persist();
+    res.json({ item: publicFeedback(item, req.user) });
+  }),
+);
+
+app.post(
+  '/api/feedback/:id/poll-vote',
+  requireAuth,
+  wrap(async (req, res) => {
+    const item = (db.feedback || []).find((entry) => entry.id === req.params.id);
+    if (!item) throw Object.assign(new Error('Contribution introuvable.'), { status: 404 });
+    if (item.kind !== 'poll' || !Array.isArray(item.options)) throw bad('Ce n’est pas un sondage.');
+    const option = item.options.find((entry) => entry.id === str(req.body?.option, 40));
+    if (!option) throw Object.assign(new Error('Option introuvable.'), { status: 404 });
+    const alreadyVoted = Array.isArray(option.votes) && option.votes.includes(req.user.id);
+    for (const entry of item.options) {
+      if (Array.isArray(entry.votes)) entry.votes = entry.votes.filter((id) => id !== req.user.id);
+    }
+    if (!alreadyVoted) option.votes.push(req.user.id);
     persist();
     res.json({ item: publicFeedback(item, req.user) });
   }),

@@ -581,7 +581,7 @@ els.ownerForm?.addEventListener('submit', async (event) => {
   clearError();
   const code = els.ownerCode.value.trim();
   if (!code) {
-    showError('Entrez le code d’accès propriétaire.');
+    showError('Entrez le code d’accès créateur.');
     els.ownerCode.focus();
     return;
   }

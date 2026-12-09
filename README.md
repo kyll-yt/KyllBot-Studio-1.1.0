@@ -77,7 +77,7 @@ tester le parcours complet.
 - **Apprenants** : progression, scores, dernière activité, certificats.
 - **Modèles** : bots et formations prêts à installer en un clic.
 - **Statistiques** : commandes exécutées, automatisations, taux de complétion.
-- **Équipe** : rôles (propriétaire, éditeur, analyste, lecteur), invitations.
+- **Équipe** : rôles (créateur, éditeur, analyste, lecteur), invitations.
 - **API & webhooks** : clés API, exemple d'appel, URL de webhook entrant.
 - **Facturation** : plan, utilisation, moyen de paiement, factures.
 - **Paramètres** : profil, studio, notifications, apparence, sécurité et session.

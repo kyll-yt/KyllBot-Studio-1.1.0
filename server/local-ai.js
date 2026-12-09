@@ -152,7 +152,7 @@ const TOPICS = [
   {
     test: /(?:[ée]quipe|membre|inviter).*(?:kyllbot|studio|bot|serveur)|(?:kyllbot|studio|bot|serveur).*(?:[ée]quipe|membre|inviter)/i,
     reply:
-      'Dans « Équipe », tu peux inviter un membre seulement si son compte existe déjà. Le propriétaire ne peut pas être retiré, et chaque membre peut être supprimé avec le bouton « Retirer ».',
+      'Dans « Équipe », tu peux inviter un membre seulement si son compte existe déjà. Le créateur ne peut pas être retiré, et chaque membre peut être supprimé avec le bouton « Retirer ».',
   },
   {
     test: /(?<![a-zà-ÿ])plans(?![a-zà-ÿ])/i,

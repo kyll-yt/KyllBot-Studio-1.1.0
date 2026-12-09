@@ -93,7 +93,7 @@ const APP_CHANGELOG = [
       'Chaque commande peut contenir autant de variantes de réponse que tu veux, tirées au hasard selon un poids configurable.',
       'Connexion email renforcée : limitation des tentatives, comparaison sécurisée des codes et code de démonstration masqué en production.',
       'Les blocs webhook et musique refusent les adresses locales ou privées.',
-      'Les diagnostics techniques détaillés sont désormais réservés au propriétaire du studio.',
+      'Les diagnostics techniques détaillés sont désormais réservés au créateur du studio.',
     ],
   },
   {
@@ -685,12 +685,12 @@ function updateChrome() {
   document.getElementById('topName').textContent = user.name.split(' ')[0];
   document.getElementById('topAvatar').outerHTML = avatarHtml(user, 26, 8).replace('class="avatar"', 'class="avatar" id="topAvatar"');
   document.getElementById('navBotCount').textContent = String(ws.bots.length);
-  document.getElementById('planName').textContent = ws.owner ? 'Propriétaire' : ws.plan;
+  document.getElementById('planName').textContent = ws.owner ? 'Créateur' : ws.plan;
   const limits = state.billing?.limits;
   const hint = document.getElementById('planHint');
   if (hint) {
     hint.textContent = ws.owner
-      ? 'Accès propriétaire · limites maximales'
+      ? 'Accès créateur · limites maximales'
       : limits
         ? `${limits.bots} bots · ${limits.courses} formations · ${fmt(limits.learners)} apprenants`
         : 'Votre abonnement et vos limites.';

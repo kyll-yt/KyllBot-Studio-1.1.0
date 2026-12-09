@@ -409,7 +409,7 @@ function ownerAccessPanel() {
       <div class="owner-panel-head">
         <span class="owner-shield">${icon('shield')}</span>
         <div class="owner-panel-title">
-          <h3>Accès propriétaire</h3>
+          <h3>Accès créateur</h3>
           <p>Une seule place · limites maximales · code d’accès pour l’agent</p>
         </div>
         <span class="pill violet">1 place</span>
@@ -456,7 +456,7 @@ function viewTeam() {
               ${avatarHtml(owner, 30, 9)}
               <div><b>${esc(owner.name)}</b><span>${esc(owner.email)}</span></div>
             </div></td>
-            <td data-label="Rôle"><span class="pill violet">Propriétaire</span></td>
+            <td data-label="Rôle"><span class="pill violet">Créateur</span></td>
             <td data-label="Statut"><span class="pill green">Actif</span></td>
             <td data-label="Depuis" style="color:var(--muted-2);font-size:11.5px">${esc(timeAgo(owner.createdAt))}</td>
             <td></td>
@@ -575,14 +575,14 @@ onAction('remove-member', (el) => {
 
 function revealOwnerCode(code) {
   openModal({
-    title: 'Code d’accès propriétaire',
+    title: 'Code d’accès créateur',
     subtitle: 'Copiez-le maintenant : il ne sera plus jamais affiché.',
     submitLabel: 'J’ai copié le code',
     body: `<div class="owner-code-reveal">
         <code id="ownerCodeValue">${esc(code)}</code>
         <button type="button" class="btn btn-ghost btn-sm" data-action="owner-code-copy" data-code="${esc(code)}">${icon('copy')} Copier</button>
       </div>
-      <p class="hint">Écrivez ce code dans le prompt de l’agent pour qu’il puisse ouvrir une session propriétaire et appliquer des mises à jour. Ne le partagez pas et révoquez-le dès qu’il n’est plus utile.</p>`,
+      <p class="hint">Écrivez ce code dans le prompt de l’agent pour qu’il puisse ouvrir une session créateur et appliquer des mises à jour. Ne le partagez pas et révoquez-le dès qu’il n’est plus utile.</p>`,
     onSubmit: async () => {},
   });
 }
@@ -598,7 +598,7 @@ onAction('owner-code-generate', async () => {
   try {
     if (state.ws.ownerAccess?.enabled) {
       confirmDialog({
-        title: 'Régénérer le code propriétaire ?',
+        title: 'Régénérer le code créateur ?',
         message: 'L’ancien code sera immédiatement révoqué. Le nouveau ne sera affiché qu’une fois.',
         confirmLabel: 'Régénérer',
         onConfirm: async () => {
@@ -625,14 +625,14 @@ onAction('owner-code-copy', async (el) => {
 
 onAction('owner-code-revoke', () => {
   confirmDialog({
-    title: 'Révoquer le code propriétaire ?',
+    title: 'Révoquer le code créateur ?',
     message: 'L’agent ne pourra plus ouvrir de session avec ce code. Vous pourrez en générer un nouveau plus tard.',
     confirmLabel: 'Révoquer',
     onConfirm: async () => {
       const payload = await api('/api/owner/access-code', { method: 'DELETE' });
       state.ws.ownerAccess = payload.access;
       await refresh();
-      toast('Code propriétaire révoqué.', 'info');
+      toast('Code créateur révoqué.', 'info');
     },
   });
 });
@@ -647,24 +647,40 @@ async function loadFeedback() {
   state.feedbackSummary = data.summary || {};
 }
 
+function feedbackPoll(item) {
+  const total = item.options.reduce((sum, option) => sum + option.votes, 0);
+  return `<div class="feedback-poll">
+      ${item.options.map((option) => {
+        const percent = total ? Math.round((option.votes / total) * 100) : 0;
+        return `<button class="poll-option ${option.voted ? 'voted' : ''}" type="button" data-action="feedback-poll-vote" data-id="${item.id}" data-option="${option.id}" aria-pressed="${option.voted}">
+          <span class="poll-fill" style="width:${percent}%"></span>
+          <span class="poll-label">${esc(option.label)}</span>
+          <span class="poll-count">${fmt(option.votes)} · ${percent}%</span>
+        </button>`;
+      }).join('')}
+    </div>`;
+}
+
 function feedbackCard(item) {
   const stars = item.kind === 'review' ? `${'★'.repeat(item.rating)}${'☆'.repeat(5 - item.rating)}` : '';
+  const badge = item.kind === 'poll' ? ['green', 'Sondage'] : item.kind === 'idea' ? ['cyan', 'Idée'] : ['violet', 'Avis'];
   return `<article class="feedback-card">
-      <button class="feedback-vote ${item.voted ? 'active' : ''}" type="button" data-action="feedback-vote" data-id="${item.id}" aria-pressed="${item.voted}" title="Soutenir cette contribution">
+      ${item.kind === 'poll' ? '' : `<button class="feedback-vote ${item.voted ? 'active' : ''}" type="button" data-action="feedback-vote" data-id="${item.id}" aria-pressed="${item.voted}" title="Soutenir cette contribution">
         ${icon('up')}
         <b>${item.votes}</b>
         <span>${item.votes > 1 ? 'votes' : 'vote'}</span>
-      </button>
+      </button>`}
       <div class="feedback-main">
         <div class="feedback-meta">
-          <span class="pill ${item.kind === 'idea' ? 'cyan' : 'violet'}">${item.kind === 'idea' ? 'Idée' : 'Avis'}</span>
+          <span class="pill ${badge[0]}">${badge[1]}</span>
           ${stars ? `<span class="feedback-stars" aria-label="${item.rating} sur 5">${stars}</span>` : ''}
           <span class="feedback-author">${esc(item.authorName)}</span>
           <time>${timeAgo(item.createdAt)}</time>
           ${item.canDelete ? `<button class="feedback-delete" type="button" data-action="feedback-delete" data-id="${item.id}">Supprimer</button>` : ''}
         </div>
         <h3>${esc(item.title)}</h3>
-        <p>${esc(item.message).replace(/\n/g, '<br>')}</p>
+        ${item.message ? `<p>${esc(item.message).replace(/\n/g, '<br>')}</p>` : ''}
+        ${item.kind === 'poll' ? feedbackPoll(item) : ''}
       </div>
     </article>`;
 }
@@ -681,7 +697,7 @@ function viewFeedback() {
         .catch(() => {
           state.feedbackLoading = false;
           state.feedback = [];
-          state.feedbackSummary = { total: 0, ideas: 0, reviews: 0, average: 0 };
+          state.feedbackSummary = { total: 0, ideas: 0, reviews: 0, polls: 0, average: 0 };
           if (state.route.name === 'feedback') render();
         });
     }
@@ -707,7 +723,7 @@ function viewFeedback() {
       <div><b>${summary.average ? String(summary.average).replace('.', ',') : '—'}</b><span>Note moyenne</span></div>
       <div><b>${fmt(summary.reviews || 0)}</b><span>Avis</span></div>
       <div><b>${fmt(summary.ideas || 0)}</b><span>Idées</span></div>
-      <div><b>${fmt(summary.total || 0)}</b><span>Contributions</span></div>
+      <div><b>${fmt(summary.polls || 0)}</b><span>Sondages</span></div>
     </div>
 
     <div class="feedback-layout">
@@ -717,6 +733,7 @@ function viewFeedback() {
         <div class="feedback-kind">
           <label><input type="radio" name="kind" value="idea" checked data-feedback-kind><span>Idée</span></label>
           <label><input type="radio" name="kind" value="review" data-feedback-kind><span>Avis</span></label>
+          ${state.ws?.owner ? `<label><input type="radio" name="kind" value="poll" data-feedback-kind><span>Sondage</span></label>` : ''}
         </div>
         <div class="field">
           <label for="fbTitle">Titre</label>
@@ -732,6 +749,15 @@ function viewFeedback() {
             ${[1, 2, 3, 4, 5].map((n) => `<label title="${n} étoile${n > 1 ? 's' : ''}"><input type="radio" name="rating" value="${n}" ${n === 5 ? 'checked' : ''}><span>★</span></label>`).join('')}
           </div>
         </div>
+        <div class="field" data-feedback-poll hidden>
+          <label>Options du sondage</label>
+          <div class="feedback-poll-options">
+            <input class="input" name="pollOption" maxlength="80" placeholder="Option 1" />
+            <input class="input" name="pollOption" maxlength="80" placeholder="Option 2" />
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" data-action="feedback-poll-add">${icon('plus')} Ajouter une option</button>
+          <p class="hint">Sondage réservé au créateur : les membres votent pour une seule option.</p>
+        </div>
         <button class="btn btn-primary btn-block" type="submit">Publier</button>
         <p class="hint">Les contributions sont visibles par les membres du studio. Pour un problème d’accès, utilise la page de connexion.</p>
         </div>
@@ -742,6 +768,7 @@ function viewFeedback() {
           <button class="feedback-tab ${filter === 'all' ? 'active' : ''}" type="button" data-action="feedback-filter" data-filter="all">Tout <span>${fmt(summary.total || 0)}</span></button>
           <button class="feedback-tab ${filter === 'idea' ? 'active' : ''}" type="button" data-action="feedback-filter" data-filter="idea">Idées <span>${fmt(summary.ideas || 0)}</span></button>
           <button class="feedback-tab ${filter === 'review' ? 'active' : ''}" type="button" data-action="feedback-filter" data-filter="review">Avis <span>${fmt(summary.reviews || 0)}</span></button>
+          <button class="feedback-tab ${filter === 'poll' ? 'active' : ''}" type="button" data-action="feedback-filter" data-filter="poll">Sondages <span>${fmt(summary.polls || 0)}</span></button>
         </div>
         ${filtered.length
           ? filtered.map(feedbackCard).join('')
@@ -754,8 +781,40 @@ document.addEventListener('change', (event) => {
   const input = event.target.closest('[data-feedback-kind]');
   if (!input) return;
   const form = input.closest('form');
-  const field = form?.querySelector('[data-feedback-rating]');
-  if (field) field.hidden = input.value !== 'review';
+  const rating = form?.querySelector('[data-feedback-rating]');
+  if (rating) rating.hidden = input.value !== 'review';
+  const poll = form?.querySelector('[data-feedback-poll]');
+  if (poll) poll.hidden = input.value !== 'poll';
+  const message = form?.querySelector('#fbMessage');
+  if (message) message.required = input.value !== 'poll';
+});
+
+onAction('feedback-poll-add', (el) => {
+  const list = el.closest('[data-feedback-poll]')?.querySelector('.feedback-poll-options');
+  if (!list || list.children.length >= 10) return;
+  const input = document.createElement('input');
+  input.className = 'input';
+  input.name = 'pollOption';
+  input.maxLength = 80;
+  input.placeholder = `Option ${list.children.length + 1}`;
+  list.appendChild(input);
+  input.focus();
+});
+
+onAction('feedback-poll-vote', async (el) => {
+  el.disabled = true;
+  try {
+    await api(`/api/feedback/${el.dataset.id}/poll-vote`, {
+      method: 'POST',
+      body: JSON.stringify({ option: el.dataset.option }),
+    });
+    await loadFeedback();
+    render();
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    el.disabled = false;
+  }
 });
 
 onAction('feedback-filter', (el) => {
@@ -791,7 +850,10 @@ onAction('feedback-delete', (el) => {
 });
 
 onForm('feedback-create', async (form, formData) => {
-  const kind = formData.get('kind') === 'review' ? 'review' : 'idea';
+  const kind = ['review', 'poll'].includes(formData.get('kind')) ? formData.get('kind') : 'idea';
+  const options = kind === 'poll'
+    ? formData.getAll('pollOption').map((value) => String(value || '').trim()).filter(Boolean)
+    : [];
   await api('/api/feedback', {
     method: 'POST',
     body: JSON.stringify({
@@ -799,12 +861,13 @@ onForm('feedback-create', async (form, formData) => {
       title: formData.get('title'),
       message: formData.get('message'),
       rating: Number(formData.get('rating') || 5),
+      options,
     }),
   });
   state.feedbackFilter = 'all';
   await loadFeedback();
   render();
-  toast(kind === 'review' ? 'Merci pour ton avis.' : 'Idée publiée, merci !');
+  toast(kind === 'review' ? 'Merci pour ton avis.' : kind === 'poll' ? 'Sondage publié !' : 'Idée publiée, merci !');
 });
 
 function viewApi() {

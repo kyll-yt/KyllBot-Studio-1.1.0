@@ -253,3 +253,9 @@
 - Les deux valeurs sont interpolées à l'exécution (`server/flows.js`, case `move`).
 - `resolveChannel()` accepte désormais les mentions `<#id>` ; `resolveMember()` acceptait déjà les IDs et mentions.
 - Membre vide = membre qui a déclenché. Le salon doit être vocal ou conférence, sinon le déplacement est ignoré.
+
+### Accès créateur + sondages dans Avis & idées
+- « Accès propriétaire » est renommé « Accès créateur » dans toute l’interface (login, Équipe, plan, erreurs API). Les identifiants internes (`isAppOwner`, `OWNER_LIMITS`, `server/owner.js`) ne changent pas.
+- Avis & idées accepte un 3e type de contribution `poll`, **réservé au créateur** (contrôle serveur + bouton radio affiché seulement si `state.ws.owner`).
+- Un sondage = 2 à 10 options ; chaque membre vote pour une seule option, un second clic annule, changer d’option déplace le vote (`POST /api/feedback/:id/poll-vote`).
+- Résumé API : `summary.polls` ; carte : `.feedback-poll` / `.poll-option` / `.poll-fill`.
