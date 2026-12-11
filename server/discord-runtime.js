@@ -34,7 +34,7 @@ import { safeFetch } from './url-safety.js';
 import { activeDiscordServer, itemMatchesGuild, resolveDiscordServer, scopedServerId, upsertDiscordServer } from './discord.js';
 import { savedMessageHasEmbed } from './messages.js';
 import { POLL_MAX_OPTIONS, castPollVote, pollExpired, pollPayload, prunePolls } from './polls.js';
-import { SIGNUP_MAX_OPTIONS, closeSignup, pruneSignups, setSignupAnswer, setSignupNote, signupInfoPayload, signupPayload } from './signups.js';
+import { SIGNUP_MAX_OPTIONS, SIGNUP_OPTIONS_PER_MESSAGE, closeSignup, findSignup, pruneSignups, setSignupAnswer, setSignupNote, signupInfoPayload, signupPages, signupPayload } from './signups.js';
 import { scheduledMessageDue } from './scheduled.js';
 import { normalizePlanName } from './server-builder.js';
 import { addServicePenalty, applyServiceTokens, applyServiceTokensDeep, ensureServiceState, safeTimezone, serviceDisplayName, serviceEntry, servicePeriodLabel, serviceResetLabel, serviceTokens, serviceTotals } from './service.js';
@@ -3489,7 +3489,9 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
             ping: ping.text,
             options: options.map((option) => option.slice(0, 100)),
             variants: variants.map((variant) => variant.slice(0, 100)),
+            info: String(output.info || '').slice(0, 1500),
             answers: {},
+            messages: [],
             closeNext: output.closeNext || null,
             closed: false,
             createdAt: Date.now(),
@@ -3504,6 +3506,11 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           lastMessage = delivered;
           lastChannel = target;
           signup.channelId = delivered.channelId || signup.channelId;
+          signup.messages = [delivered.id];
+          for (let page = 1; page < signupPages(signup); page += 1) {
+            const extra = await target.send(signupPayload(signup, page)).catch(() => null);
+            if (extra) signup.messages.push(extra.id);
+          }
           if (!bot.signups || typeof bot.signups !== 'object') bot.signups = {};
           bot.signups[delivered.id] = signup;
           pruneSignups(bot);
@@ -4450,8 +4457,8 @@ async function handleInteraction(botId, interaction) {
   }
 
   if (interaction.isStringSelectMenu() && interaction.customId.startsWith('kfans:')) {
-    const [, , , rawOption] = interaction.customId.split(':');
-    const signup = bot.signups?.[interaction.message?.id];
+    const [, flowId, blockId, rawOption] = interaction.customId.split(':');
+    const signup = findSignup(bot, { messageId: interaction.message?.id, flowId, blockId });
     if (!signup) {
       await interaction.reply({ content: 'Cette inscription n’est plus disponible.', ephemeral: true }).catch(() => {});
       return;
@@ -4472,7 +4479,15 @@ async function handleInteraction(botId, interaction) {
       return;
     }
     persist();
-    await interaction.update(signupPayload(signup)).catch(() => {});
+    const page = Math.floor(Number(rawOption) / SIGNUP_OPTIONS_PER_MESSAGE);
+    await interaction.update(signupPayload(signup, page)).catch(() => {});
+    if (page > 0) {
+      const mainId = signup.messages?.[0];
+      const main = mainId && mainId !== interaction.message?.id
+        ? await interaction.channel?.messages?.fetch?.(mainId).catch(() => null)
+        : null;
+      await main?.edit?.(signupPayload(signup, 0)).catch(() => {});
+    }
     await interaction
       .followUp({ content: `**${result.option}** : ${result.variant} ✅`, ephemeral: true })
       .catch(() => {});
@@ -4784,7 +4799,8 @@ async function handleInteraction(botId, interaction) {
   }
 
   if (interaction.isModalSubmit() && interaction.customId.startsWith('kfnotemodal:')) {
-    const signup = bot.signups?.[interaction.message?.id];
+    const [, flowId, blockId] = interaction.customId.split(':');
+    const signup = findSignup(bot, { messageId: interaction.message?.id, flowId, blockId });
     if (!signup) {
       await interaction.reply({ content: 'Cette inscription n’est plus disponible.', ephemeral: true }).catch(() => {});
       return;
@@ -4804,7 +4820,7 @@ async function handleInteraction(botId, interaction) {
       return;
     }
     persist();
-    await interaction.update(signupPayload(signup)).catch(() => {});
+    await interaction.update(signupPayload(signup, 0)).catch(() => {});
     await interaction
       .followUp({
         content: result.note ? 'Note enregistrée ✅' : 'Note effacée ✅',
@@ -5132,7 +5148,7 @@ async function handleInteraction(botId, interaction) {
     }
 
     if (prefix === 'kfnote') {
-      const signup = bot.signups?.[interaction.message?.id];
+      const signup = findSignup(bot, { messageId: interaction.message?.id, flowId, blockId });
       if (!signup) {
         await interaction.reply({ content: 'Cette inscription n’est plus disponible.', ephemeral: true }).catch(() => {});
         return;
@@ -5161,7 +5177,7 @@ async function handleInteraction(botId, interaction) {
     }
 
     if (prefix === 'kfclose') {
-      const signup = bot.signups?.[interaction.message?.id];
+      const signup = findSignup(bot, { messageId: interaction.message?.id, flowId, blockId });
       if (!signup) {
         await interaction.reply({ content: 'Cette inscription n’est plus disponible.', ephemeral: true }).catch(() => {});
         return;
@@ -5181,7 +5197,11 @@ async function handleInteraction(botId, interaction) {
         return;
       }
       persist();
-      await interaction.update(signupPayload(signup)).catch(() => {});
+      await interaction.update(signupPayload(signup, 0)).catch(() => {});
+      for (const messageId of (signup.messages || []).slice(1)) {
+        const extra = await interaction.channel?.messages?.fetch?.(messageId).catch(() => null);
+        await extra?.edit?.({ components: [] }).catch(() => {});
+      }
       await interaction
         .followUp({ content: '🔒 Résultats terminés, les menus sont fermés.', ephemeral: true })
         .catch(() => {});
@@ -5206,7 +5226,7 @@ async function handleInteraction(botId, interaction) {
     }
 
     if (prefix === 'kfinfo') {
-      const signup = bot.signups?.[interaction.message?.id];
+      const signup = findSignup(bot, { messageId: interaction.message?.id, flowId, blockId });
       if (!signup) {
         await interaction.reply({ content: 'Cette inscription n’est plus disponible.', ephemeral: true }).catch(() => {});
         return;

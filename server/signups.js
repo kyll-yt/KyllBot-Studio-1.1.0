@@ -1,7 +1,9 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, StringSelectMenuBuilder } from 'discord.js';
 
-// 4 menus (un par option) + 1 rangée de boutons = 5 rangées, le maximum Discord.
-export const SIGNUP_MAX_OPTIONS = 4;
+// Discord n'autorise que 5 rangées par message : 4 menus + la rangée de boutons.
+// Au-delà de 4 options, le bot envoie des messages supplémentaires (4 menus par message).
+export const SIGNUP_MAX_OPTIONS = 10;
+export const SIGNUP_OPTIONS_PER_MESSAGE = 4;
 export const SIGNUP_MAX_VARIANTS = 25;
 const SIGNUP_MAX_MEMBERS = 25;
 const SIGNUP_RETENTION_MS = 30 * 864e5;
@@ -27,6 +29,16 @@ const readList = (value, max) => (Array.isArray(value) ? value : [])
   .slice(0, max);
 
 const readOptions = (signup) => readList(signup?.options, SIGNUP_MAX_OPTIONS);
+
+export function signupPages(signup) {
+  return Math.max(1, Math.ceil(readOptions(signup).length / SIGNUP_OPTIONS_PER_MESSAGE));
+}
+
+export function findSignup(bot, { messageId, flowId, blockId } = {}) {
+  const direct = messageId ? bot?.signups?.[messageId] : null;
+  if (direct) return direct;
+  return Object.values(bot?.signups || {}).find((entry) => entry && entry.flowId === flowId && entry.blockId === blockId) || null;
+}
 const readVariants = (signup) => readList(signup?.variants, SIGNUP_MAX_VARIANTS);
 
 function stamp(ms) {
@@ -38,50 +50,58 @@ function answersOf(signup) {
     .map(([id, entry]) => ({ id, ...entry }));
 }
 
-export function signupPayload(signup) {
+export function signupPayload(signup, page = 0) {
   const options = readOptions(signup);
   const variants = readVariants(signup);
   const members = answersOf(signup);
   const closed = Boolean(signup?.closed);
-  const header = [String(signup?.ping || '').trim(), `**${signup?.title || 'Inscription'}**`, String(signup?.description || '').trim()]
-    .filter(Boolean)
-    .join('\n');
+  const pages = Math.max(1, Math.ceil(options.length / SIGNUP_OPTIONS_PER_MESSAGE));
+  const index = Math.min(Math.max(0, Number(page) || 0), pages - 1);
+  const start = index * SIGNUP_OPTIONS_PER_MESSAGE;
+  const slice = options.slice(start, start + SIGNUP_OPTIONS_PER_MESSAGE);
   const status = closed
     ? `🔒 Résultats terminés <t:${stamp(signup?.closedAt)}:R>`
     : `⏱️ Ouvert <t:${stamp(signup?.createdAt)}:R>`;
+  const title = String(signup?.title || 'Inscription');
+  const header = index === 0
+    ? [String(signup?.ping || '').trim(), `**${title}**`, String(signup?.description || '').trim()].filter(Boolean).join('\n')
+    : `-# **${title}** · options ${start + 1} à ${start + slice.length} sur ${options.length}`;
   const content = `${header}\n-# ${status} · ${members.length} réponse(s)`;
 
-  const embed = new EmbedBuilder().setColor(closed ? 0x94a3b8 : 0x7c5cff);
-  if (!members.length) {
-    embed.setDescription(
-      'Aucune réponse pour le moment. Choisis dans les menus, puis utilise ✍️ pour écrire un message libre.',
-    );
-  } else {
-    embed.setTitle(closed ? 'Résultats' : 'Réponses');
-    for (const member of members.slice(0, SIGNUP_MAX_MEMBERS)) {
-      const lines = options
-        .map((label, index) => {
-          const variant = variants[Number(member.picks?.[index])];
-          return variant ? `**${label}** : ${variant}` : null;
-        })
-        .filter(Boolean);
-      if (member.note) lines.push(`✍️ « ${member.note} »`);
-      embed.addFields({
-        name: String(member.name || 'Membre').slice(0, 256),
-        value: (lines.join('\n') || '—').slice(0, 1024),
-      });
+  const embeds = [];
+  if (index === 0) {
+    const embed = new EmbedBuilder().setColor(closed ? 0x94a3b8 : 0x7c5cff);
+    if (!members.length) {
+      embed.setDescription('Aucune réponse pour le moment. Choisis dans les menus, puis utilise ✍️ pour écrire un message libre.');
+    } else {
+      embed.setTitle(closed ? 'Résultats' : 'Réponses');
+      for (const member of members.slice(0, SIGNUP_MAX_MEMBERS)) {
+        const lines = options
+          .map((label, optionIndex) => {
+            const variant = variants[Number(member.picks?.[optionIndex])];
+            return variant ? `**${label}** : ${variant}` : null;
+          })
+          .filter(Boolean);
+        if (member.note) lines.push(`✍️ « ${member.note} »`);
+        embed.addFields({
+          name: String(member.name || 'Membre').slice(0, 256),
+          value: (lines.join('\n') || '—').slice(0, 1024),
+        });
+      }
+      if (members.length > SIGNUP_MAX_MEMBERS) {
+        embed.setFooter({ text: `+ ${members.length - SIGNUP_MAX_MEMBERS} autre(s) réponse(s)` });
+      }
     }
-    if (members.length > SIGNUP_MAX_MEMBERS) {
-      embed.setFooter({ text: `+ ${members.length - SIGNUP_MAX_MEMBERS} autre(s) réponse(s)` });
-    }
+    embeds.push(embed);
   }
 
   const components = [];
-  if (!closed && options.length && variants.length) {
-    options.forEach((label, index) => {
+  if (!closed && variants.length) {
+    slice.forEach((label, offset) => {
+      const optionIndex = start + offset;
       const select = new StringSelectMenuBuilder()
-        .setCustomId(`kfans:${signup.flowId}:${signup.blockId}:${index}`)
-        .setPlaceholder(`${index + 1}. ${label}`.slice(0, 150))
+        .setCustomId(`kfans:${signup.flowId}:${signup.blockId}:${optionIndex}`)
+        .setPlaceholder(`${optionIndex + 1}. ${label}`.slice(0, 150))
         .setMinValues(1)
         .setMaxValues(1)
         .addOptions(variants.map((variant, variantIndex) => ({
@@ -92,49 +112,68 @@ export function signupPayload(signup) {
     });
   }
 
-  const buttons = [
-    new ButtonBuilder()
-      .setCustomId(`kfinfo:${signup.flowId}:${signup.blockId}`)
-      .setLabel('Info')
-      .setEmoji('📋')
-      .setStyle(ButtonStyle.Secondary),
-  ];
-  if (!closed) {
-    buttons.push(
+  if (index === 0) {
+    const buttons = [
       new ButtonBuilder()
-        .setCustomId(`kfnote:${signup.flowId}:${signup.blockId}`)
-        .setLabel('Écrire')
-        .setEmoji('✍️')
-        .setStyle(ButtonStyle.Primary),
-      new ButtonBuilder()
-        .setCustomId(`kfclose:${signup.flowId}:${signup.blockId}`)
-        .setLabel('Fin des résultats')
-        .setEmoji('🔒')
-        .setStyle(ButtonStyle.Danger),
-    );
+        .setCustomId(`kfinfo:${signup.flowId}:${signup.blockId}`)
+        .setLabel('Info')
+        .setEmoji('📋')
+        .setStyle(ButtonStyle.Secondary),
+    ];
+    if (!closed) {
+      buttons.push(
+        new ButtonBuilder()
+          .setCustomId(`kfnote:${signup.flowId}:${signup.blockId}`)
+          .setLabel('Écrire')
+          .setEmoji('✍️')
+          .setStyle(ButtonStyle.Primary),
+        new ButtonBuilder()
+          .setCustomId(`kfclose:${signup.flowId}:${signup.blockId}`)
+          .setLabel('Fin des résultats')
+          .setEmoji('🔒')
+          .setStyle(ButtonStyle.Danger),
+      );
+    }
+    components.push(new ActionRowBuilder().addComponents(...buttons));
   }
-  components.push(new ActionRowBuilder().addComponents(...buttons));
 
-  return { content: content.slice(0, 2000), embeds: [embed], components };
+  return { content: content.slice(0, 2000), embeds, components };
 }
 
 export function signupInfoPayload(signup, userId) {
   const options = readOptions(signup);
   const variants = readVariants(signup);
+  const members = answersOf(signup);
   const mine = signup?.answers?.[userId];
+  const results = options
+    .map((label, optionIndex) => {
+      const counts = new Map();
+      for (const member of members) {
+        const variant = variants[Number(member.picks?.[optionIndex])];
+        if (variant) counts.set(variant, (counts.get(variant) || 0) + 1);
+      }
+      const parts = [...counts.entries()].map(([variant, count]) => `${variant} : ${count}`);
+      return `**${label}** — ${parts.length ? parts.join(' · ') : 'aucune réponse'}`;
+    })
+    .join('\n');
   const embed = new EmbedBuilder()
     .setColor(0x7c5cff)
-    .setTitle(`Configuration · ${String(signup?.title || 'Inscription').slice(0, 200)}`)
+    .setTitle(`Informations · ${String(signup?.title || 'Inscription').slice(0, 200)}`)
     .setDescription(
-      [
-        String(signup?.description || '').trim(),
-        options.length ? options.map((label, index) => `**${index + 1}.** ${label}`).join('\n') : 'Aucune option configurée.',
-      ].filter(Boolean).join('\n\n').slice(0, 4096),
+      (String(signup?.info || signup?.description || '').trim() || 'Aucune information écrite dans la configuration.').slice(0, 4096),
     )
     .addFields(
       {
-        name: 'Variantes du menu',
+        name: 'Options',
+        value: options.length ? options.map((label, index) => `**${index + 1}.** ${label}`).join('\n').slice(0, 1024) : 'Aucune option',
+      },
+      {
+        name: 'Variantes',
         value: variants.length ? variants.map((variant) => `• ${variant}`).join('\n').slice(0, 1024) : 'Aucune variante',
+      },
+      {
+        name: 'Résultats par variante',
+        value: (results || 'Aucune option').slice(0, 1024),
       },
       {
         name: 'Durée',

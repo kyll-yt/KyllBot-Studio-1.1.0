@@ -496,6 +496,12 @@ function ensureBlockButtons(block) {
 }
 
 function flowOutputPairs(block) {
+  if (block.type === 'signup') {
+    return [
+      { branch: 'next', target: block.next || null, tone: 'ok', label: 'après envoi' },
+      { branch: 'closeNext', target: block.closeNext || null, tone: 'alt', label: 'fin des résultats' },
+    ];
+  }
   if (block.type === 'condition') {
     return [
       { branch: 'then', target: block.thenId || null, tone: 'ok', label: 'vrai' },
@@ -802,6 +808,7 @@ function flowNewBlock(type, x = 120, y = 120) {
         ping: '',
         options: 'Samedi 20h\nDimanche 18h',
         variants: '✅ Oui\n❌ Non\n❔ Peut-être',
+        info: '',
         closeNext: null,
       };
     case 'select':
@@ -1704,7 +1711,7 @@ function flowBlockRows(block) {
     case 'poll':
       return flowSummaryRows([['Question', block.question], ['Options', `${flowOptions(block.options).length} bouton(s)`], ['Durée', `${block.duration || 24} h`], ['Votes', block.multiple ? 'plusieurs choix' : 'un choix']]);
     case 'signup': {
-      const options = signupFilledLines(block, 'options').slice(0, 4);
+      const options = signupFilledLines(block, 'options').slice(0, 10);
       const variants = signupFilledLines(block, 'variants');
       return flowSummaryRows([
         ['Titre', block.title],
@@ -2647,9 +2654,9 @@ function renderSignupOptions(block) {
     title: 'Options',
     note: 'Chaque option reçoit son propre menu déroulant',
     placeholder: 'Ex : Samedi 20h',
-    max: 4,
+    max: 10,
   })}
-    <p class="hint">Discord limite un message à 5 rangées : 4 options maximum (un menu par option) + la rangée des boutons. Tape dans la case vide pour ajouter une option.</p>`;
+    <p class="hint">10 options maximum. Discord n’accepte que 5 rangées par message : le bot envoie 4 menus par message et crée automatiquement les messages suivants (le premier garde le ping, les résultats et les boutons). Tape dans la case vide pour ajouter une option.</p>`;
 }
 
 function renderSignupVariants(block) {
@@ -3212,13 +3219,14 @@ function renderNodeFieldsDirect(block) {
         ${nodeField('Titre', `<input class="input" ${bind('title')} value="${esc(block.title || '')}" placeholder="Inscription à l’événement">`)}
         ${nodeField('Description', `<textarea class="textarea" rows="2" ${bind('description')} placeholder="Explique ce que les membres doivent cocher.">${esc(block.description || '')}</textarea>`)}
         ${nodeField('Ping (rôles ou personnes, séparés par des virgules)', `<input class="input" ${bind('ping')} value="${esc(block.ping || '')}" placeholder="@Membres, @Kyll, <@&123456789012345678>">`)}
+        ${nodeField('Informations (affichées par le bouton 📋)', `<textarea class="textarea" rows="3" ${bind('info')} placeholder="Horaires, lieu, règles, ce que tu veux afficher dans le bouton Info…">${esc(block.info || '')}</textarea>`)}
         ${renderSignupOptions(block)}
         ${renderSignupVariants(block)}
         <div class="fld-row">
           ${nodeField('Sortie « continuer »', flowTargetSelect(bind('next'), block.id, block.next), 'grow')}
           ${nodeField('Sortie « fin des résultats »', flowTargetSelect(bind('closeNext'), block.id, block.closeNext), 'grow')}
         </div>
-        <p class="hint">Message envoyé : le ping et le texte principal, puis un menu déroulant par option, puis les boutons <b>📋 Info</b> (affiche cette configuration en lecture seule), <b>✍️ Écrire</b> (texte libre sauvegardé) et <b>🔒 Fin des résultats</b> (réservé au staff : ferme les menus et emprunte la sortie « fin des résultats »). La durée « Ouvert il y a … » se met à jour toute seule, et chaque personne a son encadré dans les résultats.</p>`;
+        <p class="hint">Message envoyé : le ping et le texte principal, puis un menu déroulant par option, puis les boutons <b>📋 Info</b> (affiche le texte « Informations » + les variantes et leurs résultats, en lecture seule), <b>✍️ Écrire</b> (texte libre sauvegardé) et <b>🔒 Fin des résultats</b> (réservé au staff : ferme les menus et emprunte la sortie « fin des résultats »). La durée « Ouvert il y a … » se met à jour toute seule, et chaque personne a son encadré dans les résultats.</p>`;
     case 'select':
       return `<div class="fld-row">
           ${nodeField('Salon', flowChannelSelect(bind('channel'), block.channel), 'grow')}
@@ -4210,6 +4218,7 @@ function startFlowConnect(event, port) {
 function setFlowLink(block, branch, targetId) {
   if (branch === 'then') block.thenId = targetId;
   else if (branch === 'else') block.elseId = targetId;
+  else if (branch === 'closeNext') block.closeNext = targetId;
   else if (branch.startsWith('button:')) {
     const button = ensureBlockButtons(block).find((entry) => entry.id === branch.slice(7));
     if (button) button.next = targetId;
@@ -4797,7 +4806,7 @@ for (const [key, field] of Object.entries(SIGNUP_LIST_FIELDS)) {
   onAction(`flow-add-signup-${field}`, (el) => {
     const block = flowNode(el.dataset.id);
     if (!block || block.type !== 'signup') return;
-    const max = field === 'options' ? 4 : 25;
+    const max = field === 'options' ? 10 : 25;
     if (signupFilledLines(block, field).length >= max) return toast(`${max} entrées maximum.`, 'error');
     const inputs = document.querySelectorAll(`[data-signup-${field}]`);
     const empty = inputs[inputs.length - 1];

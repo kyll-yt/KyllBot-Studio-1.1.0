@@ -850,8 +850,9 @@ function normalizeBlock(block) {
         title: str(block?.title, 120) || 'Inscription',
         description: str(block?.description, 600),
         ping: str(block?.ping, 200),
-        options: str(block?.options, 600) || 'Samedi 20h\nDimanche 18h',
+        options: str(block?.options, 1500) || 'Samedi 20h\nDimanche 18h',
         variants: str(block?.variants, 600) || '✅ Oui\n❌ Non\n❔ Peut-être',
+        info: str(block?.info, 1500),
         closeNext: str(block?.closeNext, 40) || null,
       };
     case 'select': {
@@ -2620,7 +2621,7 @@ export async function runFlow(flow, input = {}) {
         break;
       }
       case 'signup': {
-        const options = parseSignupOptions(block.options, 4).map((option) => interpolate(option, ctx, vars));
+        const options = parseSignupOptions(block.options, 10).map((option) => interpolate(option, ctx, vars));
         const variants = parseSignupOptions(block.variants, 25).map((variant) => interpolate(variant, ctx, vars));
         if (!options.length || !variants.length) {
           entry.detail = 'inscription · options ou variantes manquantes (bloc ignoré)';
@@ -2635,6 +2636,7 @@ export async function runFlow(flow, input = {}) {
           ping: interpolate(block.ping, ctx, vars),
           options,
           variants,
+          info: interpolate(block.info, ctx, vars),
           closeNext: block.closeNext || null,
         });
         entry.detail = `inscription · ${options.length} option(s) · ${variants.length} variante(s)`;
