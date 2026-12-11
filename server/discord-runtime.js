@@ -34,7 +34,7 @@ import { safeFetch } from './url-safety.js';
 import { activeDiscordServer, itemMatchesGuild, resolveDiscordServer, scopedServerId, upsertDiscordServer } from './discord.js';
 import { savedMessageHasEmbed } from './messages.js';
 import { POLL_MAX_OPTIONS, castPollVote, pollExpired, pollPayload, prunePolls } from './polls.js';
-import { draftSignup, pruneSignups, saveSignup, signupInfoPayload, signupPayload } from './signups.js';
+import { SIGNUP_MAX_OPTIONS, closeSignup, pruneSignups, setSignupAnswer, setSignupNote, signupInfoPayload, signupPayload } from './signups.js';
 import { scheduledMessageDue } from './scheduled.js';
 import { normalizePlanName } from './server-builder.js';
 import { addServicePenalty, applyServiceTokens, applyServiceTokensDeep, ensureServiceState, safeTimezone, serviceDisplayName, serviceEntry, servicePeriodLabel, serviceResetLabel, serviceTokens, serviceTotals } from './service.js';
@@ -3464,13 +3464,17 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
         }
         case 'signup': {
           const target = resolveChannel(guild, output.channel) || channel;
-          const options = (output.options || []).map((option) => String(option || '').trim()).filter(Boolean);
+          const options = (output.options || [])
+            .map((option) => String(option || '').trim())
+            .filter(Boolean)
+            .slice(0, SIGNUP_MAX_OPTIONS);
+          const variants = (output.variants || []).map((variant) => String(variant || '').trim()).filter(Boolean).slice(0, 25);
           if (!target || typeof target.send !== 'function') {
             log(runtime, 'warn', `Bloc « inscription » ignoré : aucun salon disponible pour le bloc ${output.blockId || '?'}.`);
             break;
           }
-          if (!options.length) {
-            log(runtime, 'warn', `Bloc « inscription » ignoré : aucune option (bloc ${output.blockId || '?'}).`);
+          if (!options.length || !variants.length) {
+            log(runtime, 'warn', `Bloc « inscription » ignoré : options ou variantes manquantes (bloc ${output.blockId || '?'}).`);
             break;
           }
           const ping = resolveSignupPing(guild, output.ping);
@@ -3484,8 +3488,10 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
             description: String(output.description || '').slice(0, 600),
             ping: ping.text,
             options: options.map((option) => option.slice(0, 100)),
-            entries: {},
-            drafts: {},
+            variants: variants.map((variant) => variant.slice(0, 100)),
+            answers: {},
+            closeNext: output.closeNext || null,
+            closed: false,
             createdAt: Date.now(),
           };
           const delivered = await target
@@ -4443,30 +4449,32 @@ async function handleInteraction(botId, interaction) {
     return;
   }
 
-  if (interaction.isStringSelectMenu() && interaction.customId.startsWith('kfpick:')) {
+  if (interaction.isStringSelectMenu() && interaction.customId.startsWith('kfans:')) {
+    const [, , , rawOption] = interaction.customId.split(':');
     const signup = bot.signups?.[interaction.message?.id];
     if (!signup) {
       await interaction.reply({ content: 'Cette inscription n’est plus disponible.', ephemeral: true }).catch(() => {});
       return;
     }
+    if (signup.closed) {
+      await interaction.reply({ content: 'Les résultats sont terminés, les menus sont fermés.', ephemeral: true }).catch(() => {});
+      return;
+    }
     const userName = member?.displayName || interaction.user?.globalName || interaction.user?.username || 'Membre';
-    const result = draftSignup(signup, {
+    const result = setSignupAnswer(signup, {
       userId: interaction.user?.id,
       userName,
-      picks: Array.isArray(interaction.values) ? interaction.values : [],
+      optionIndex: Number(rawOption),
+      variantIndex: Number(interaction.values?.[0]),
     });
     if (!result) {
-      await interaction.reply({ content: 'Sélection impossible.', ephemeral: true }).catch(() => {});
+      await interaction.reply({ content: 'Ce choix n’existe plus.', ephemeral: true }).catch(() => {});
       return;
     }
     persist();
+    await interaction.update(signupPayload(signup)).catch(() => {});
     await interaction
-      .reply({
-        content: result.labels.length
-          ? `Sélection : ${result.labels.map((label) => `**${label}**`).join(', ')}\nClique sur **Enregistrer** pour valider.`
-          : 'Aucune réponse sélectionnée. Clique sur **Enregistrer** pour effacer tes réponses.',
-        ephemeral: true,
-      })
+      .followUp({ content: `**${result.option}** : ${result.variant} ✅`, ephemeral: true })
       .catch(() => {});
     return;
   }
@@ -4772,6 +4780,37 @@ async function handleInteraction(botId, interaction) {
     if (!result.interactionUsed && !interaction.replied && !interaction.deferred) {
       await interaction.reply({ content: 'Vérification réussie ✅', ephemeral: true }).catch(() => {});
     }
+    return;
+  }
+
+  if (interaction.isModalSubmit() && interaction.customId.startsWith('kfnotemodal:')) {
+    const signup = bot.signups?.[interaction.message?.id];
+    if (!signup) {
+      await interaction.reply({ content: 'Cette inscription n’est plus disponible.', ephemeral: true }).catch(() => {});
+      return;
+    }
+    if (signup.closed) {
+      await interaction.reply({ content: 'Les résultats sont terminés.', ephemeral: true }).catch(() => {});
+      return;
+    }
+    const userName = member?.displayName || interaction.user?.globalName || interaction.user?.username || 'Membre';
+    const result = setSignupNote(signup, {
+      userId: interaction.user?.id,
+      userName,
+      note: interaction.fields.getTextInputValue('note'),
+    });
+    if (!result) {
+      await interaction.reply({ content: 'Enregistrement impossible.', ephemeral: true }).catch(() => {});
+      return;
+    }
+    persist();
+    await interaction.update(signupPayload(signup)).catch(() => {});
+    await interaction
+      .followUp({
+        content: result.note ? 'Note enregistrée ✅' : 'Note effacée ✅',
+        ephemeral: true,
+      })
+      .catch(() => {});
     return;
   }
 
@@ -5092,28 +5131,77 @@ async function handleInteraction(botId, interaction) {
       return;
     }
 
-    if (prefix === 'kfsave') {
+    if (prefix === 'kfnote') {
       const signup = bot.signups?.[interaction.message?.id];
       if (!signup) {
         await interaction.reply({ content: 'Cette inscription n’est plus disponible.', ephemeral: true }).catch(() => {});
         return;
       }
-      const userName = member?.displayName || interaction.user?.globalName || interaction.user?.username || 'Membre';
-      const result = saveSignup(signup, { userId: interaction.user?.id, userName });
-      if (!result) {
-        await interaction.reply({ content: 'Enregistrement impossible.', ephemeral: true }).catch(() => {});
+      if (signup.closed) {
+        await interaction.reply({ content: 'Les résultats sont terminés.', ephemeral: true }).catch(() => {});
+        return;
+      }
+      const previous = String(signup.answers?.[interaction.user?.id]?.note || '');
+      const modal = new ModalBuilder()
+        .setCustomId(`kfnotemodal:${flowId}:${blockId}`)
+        .setTitle('Ta réponse libre')
+        .addComponents(
+          new ActionRowBuilder().addComponents(
+            new TextInputBuilder()
+              .setCustomId('note')
+              .setLabel('Écris ce que tu veux')
+              .setStyle(TextInputStyle.Paragraph)
+              .setMaxLength(1000)
+              .setRequired(false)
+              .setValue(previous.slice(0, 1000)),
+          ),
+        );
+      await interaction.showModal(modal).catch(() => {});
+      return;
+    }
+
+    if (prefix === 'kfclose') {
+      const signup = bot.signups?.[interaction.message?.id];
+      if (!signup) {
+        await interaction.reply({ content: 'Cette inscription n’est plus disponible.', ephemeral: true }).catch(() => {});
+        return;
+      }
+      const permissions = member?.permissions;
+      const staff = Boolean(
+        permissions?.has?.(PermissionsBitField.Flags.Administrator)
+        || permissions?.has?.(PermissionsBitField.Flags.ManageGuild)
+        || permissions?.has?.(PermissionsBitField.Flags.ManageMessages),
+      );
+      if (!staff) {
+        await interaction.reply({ content: 'Seul le staff peut terminer les résultats.', ephemeral: true }).catch(() => {});
+        return;
+      }
+      if (!closeSignup(signup)) {
+        await interaction.reply({ content: 'Les résultats sont déjà terminés.', ephemeral: true }).catch(() => {});
         return;
       }
       persist();
       await interaction.update(signupPayload(signup)).catch(() => {});
       await interaction
-        .followUp({
-          content: result.labels.length
-            ? `Enregistré ✅ ${result.labels.map((label) => `**${label}**`).join(', ')}`
-            : 'Enregistré ✅ aucune réponse sélectionnée.',
-          ephemeral: true,
-        })
+        .followUp({ content: '🔒 Résultats terminés, les menus sont fermés.', ephemeral: true })
         .catch(() => {});
+      const block = (flow.blocks || []).find((entry) => entry.id === signup.blockId);
+      const nextId = block?.closeNext || signup.closeNext;
+      if (nextId) {
+        await executeFlow({
+          bot,
+          ws,
+          flow,
+          guild,
+          member,
+          channel,
+          message: null,
+          interaction,
+          startBlock: nextId,
+          vars: {},
+        });
+        bumpFlow(ws, bot, flow, 'discord:signup-close', interaction.user);
+      }
       return;
     }
 

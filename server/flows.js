@@ -850,7 +850,9 @@ function normalizeBlock(block) {
         title: str(block?.title, 120) || 'Inscription',
         description: str(block?.description, 600),
         ping: str(block?.ping, 200),
-        options: str(block?.options, 1500) || 'Samedi 20h\nDimanche 18h',
+        options: str(block?.options, 600) || 'Samedi 20h\nDimanche 18h',
+        variants: str(block?.variants, 600) || '✅ Oui\n❌ Non\n❔ Peut-être',
+        closeNext: str(block?.closeNext, 40) || null,
       };
     case 'select': {
       const labels = String(block?.options || '')
@@ -1282,8 +1284,12 @@ function normalizeGraph(rawBlocks, rawStart) {
     for (const button of block.buttons || []) {
       button.next = ids.has(button.next) && button.next !== block.id ? button.next : null;
     }
-    for (const variant of block.variants || []) {
+    for (const variant of Array.isArray(block.variants) ? block.variants : []) {
+      if (!variant || typeof variant !== 'object') continue;
       variant.next = ids.has(variant.next) && variant.next !== block.id ? variant.next : null;
+    }
+    if ('closeNext' in block) {
+      block.closeNext = ids.has(block.closeNext) && block.closeNext !== block.id ? block.closeNext : null;
     }
     if (Array.isArray(block.optionTargets)) {
       block.optionTargets = block.optionTargets.map((target) =>
@@ -1300,7 +1306,8 @@ function normalizeGraph(rawBlocks, rawStart) {
         block.thenId,
         block.elseId,
         ...(block.buttons || []).map((button) => button.next),
-        ...(block.variants || []).map((variant) => variant.next),
+        ...(Array.isArray(block.variants) ? block.variants : []).map((variant) => (variant && typeof variant === 'object' ? variant.next : null)),
+        block.closeNext,
       ]).filter(Boolean),
     );
     start = (graph.blocks.find((block) => !incoming.has(block.id)) || graph.blocks[0]).id;
@@ -2613,9 +2620,10 @@ export async function runFlow(flow, input = {}) {
         break;
       }
       case 'signup': {
-        const options = parseSignupOptions(block.options).map((option) => interpolate(option, ctx, vars));
-        if (!options.length) {
-          entry.detail = 'inscription · aucune option (bloc ignoré)';
+        const options = parseSignupOptions(block.options, 4).map((option) => interpolate(option, ctx, vars));
+        const variants = parseSignupOptions(block.variants, 25).map((variant) => interpolate(variant, ctx, vars));
+        if (!options.length || !variants.length) {
+          entry.detail = 'inscription · options ou variantes manquantes (bloc ignoré)';
           break;
         }
         outputs.push({
@@ -2626,8 +2634,10 @@ export async function runFlow(flow, input = {}) {
           description: interpolate(block.description, ctx, vars),
           ping: interpolate(block.ping, ctx, vars),
           options,
+          variants,
+          closeNext: block.closeNext || null,
         });
-        entry.detail = `inscription · ${options.length} option(s)`;
+        entry.detail = `inscription · ${options.length} option(s) · ${variants.length} variante(s)`;
         break;
       }
       case 'pages': {
