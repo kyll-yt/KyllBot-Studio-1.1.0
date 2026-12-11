@@ -1670,6 +1670,28 @@ function formSlug(title) {
 
 // Clés écrites pour un champ : nom brut, `form.<champ>` (compatibilité) et
 // `form.<formulaire>.<champ>` (une variable par formulaire).
+async function advanceModalPage({ interaction, flow, block, nextPage, pages, guild = null, onWarn = null }) {
+  if (typeof interaction?.showModal === 'function') {
+    try {
+      const { modal } = buildModal(flow, block, nextPage, guild);
+      await interaction.showModal(modal);
+      return true;
+    } catch (error) {
+      if (onWarn) onWarn(`Formulaire page ${nextPage + 1} : ${error.message}`);
+    }
+  }
+  const button = new ButtonBuilder()
+    .setCustomId(`kfmodalnext:${flow.id}:${block.id}:${nextPage}`)
+    .setLabel(`Continuer (${nextPage + 1}/${pages})`)
+    .setStyle(ButtonStyle.Primary);
+  await interaction.reply({
+    content: `Formulaire page ${nextPage}/${pages} enregistrée ✅ Clique sur « Continuer » pour la page ${nextPage + 1}/${pages}.`,
+    components: [new ActionRowBuilder().addComponents(button)],
+    ephemeral: true,
+  });
+  return false;
+}
+
 function modalVariableKeys(block, field) {
   return [field.key, `form.${field.key}`, `form.${formSlug(block?.title)}.${field.key}`];
 }
@@ -4557,18 +4579,17 @@ async function handleInteraction(botId, interaction) {
         },
         900,
       );
-      const { modal: nextModal } = buildModal(flow, block, nextPage, guild);
-      const opened = await interaction.showModal(nextModal).then(() => true).catch(() => false);
-      if (opened) return;
-      const button = new ButtonBuilder()
-        .setCustomId(`kfmodalnext:${flowId}:${blockId}:${nextPage}`)
-        .setLabel(`Continuer (${nextPage + 1}/${pages})`)
-        .setStyle(ButtonStyle.Primary);
-      await interaction.reply({
-        content: `Formulaire ${nextPage + 1}/${pages} : clique pour compléter la suite.`,
-        components: [new ActionRowBuilder().addComponents(button)],
-        ephemeral: true,
-      }).catch(() => {});
+      // discord.js n'expose pas showModal() sur une interaction de formulaire :
+      // on enchaîne les pages avec un bouton éphémère.
+      await advanceModalPage({
+        interaction,
+        flow,
+        block,
+        nextPage,
+        pages,
+        guild,
+        onWarn: (message) => log(runtime, 'warn', message),
+      }).catch((error) => log(runtime, 'warn', `Formulaire page ${nextPage + 1} : ${error.message}`));
       return;
     }
     const vars = {
@@ -4582,18 +4603,29 @@ async function handleInteraction(botId, interaction) {
       await interaction.reply({ content: 'Formulaire reçu ✅', ephemeral: true }).catch(() => {});
       return;
     }
-    const result = await executeFlow({
-      bot,
-      ws,
-      flow,
-      guild,
-      member,
-      channel,
-      message: null,
-      interaction,
-      startBlock: nextBlock,
-      vars,
-    });
+    let result;
+    try {
+      result = await executeFlow({
+        bot,
+        ws,
+        flow,
+        guild,
+        member,
+        channel,
+        message: null,
+        interaction,
+        startBlock: nextBlock,
+        vars,
+      });
+    } catch (error) {
+      log(runtime, 'error', `Formulaire : suite du flux impossible (${error.message}).`);
+      if (!interaction.replied && !interaction.deferred) {
+        await interaction
+          .reply({ content: `Formulaire reçu ✅ mais la suite du flux a échoué : ${error.message}`, ephemeral: true })
+          .catch(() => {});
+      }
+      return;
+    }
     bumpFlow(ws, bot, flow, 'discord:modal', interaction.user);
     if (!result.interactionUsed && !interaction.replied && !interaction.deferred) {
       await interaction.reply({ content: 'Formulaire reçu ✅', ephemeral: true }).catch(() => {});
@@ -4859,8 +4891,15 @@ async function handleInteraction(botId, interaction) {
         },
         900,
       );
-      const { modal } = buildModal(flow, block, page, guild);
-      await interaction.showModal(modal);
+      try {
+        const { modal } = buildModal(flow, block, page, guild);
+        await interaction.showModal(modal);
+      } catch (error) {
+        log(runtime, 'warn', `Formulaire page ${page + 1} : ${error.message}`);
+        await interaction
+          .reply({ content: `Impossible d’ouvrir la page ${page + 1} du formulaire : ${error.message}`, ephemeral: true })
+          .catch(() => {});
+      }
       return;
     }
 
@@ -6566,4 +6605,4 @@ export async function shutdownBots() {
 
 export { getBotContext };
 
-export { buildModal, buildServicePenaltyModal, parseModalFields, executeFlow, modalVariableKeys };
+export { advanceModalPage, buildModal, buildServicePenaltyModal, parseModalFields, executeFlow, modalVariableKeys };

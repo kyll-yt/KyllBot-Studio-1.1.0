@@ -282,3 +282,7 @@
 - Envoi : `server/discord-runtime.js`, `case 'signup'` ; le ping est résolu par `resolveSignupPing` (IDs, `@everyone`, noms de rôles puis de membres) avec `allowedMentions` explicites.
 - Clics : `custom_id` `kfsign:<flowId>:<blockId>:<option>x<place>` → `bot.signups[messageId]`, puis `interaction.update(signupPayload(...))` ; le pied affiche `Envoyé <t:…:R>` (durée auto-actualisée par Discord).
 - Front : entrée palette `signup` (`views-flows.js`) + éditeur avec salon, titre, description, ping, options.
+
+### Formulaire multi-pages (piège discord.js)
+- `ModalSubmitInteraction` n'a **pas** de `showModal()` : impossible d'enchaîner deux modals depuis une soumission. `advanceModalPage()` (exporté par `server/discord-runtime.js`) répond avec un bouton éphémère `kfmodalnext:<flowId>:<blockId>:<page>` qui ouvre la page suivante.
+- Tester ce chemin : `node` + `typeof ModalSubmitInteraction.prototype.showModal === 'undefined'` ; le helper doit retourner `false` et envoyer le bouton.
