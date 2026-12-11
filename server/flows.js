@@ -850,7 +850,7 @@ function normalizeBlock(block) {
         title: str(block?.title, 120) || 'Inscription',
         description: str(block?.description, 600),
         ping: str(block?.ping, 200),
-        options: str(block?.options, 800) || 'Samedi 20h | 4\nDimanche 18h | 4',
+        options: str(block?.options, 1500) || 'Samedi 20h\nDimanche 18h',
       };
     case 'select': {
       const labels = String(block?.options || '')
@@ -2613,10 +2613,7 @@ export async function runFlow(flow, input = {}) {
         break;
       }
       case 'signup': {
-        const options = parseSignupOptions(block.options).map((option) => ({
-          label: interpolate(option.label, ctx, vars),
-          places: option.places,
-        }));
+        const options = parseSignupOptions(block.options).map((option) => interpolate(option, ctx, vars));
         if (!options.length) {
           entry.detail = 'inscription · aucune option (bloc ignoré)';
           break;

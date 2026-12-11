@@ -57,7 +57,7 @@ const FLOW_BLOCKS = {
   image: { label: 'Image / GIF', icon: 'file', tone: 'cyan', group: 'message', hint: 'Envoie une image ou un GIF' },
   music: { label: 'Musique', icon: 'music', tone: 'pink', group: 'technique', hint: 'Joue un son en vocal ou en privé' },
   poll: { label: 'Sondage', icon: 'chart', tone: 'amber', group: 'interaction', hint: 'Sondage à boutons avec pourcentages en direct' },
-  signup: { label: 'Inscription', icon: 'check', tone: 'green', group: 'interaction', hint: 'Ping un rôle ou une personne, puis des places à cocher par option' },
+  signup: { label: 'Inscription', icon: 'check', tone: 'green', group: 'interaction', hint: 'Un menu à choix multiple : chaque membre enregistre ses réponses, affichées dans son encadré' },
   select: { label: 'Menu déroulant', icon: 'cursor', tone: 'violet', group: 'interaction', hint: 'Menu de choix interactif' },
   pages: { label: 'Pages', icon: 'layers', tone: 'violet', group: 'interaction', hint: 'Embed multi-pages avec navigation' },
   hierarchy: { label: 'Hiérarchie', icon: 'users', tone: 'green', group: 'gestion', hint: 'Membres par rôle, plusieurs rôles par page, actualisée' },
@@ -798,9 +798,9 @@ function flowNewBlock(type, x = 120, y = 120) {
         ...base,
         channel: '',
         title: 'Inscription',
-        description: 'Coche une place pour t’inscrire. Clique à nouveau pour la libérer.',
+        description: 'Choisis une ou plusieurs réponses dans le menu, puis clique sur Enregistrer.',
         ping: '',
-        options: 'Samedi 20h | 4\nDimanche 18h | 4',
+        options: 'Samedi 20h\nDimanche 18h',
       };
     case 'select':
       return { ...base, channel: '', placeholder: 'Choisissez…', options: 'Option 1\nOption 2', optionTargets: [], min: 1, max: 1 };
@@ -1705,14 +1705,11 @@ function flowBlockRows(block) {
       const options = String(block.options || '')
         .split(/\r?\n/)
         .map((line) => line.trim())
-        .filter(Boolean);
-      const places = options.reduce((sum, line) => {
-        const raw = Number.parseInt(String(line.split('|')[1] || '1').trim(), 10) || 1;
-        return sum + Math.min(Math.max(raw, 1), 10);
-      }, 0);
+        .filter(Boolean)
+        .slice(0, 25);
       return flowSummaryRows([
         ['Titre', block.title],
-        ['Options', `${options.length} · ${places} place(s)`],
+        ['Réponses', `${options.length} · choix multiple`],
         ['Ping', block.ping || 'personne'],
       ]);
     }
@@ -3163,8 +3160,8 @@ function renderNodeFieldsDirect(block) {
         ${nodeField('Titre', `<input class="input" ${bind('title')} value="${esc(block.title || '')}" placeholder="Inscription à l’événement">`)}
         ${nodeField('Description', `<textarea class="textarea" rows="2" ${bind('description')} placeholder="Explique ce que les membres doivent cocher.">${esc(block.description || '')}</textarea>`)}
         ${nodeField('Ping (rôles ou personnes, séparés par des virgules)', `<input class="input" ${bind('ping')} value="${esc(block.ping || '')}" placeholder="@Membres, @Kyll, <@&123456789012345678>">`)}
-        ${nodeField('Options (une par ligne : Nom | nombre de places)', `<textarea class="textarea" rows="4" ${bind('options')} placeholder="Samedi 20h | 4\nDimanche 18h | 2">${esc(block.options || '')}</textarea>`)}
-        <p class="hint">Le bot envoie le message dans le salon choisi et mentionne les rôles/personnes indiqués. Chaque option affiche ses places en cases à cocher : 4 places donnent un carré 2×2. Un clic inscrit le membre (son nom est écrit et sauvegardé), un second clic libère la place. Les variables <b>{{…}}</b> marchent dans tous les champs, et le pied du message indique depuis combien de temps il a été envoyé.</p>`;
+        ${nodeField('Réponses possibles (une par ligne)', `<textarea class="textarea" rows="5" ${bind('options')} placeholder="Samedi 20h\nDimanche 18h\nJe ne peux pas">${esc(block.options || '')}</textarea>`)}
+        <p class="hint">Un menu déroulant liste ces réponses : chaque membre en coche une ou plusieurs, puis clique sur <b>Enregistrer</b> (confirmation « Enregistré ✅ »). Ses réponses apparaissent dans son propre encadré, séparé de celles des autres. Les variables <b>{{…}}</b> marchent dans tous les champs. 25 réponses maximum.</p>`;
     case 'select':
       return `<div class="fld-row">
           ${nodeField('Salon', flowChannelSelect(bind('channel'), block.channel), 'grow')}

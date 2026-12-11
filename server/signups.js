@@ -1,95 +1,105 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, StringSelectMenuBuilder } from 'discord.js';
 
-export const SIGNUP_MAX_OPTIONS = 8;
-export const SIGNUP_MAX_SLOTS = 10;
-const SIGNUP_MAX_ROWS = 5;
+export const SIGNUP_MAX_OPTIONS = 25;
+const SIGNUP_MAX_ENTRIES = 25;
 const SIGNUP_RETENTION_MS = 30 * 864e5;
 const SIGNUP_MAX_STORED = 200;
 
 export function parseSignupOptions(text) {
-  return String(text || '')
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .slice(0, SIGNUP_MAX_OPTIONS)
-    .map((line) => {
-      const [rawLabel, rawPlaces] = line.split('|');
-      const places = Math.min(Math.max(Number.parseInt(String(rawPlaces || '1').trim(), 10) || 1, 1), SIGNUP_MAX_SLOTS);
-      return { label: rawLabel.trim().slice(0, 80) || 'Option', places };
-    })
-    .filter((option) => option.label);
+  const seen = new Set();
+  const options = [];
+  for (const line of String(text || '').split(/\r?\n/)) {
+    const label = line.trim().slice(0, 100);
+    const key = label.toLowerCase();
+    if (!label || seen.has(key)) continue;
+    seen.add(key);
+    options.push(label);
+    if (options.length >= SIGNUP_MAX_OPTIONS) break;
+  }
+  return options;
 }
 
-export function signupTotals(signup) {
-  let taken = 0;
-  let total = 0;
-  for (const option of Array.isArray(signup?.options) ? signup.options : []) {
-    const slots = Array.isArray(option.slots) ? option.slots : [];
-    total += slots.length;
-    taken += slots.filter(Boolean).length;
-  }
-  return { taken, total };
+function signupOptions(signup) {
+  return (Array.isArray(signup?.options) ? signup.options : [])
+    .map((option) => String(typeof option === 'string' ? option : option?.label || '').trim())
+    .filter(Boolean);
 }
 
 export function signupPayload(signup) {
-  const options = Array.isArray(signup?.options) ? signup.options : [];
-  const lines = options.map((option, index) => {
-    const slots = Array.isArray(option.slots) ? option.slots : [];
-    const names = slots.filter(Boolean).map((slot) => `\`${String(slot.name || 'Membre').slice(0, 24)}\``);
-    const head = `**${index + 1}. ${option.label}** — ${slots.filter(Boolean).length}/${slots.length}`;
-    return `${head}\n${names.length ? names.join(' · ') : '-# aucune inscription'}`;
-  });
-
-  const { taken, total } = signupTotals(signup);
-  const header = [String(signup?.ping || '').trim(), `**${signup?.title || 'Inscription'}**`].filter(Boolean).join('\n');
-  const body = signup?.description ? `${header}\n${signup.description}` : header;
+  const options = signupOptions(signup);
+  const entries = Object.entries(signup?.entries && typeof signup.entries === 'object' ? signup.entries : {})
+    .map(([id, entry]) => ({ id, ...entry }));
   const sentAt = Math.floor((Number(signup?.createdAt) || Date.now()) / 1000);
-  const footer = `-# Envoyé <t:${sentAt}:R> · ${taken}/${total} place(s) prise(s)`;
+  const header = [String(signup?.ping || '').trim(), `**${signup?.title || 'Inscription'}**`, String(signup?.description || '').trim()]
+    .filter(Boolean)
+    .join('\n');
+  const content = `${header}\n-# Envoyé <t:${sentAt}:R> · ${entries.length} réponse(s) enregistrée(s)`;
+
+  const embed = new EmbedBuilder().setColor(0x7c5cff);
+  if (!entries.length) {
+    const possible = options.length ? `\n\n**Réponses possibles** : ${options.join(' · ')}` : '';
+    embed.setDescription(
+      `Aucune réponse enregistrée. Choisis une ou plusieurs réponses dans le menu, puis clique sur **Enregistrer**.${possible}`.slice(0, 2048),
+    );
+  } else {
+    embed.setTitle('Réponses');
+    for (const entry of entries.slice(0, SIGNUP_MAX_ENTRIES)) {
+      const picks = (Array.isArray(entry.picks) ? entry.picks : [])
+        .map((index) => options[Number(index)])
+        .filter(Boolean);
+      embed.addFields({
+        name: String(entry.name || 'Membre').slice(0, 256),
+        value: (picks.length ? picks.map((label) => `✅ ${label}`).join('\n') : '—').slice(0, 1024),
+      });
+    }
+    if (entries.length > SIGNUP_MAX_ENTRIES) {
+      embed.setFooter({ text: `+ ${entries.length - SIGNUP_MAX_ENTRIES} autre(s) réponse(s)` });
+    }
+  }
 
   const components = [];
-  let truncated = false;
-  for (const [index, option] of options.entries()) {
-    const slots = Array.isArray(option.slots) ? option.slots : [];
-    const columns = Math.min(5, Math.max(1, Math.ceil(Math.sqrt(slots.length))));
-    for (let start = 0; start < slots.length; start += columns) {
-      if (components.length >= SIGNUP_MAX_ROWS) {
-        truncated = true;
-        break;
-      }
-      const row = new ActionRowBuilder();
-      slots.slice(start, start + columns).forEach((slot, offset) => {
-        const position = start + offset;
-        row.addComponents(
-          new ButtonBuilder()
-            .setCustomId(`kfsign:${signup.flowId}:${signup.blockId}:${index}x${position}`.slice(0, 100))
-            .setLabel(slot ? `✅ ${String(slot.name || 'Membre').slice(0, 60)}` : `⬜ ${position + 1}`)
-            .setStyle(slot ? ButtonStyle.Success : ButtonStyle.Secondary),
-        );
-      });
-      components.push(row);
-    }
-    if (truncated) break;
+  if (options.length) {
+    const select = new StringSelectMenuBuilder()
+      .setCustomId(`kfpick:${signup.flowId}:${signup.blockId}`)
+      .setPlaceholder('Choisis une ou plusieurs réponses…')
+      .setMinValues(0)
+      .setMaxValues(Math.min(options.length, SIGNUP_MAX_OPTIONS))
+      .addOptions(options.map((label, index) => ({ label: label.slice(0, 100), value: String(index) })));
+    const save = new ButtonBuilder()
+      .setCustomId(`kfsave:${signup.flowId}:${signup.blockId}`)
+      .setLabel('Enregistrer')
+      .setEmoji('💾')
+      .setStyle(ButtonStyle.Success);
+    components.push(new ActionRowBuilder().addComponents(select), new ActionRowBuilder().addComponents(save));
   }
 
-  const note = truncated ? '\n-# Certaines places ne sont pas affichées (limite de 5 rangées Discord).' : '';
-  return { content: `${body}\n\n${lines.join('\n')}\n${footer}${note}`.slice(0, 2000), components };
+  return { content: content.slice(0, 2000), embeds: [embed], components };
 }
 
-export function claimSignupSlot(signup, { optionIndex, slotIndex, userId, userName }) {
-  const option = signup?.options?.[optionIndex];
-  const slots = Array.isArray(option?.slots) ? option.slots : null;
-  if (!slots || !Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= slots.length) return null;
+export function draftSignup(signup, { userId, userName, picks }) {
+  if (!signup || !userId) return null;
+  const options = signupOptions(signup);
+  const clean = [...new Set(
+    (Array.isArray(picks) ? picks : [])
+      .map((value) => Number(value))
+      .filter((index) => Number.isInteger(index) && index >= 0 && index < options.length),
+  )].sort((a, b) => a - b);
+  if (!signup.drafts || typeof signup.drafts !== 'object') signup.drafts = {};
+  signup.drafts[userId] = { name: String(userName || 'Membre').slice(0, 80), picks: clean, at: Date.now() };
+  return { picks: clean, labels: clean.map((index) => options[index]) };
+}
 
-  const current = slots[slotIndex];
-  if (current) {
-    if (current.id !== userId) return { error: 'taken' };
-    slots[slotIndex] = null;
-    return { action: 'released', option: option.label, position: slotIndex + 1 };
-  }
-  if (slots.some((slot) => slot && slot.id === userId)) return { error: 'already' };
-
-  slots[slotIndex] = { id: userId, name: String(userName || 'Membre').slice(0, 40), at: Date.now() };
-  return { action: 'claimed', option: option.label, position: slotIndex + 1 };
+export function saveSignup(signup, { userId, userName }) {
+  if (!signup || !userId) return null;
+  const options = signupOptions(signup);
+  if (!signup.entries || typeof signup.entries !== 'object') signup.entries = {};
+  const draft = signup.drafts?.[userId];
+  const previous = signup.entries[userId];
+  const picks = [...(draft?.picks || previous?.picks || [])];
+  const name = String(userName || draft?.name || previous?.name || 'Membre').slice(0, 80);
+  if (draft) delete signup.drafts[userId];
+  signup.entries[userId] = { name, picks, at: Date.now() };
+  return { picks, labels: picks.map((index) => options[index]).filter(Boolean) };
 }
 
 export function pruneSignups(bot, now = Date.now()) {

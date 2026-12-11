@@ -277,11 +277,12 @@
 - Nécessite `RESEND_API_KEY` ou SMTP pour un envoi réel ; `resetCode` dans `/api/auth/config` indique si le parcours peut aboutir.
 
 ### Bloc « Inscription » (flux Discord)
-- `server/signups.js` : `parseSignupOptions` (`Nom | places` par ligne, 8 options max, 10 places max), `signupPayload` (message + boutons en grille carrée), `claimSignupSlot` (inscription / libération, une place par membre et par option), `pruneSignups` (30 jours, 200 messages).
+- `server/signups.js` : `parseSignupOptions` (une réponse par ligne, doublons retirés, 25 max), `signupPayload` (contenu + embed « une case par personne » + menu multi-choix + bouton Enregistrer), `draftSignup` (sélection en cours, `signup.drafts[userId]`), `saveSignup` (valide la sélection dans `signup.entries[userId]`), `pruneSignups` (30 jours, 200 messages).
 - Champs du bloc (`sanitizeFlow`) : `channel`, `title`, `description`, `ping`, `options` — variables `{{…}}` interpolées au lancement (`runFlow`, `case 'signup'`).
 - Envoi : `server/discord-runtime.js`, `case 'signup'` ; le ping est résolu par `resolveSignupPing` (IDs, `@everyone`, noms de rôles puis de membres) avec `allowedMentions` explicites.
-- Clics : `custom_id` `kfsign:<flowId>:<blockId>:<option>x<place>` → `bot.signups[messageId]`, puis `interaction.update(signupPayload(...))` ; le pied affiche `Envoyé <t:…:R>` (durée auto-actualisée par Discord).
-- Front : entrée palette `signup` (`views-flows.js`) + éditeur avec salon, titre, description, ping, options.
+- Interactions : menu `kfpick:<flowId>:<blockId>` (réponse éphémère listant la sélection) puis bouton `kfsave:<flowId>:<blockId>` (`interaction.update(signupPayload(...))` + « Enregistré ✅ »). Les anciens boutons `kfsign:` répondent qu'il faut renvoyer le bloc.
+- Front : entrée palette `signup` (`views-flows.js`) + éditeur salon / titre / description / ping / réponses possibles.
+- Délai des formulaires (`pendingModals`) : 30 min.
 
 ### Formulaire multi-pages (piège discord.js)
 - `ModalSubmitInteraction` n'a **pas** de `showModal()` : impossible d'enchaîner deux modals depuis une soumission. `advanceModalPage()` (exporté par `server/discord-runtime.js`) répond avec un bouton éphémère `kfmodalnext:<flowId>:<blockId>:<page>` qui ouvre la page suivante.

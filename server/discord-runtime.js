@@ -34,7 +34,7 @@ import { safeFetch } from './url-safety.js';
 import { activeDiscordServer, itemMatchesGuild, resolveDiscordServer, scopedServerId, upsertDiscordServer } from './discord.js';
 import { savedMessageHasEmbed } from './messages.js';
 import { POLL_MAX_OPTIONS, castPollVote, pollExpired, pollPayload, prunePolls } from './polls.js';
-import { claimSignupSlot, pruneSignups, signupPayload } from './signups.js';
+import { draftSignup, pruneSignups, saveSignup, signupPayload } from './signups.js';
 import { scheduledMessageDue } from './scheduled.js';
 import { normalizePlanName } from './server-builder.js';
 import { addServicePenalty, applyServiceTokens, applyServiceTokensDeep, ensureServiceState, safeTimezone, serviceDisplayName, serviceEntry, servicePeriodLabel, serviceResetLabel, serviceTokens, serviceTotals } from './service.js';
@@ -3464,7 +3464,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
         }
         case 'signup': {
           const target = resolveChannel(guild, output.channel) || channel;
-          const options = (output.options || []).filter((option) => option.label && Number(option.places) > 0);
+          const options = (output.options || []).map((option) => String(option || '').trim()).filter(Boolean);
           if (!target || typeof target.send !== 'function') {
             log(runtime, 'warn', `Bloc « inscription » ignoré : aucun salon disponible pour le bloc ${output.blockId || '?'}.`);
             break;
@@ -3483,10 +3483,9 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
             title: String(output.title || 'Inscription').slice(0, 200),
             description: String(output.description || '').slice(0, 600),
             ping: ping.text,
-            options: options.map((option) => ({
-              label: String(option.label).slice(0, 80),
-              slots: Array.from({ length: Math.min(Math.max(Number(option.places) || 1, 1), 10) }, () => null),
-            })),
+            options: options.map((option) => option.slice(0, 100)),
+            entries: {},
+            drafts: {},
             createdAt: Date.now(),
           };
           const delivered = await target
@@ -3662,7 +3661,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
               userId: user?.id,
               channelId: channel?.id,
             },
-            900,
+            1800,
           );
           if (interaction && !interaction.replied && !interaction.deferred) {
             try {
@@ -4444,6 +4443,34 @@ async function handleInteraction(botId, interaction) {
     return;
   }
 
+  if (interaction.isStringSelectMenu() && interaction.customId.startsWith('kfpick:')) {
+    const signup = bot.signups?.[interaction.message?.id];
+    if (!signup) {
+      await interaction.reply({ content: 'Cette inscription n’est plus disponible.', ephemeral: true }).catch(() => {});
+      return;
+    }
+    const userName = member?.displayName || interaction.user?.globalName || interaction.user?.username || 'Membre';
+    const result = draftSignup(signup, {
+      userId: interaction.user?.id,
+      userName,
+      picks: Array.isArray(interaction.values) ? interaction.values : [],
+    });
+    if (!result) {
+      await interaction.reply({ content: 'Sélection impossible.', ephemeral: true }).catch(() => {});
+      return;
+    }
+    persist();
+    await interaction
+      .reply({
+        content: result.labels.length
+          ? `Sélection : ${result.labels.map((label) => `**${label}**`).join(', ')}\nClique sur **Enregistrer** pour valider.`
+          : 'Aucune réponse sélectionnée. Clique sur **Enregistrer** pour effacer tes réponses.',
+        ephemeral: true,
+      })
+      .catch(() => {});
+    return;
+  }
+
   if (interaction.isStringSelectMenu() && interaction.customId.startsWith('kfsel:')) {
     const [, flowId, blockId] = interaction.customId.split(':');
     const flow = (bot.flows || []).find((entry) => entry.id === flowId);
@@ -4577,7 +4604,7 @@ async function handleInteraction(botId, interaction) {
           userId: interaction.user.id,
           channelId: interaction.channelId,
         },
-        900,
+        1800,
       );
       // discord.js n'expose pas showModal() sur une interaction de formulaire :
       // on enchaîne les pages avec un bouton éphémère.
@@ -4889,7 +4916,7 @@ async function handleInteraction(botId, interaction) {
           userId: interaction.user.id,
           channelId: interaction.channelId,
         },
-        900,
+        1800,
       );
       try {
         const { modal } = buildModal(flow, block, page, guild);
@@ -5065,42 +5092,35 @@ async function handleInteraction(botId, interaction) {
       return;
     }
 
-    if (prefix === 'kfsign') {
+    if (prefix === 'kfsave') {
       const signup = bot.signups?.[interaction.message?.id];
       if (!signup) {
         await interaction.reply({ content: 'Cette inscription n’est plus disponible.', ephemeral: true }).catch(() => {});
         return;
       }
-      const [rawOption, rawSlot] = String(rawIndex || '').split('x');
       const userName = member?.displayName || interaction.user?.globalName || interaction.user?.username || 'Membre';
-      const result = claimSignupSlot(signup, {
-        optionIndex: Number(rawOption),
-        slotIndex: Number(rawSlot),
-        userId: interaction.user?.id,
-        userName,
-      });
+      const result = saveSignup(signup, { userId: interaction.user?.id, userName });
       if (!result) {
-        await interaction.reply({ content: 'Cette place n’existe plus.', ephemeral: true }).catch(() => {});
-        return;
-      }
-      if (result.error === 'taken') {
-        await interaction.reply({ content: 'Cette place est déjà prise, choisis-en une autre.', ephemeral: true }).catch(() => {});
-        return;
-      }
-      if (result.error === 'already') {
-        await interaction
-          .reply({ content: 'Tu as déjà une place dans cette option. Clique sur ta case pour la libérer.', ephemeral: true })
-          .catch(() => {});
+        await interaction.reply({ content: 'Enregistrement impossible.', ephemeral: true }).catch(() => {});
         return;
       }
       persist();
       await interaction.update(signupPayload(signup)).catch(() => {});
       await interaction
         .followUp({
-          content:
-            result.action === 'claimed'
-              ? `Inscription enregistrée : **${result.option}**, place ${result.position} ✅`
-              : `Place libérée : **${result.option}**, place ${result.position}.`,
+          content: result.labels.length
+            ? `Enregistré ✅ ${result.labels.map((label) => `**${label}**`).join(', ')}`
+            : 'Enregistré ✅ aucune réponse sélectionnée.',
+          ephemeral: true,
+        })
+        .catch(() => {});
+      return;
+    }
+
+    if (prefix === 'kfsign') {
+      await interaction
+        .reply({
+          content: 'Ce message utilise l’ancien format d’inscription : renvoie le bloc depuis le Studio pour profiter du nouveau menu.',
           ephemeral: true,
         })
         .catch(() => {});
