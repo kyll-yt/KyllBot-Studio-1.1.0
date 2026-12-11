@@ -281,7 +281,7 @@
 - Champs du bloc (`sanitizeFlow`) : `channel`, `title`, `description`, `ping`, `options` — variables `{{…}}` interpolées au lancement (`runFlow`, `case 'signup'`).
 - Envoi : `server/discord-runtime.js`, `case 'signup'` ; le ping est résolu par `resolveSignupPing` (IDs, `@everyone`, noms de rôles puis de membres) avec `allowedMentions` explicites.
 - Interactions : menu `kfpick:<flowId>:<blockId>` (réponse éphémère listant la sélection) puis bouton `kfsave:<flowId>:<blockId>` (`interaction.update(signupPayload(...))` + « Enregistré ✅ »). Les anciens boutons `kfsign:` répondent qu'il faut renvoyer le bloc.
-- Front : entrée palette `signup` (`views-flows.js`) + éditeur salon / titre / description / ping / réponses possibles.
+- Front : entrée palette `signup` (`views-flows.js`) + éditeur salon / titre / description / ping / **cases de réponses** (`renderSignupOptions` : une ligne par réponse, case vide du bas = nouvelle réponse, ✕ pour supprimer ; champs `data-signup-option` gérés par les écouteurs `input` **et** `change`).
 - Délai des formulaires (`pendingModals`) : 30 min.
 
 ### Formulaire multi-pages (piège discord.js)

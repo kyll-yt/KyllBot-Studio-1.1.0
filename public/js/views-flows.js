@@ -2610,6 +2610,34 @@ function renderSelectOptions(block) {
     <p class="hint">Chaque option a sa propre sortie. Une option désactivée reste enregistrée mais n’apparaît plus dans le menu Discord. Si une sortie est vide, le flux continue avec la sortie de secours du bloc. Si plusieurs choix sont autorisés, la première option choisie décide de la sortie. Après le choix, la suite du flux connaît <code>{{select}}</code> (l’option choisie), <code>{{selection}}</code> (tous les choix) et <code>{{pers.declancher}}</code> (la personne qui a cliqué) — pratique pour un MP ou un ping.</p>`;
 }
 
+function signupFilledLines(block) {
+  return String(block?.options ?? '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+function renderSignupOptions(block) {
+  const filled = signupFilledLines(block);
+  // La case vide du bas sert à ajouter une réponse : on tape dedans, elle est créée.
+  const rows = [...filled, ''];
+  return `<div class="button-editor-head">
+      <b>${filled.length} réponse(s) possible(s) · 25 max</b>
+      <span>Chaque case devient une réponse du menu déroulant</span>
+    </div>
+    <div class="button-editor">
+      ${rows.map((line, index) => `<div class="button-editor-row">
+        <span class="variant-badge">${index + 1}</span>
+        <input class="input" data-node="${block.id}" data-signup-option="${index}" value="${esc(line)}" placeholder="${index >= filled.length ? 'Nouvelle réponse…' : 'Ex : Samedi 20h'}" maxlength="100">
+        ${index >= filled.length
+          ? '<span class="mini-btn" aria-hidden="true">＋</span>'
+          : `<button class="mini-btn danger" data-action="flow-del-signup-option" data-id="${block.id}" data-index="${index}" title="Supprimer cette réponse">${icon('x')}</button>`}
+      </div>`).join('')}
+    </div>
+    <button class="link-btn" data-action="flow-add-signup-option" data-id="${block.id}" ${filled.length >= 25 ? 'disabled' : ''}>${icon('plus')} Ajouter une réponse</button>
+    <p class="hint">Tape directement dans la case vide (ou clique sur « Ajouter une réponse ») : elle devient une nouvelle réponse. Chaque membre coche une ou plusieurs réponses dans le menu, puis clique sur <b>Enregistrer</b> ; ses réponses apparaissent dans son propre encadré. 25 réponses maximum, les doublons sont ignorés.</p>`;
+}
+
 function renderPages(block) {
   const pages = Array.isArray(block.pages) ? block.pages : [];
   const bind = (index, field) => `data-node="${block.id}" data-page="${index}" data-page-field="${field}"`;
@@ -3160,8 +3188,7 @@ function renderNodeFieldsDirect(block) {
         ${nodeField('Titre', `<input class="input" ${bind('title')} value="${esc(block.title || '')}" placeholder="Inscription à l’événement">`)}
         ${nodeField('Description', `<textarea class="textarea" rows="2" ${bind('description')} placeholder="Explique ce que les membres doivent cocher.">${esc(block.description || '')}</textarea>`)}
         ${nodeField('Ping (rôles ou personnes, séparés par des virgules)', `<input class="input" ${bind('ping')} value="${esc(block.ping || '')}" placeholder="@Membres, @Kyll, <@&123456789012345678>">`)}
-        ${nodeField('Réponses possibles (une par ligne)', `<textarea class="textarea" rows="5" ${bind('options')} placeholder="Samedi 20h\nDimanche 18h\nJe ne peux pas">${esc(block.options || '')}</textarea>`)}
-        <p class="hint">Un menu déroulant liste ces réponses : chaque membre en coche une ou plusieurs, puis clique sur <b>Enregistrer</b> (confirmation « Enregistré ✅ »). Ses réponses apparaissent dans son propre encadré, séparé de celles des autres. Les variables <b>{{…}}</b> marchent dans tous les champs. 25 réponses maximum.</p>`;
+        ${renderSignupOptions(block)}`;
     case 'select':
       return `<div class="fld-row">
           ${nodeField('Salon', flowChannelSelect(bind('channel'), block.channel), 'grow')}
@@ -4734,6 +4761,32 @@ onAction('flow-add-option', (el) => {
   render();
 });
 
+onAction('flow-add-signup-option', (el) => {
+  const block = flowNode(el.dataset.id);
+  if (!block || block.type !== 'signup') return;
+  if (signupFilledLines(block).length >= 25) return toast('25 réponses maximum.', 'error');
+  const inputs = document.querySelectorAll('[data-signup-option]');
+  const empty = inputs[inputs.length - 1];
+  empty?.focus();
+  empty?.scrollIntoView({ block: 'nearest' });
+});
+
+onAction('flow-del-signup-option', (el) => {
+  const block = flowNode(el.dataset.id);
+  if (!block || block.type !== 'signup') return;
+  const filled = signupFilledLines(block);
+  const index = Number(el.dataset.index);
+  if (index < 0 || index >= filled.length) return;
+  filled.splice(index, 1);
+  block.options = filled.join('\n');
+  flowEditor.dirty = true;
+  if (flowEditor.editBlockId === block.id && document.getElementById('modalForm')) {
+    refreshBlockEditor(block.id);
+    return;
+  }
+  render();
+});
+
 onAction('flow-add-checklist-button', (el) => {
   const block = flowNode(el.dataset.id);
   if (!block || block.type !== 'checklist') return;
@@ -5240,6 +5293,12 @@ document.addEventListener('input', (event) => {
   } else if (el.dataset.hpageTitle !== undefined) {
     const page = hierarchyPages(block)[Number(el.dataset.hpageTitle)];
     if (page) page.title = el.value;
+  } else if (el.dataset.signupOption !== undefined) {
+    const filled = signupFilledLines(block);
+    const index = Number(el.dataset.signupOption);
+    if (index < filled.length) filled[index] = el.value.trim();
+    else if (el.value.trim()) filled.push(el.value.trim());
+    block.options = filled.filter(Boolean).join('\n');
   } else if (el.dataset.field) {
     block[el.dataset.field] =
       el.dataset.field === 'seconds' || el.dataset.field === 'count' ? Number(el.value) || 1 : el.value;
@@ -5325,6 +5384,13 @@ document.addEventListener('change', (event) => {
     hierarchyPages(block);
     refreshHierarchyEditor(block);
     return;
+  }
+  else if (el.dataset.signupOption !== undefined) {
+    const filled = signupFilledLines(block);
+    const index = Number(el.dataset.signupOption);
+    if (index < filled.length) filled[index] = el.value.trim();
+    else if (el.value.trim()) filled.push(el.value.trim());
+    block.options = filled.filter(Boolean).join('\n');
   }
   else if (el.dataset.option !== undefined) {
     const index = Number(el.dataset.option);
