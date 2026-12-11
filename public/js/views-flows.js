@@ -2616,37 +2616,40 @@ function renderSelectOptions(block) {
     <p class="hint">Chaque option a sa propre sortie. Une option désactivée reste enregistrée mais n’apparaît plus dans le menu Discord. Si une sortie est vide, le flux continue avec la sortie de secours du bloc. Si plusieurs choix sont autorisés, la première option choisie décide de la sortie. Après le choix, la suite du flux connaît <code>{{select}}</code> (l’option choisie), <code>{{selection}}</code> (tous les choix) et <code>{{pers.declancher}}</code> (la personne qui a cliqué) — pratique pour un MP ou un ping.</p>`;
 }
 
+function signupRawLines(block, field = 'options') {
+  const lines = String(block?.[field] ?? '').split(/\r?\n/);
+  return lines.length ? lines : [''];
+}
+
 function signupFilledLines(block, field = 'options') {
-  return String(block?.[field] ?? '')
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
+  return signupRawLines(block, field).map((line) => line.trim()).filter(Boolean);
 }
 
 function signupListTarget(el) {
-  if (el.dataset.signupOption !== undefined) return { field: 'options', index: Number(el.dataset.signupOption) };
+  if (el.dataset.signupOptions !== undefined) return { field: 'options', index: Number(el.dataset.signupOptions) };
   if (el.dataset.signupVariants !== undefined) return { field: 'variants', index: Number(el.dataset.signupVariants) };
   return null;
 }
 
 function renderSignupList(block, field, { title, note, placeholder, max }) {
-  const filled = signupFilledLines(block, field);
-  // La case vide du bas sert à ajouter une entrée : on tape dedans, elle est créée.
-  const rows = [...filled, ''];
+  const lines = signupRawLines(block, field);
+  const filled = lines.filter((line) => line.trim()).length;
+  // Une case vide reste affichée en bas : elle sert de nouvelle entrée à remplir.
+  const rows = lines.length && !lines[lines.length - 1].trim() ? lines : [...lines, ''];
   return `<div class="button-editor-head">
-      <b>${title} · ${filled.length}/${max}</b>
+      <b>${title} · ${filled}/${max}</b>
       <span>${note}</span>
     </div>
     <div class="button-editor">
       ${rows.map((line, index) => `<div class="button-editor-row">
         <span class="variant-badge">${index + 1}</span>
-        <input class="input" data-node="${block.id}" data-signup-${field}="${index}" value="${esc(line)}" placeholder="${index >= filled.length ? 'Nouvelle entrée…' : placeholder}" maxlength="100">
-        ${index >= filled.length
+        <input class="input" data-node="${block.id}" data-signup-${field}="${index}" value="${esc(line)}" placeholder="${index >= lines.length ? 'Nouvelle entrée…' : placeholder}" maxlength="100">
+        ${index >= lines.length
           ? '<span class="mini-btn" aria-hidden="true">＋</span>'
           : `<button class="mini-btn danger" data-action="flow-del-signup-${field}" data-id="${block.id}" data-index="${index}" title="Supprimer">${icon('x')}</button>`}
       </div>`).join('')}
     </div>
-    <button class="link-btn" data-action="flow-add-signup-${field}" data-id="${block.id}" ${filled.length >= max ? 'disabled' : ''}>${icon('plus')} Ajouter</button>`;
+    <button class="link-btn" data-action="flow-add-signup-${field}" data-id="${block.id}" ${filled >= max ? 'disabled' : ''}>${icon('plus')} Ajouter</button>`;
 }
 
 function renderSignupOptions(block) {
@@ -4817,11 +4820,12 @@ for (const [key, field] of Object.entries(SIGNUP_LIST_FIELDS)) {
   onAction(`flow-del-signup-${field}`, (el) => {
     const block = flowNode(el.dataset.id);
     if (!block || block.type !== 'signup') return;
-    const filled = signupFilledLines(block, field);
+    const lines = signupRawLines(block, field);
     const index = Number(el.dataset.index);
-    if (index < 0 || index >= filled.length) return;
-    filled.splice(index, 1);
-    block[field] = filled.join('\n');
+    if (index < 0 || index >= lines.length) return;
+    lines.splice(index, 1);
+    while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+    block[field] = lines.join('\n');
     flowEditor.dirty = true;
     if (flowEditor.editBlockId === block.id && document.getElementById('modalForm')) {
       refreshBlockEditor(block.id);
@@ -5339,10 +5343,10 @@ document.addEventListener('input', (event) => {
     if (page) page.title = el.value;
   } else if (signupListTarget(el)) {
     const { field, index } = signupListTarget(el);
-    const filled = signupFilledLines(block, field);
-    if (index < filled.length) filled[index] = el.value.trim();
-    else if (el.value.trim()) filled.push(el.value.trim());
-    block[field] = filled.filter(Boolean).join('\n');
+    const lines = signupRawLines(block, field);
+    if (index < lines.length) lines[index] = el.value;
+    else lines.push(el.value);
+    block[field] = lines.join('\n');
   } else if (el.dataset.field) {
     block[el.dataset.field] =
       el.dataset.field === 'seconds' || el.dataset.field === 'count' ? Number(el.value) || 1 : el.value;
@@ -5431,10 +5435,10 @@ document.addEventListener('change', (event) => {
   }
   else if (signupListTarget(el)) {
     const { field, index } = signupListTarget(el);
-    const filled = signupFilledLines(block, field);
-    if (index < filled.length) filled[index] = el.value.trim();
-    else if (el.value.trim()) filled.push(el.value.trim());
-    block[field] = filled.filter(Boolean).join('\n');
+    const lines = signupRawLines(block, field);
+    if (index < lines.length) lines[index] = el.value;
+    else lines.push(el.value);
+    block[field] = lines.join('\n');
   }
   else if (el.dataset.option !== undefined) {
     const index = Number(el.dataset.option);
