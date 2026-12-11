@@ -34,7 +34,7 @@ import { safeFetch } from './url-safety.js';
 import { activeDiscordServer, itemMatchesGuild, resolveDiscordServer, scopedServerId, upsertDiscordServer } from './discord.js';
 import { savedMessageHasEmbed } from './messages.js';
 import { POLL_MAX_OPTIONS, castPollVote, pollExpired, pollPayload, prunePolls } from './polls.js';
-import { draftSignup, pruneSignups, saveSignup, signupPayload } from './signups.js';
+import { draftSignup, pruneSignups, saveSignup, signupInfoPayload, signupPayload } from './signups.js';
 import { scheduledMessageDue } from './scheduled.js';
 import { normalizePlanName } from './server-builder.js';
 import { addServicePenalty, applyServiceTokens, applyServiceTokensDeep, ensureServiceState, safeTimezone, serviceDisplayName, serviceEntry, servicePeriodLabel, serviceResetLabel, serviceTokens, serviceTotals } from './service.js';
@@ -5114,6 +5114,16 @@ async function handleInteraction(botId, interaction) {
           ephemeral: true,
         })
         .catch(() => {});
+      return;
+    }
+
+    if (prefix === 'kfinfo') {
+      const signup = bot.signups?.[interaction.message?.id];
+      if (!signup) {
+        await interaction.reply({ content: 'Cette inscription n’est plus disponible.', ephemeral: true }).catch(() => {});
+        return;
+      }
+      await interaction.reply({ ...signupInfoPayload(signup, interaction.user?.id), ephemeral: true }).catch(() => {});
       return;
     }
 

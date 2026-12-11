@@ -70,10 +70,39 @@ export function signupPayload(signup) {
       .setLabel('Enregistrer')
       .setEmoji('💾')
       .setStyle(ButtonStyle.Success);
-    components.push(new ActionRowBuilder().addComponents(select), new ActionRowBuilder().addComponents(save));
+    const info = new ButtonBuilder()
+      .setCustomId(`kfinfo:${signup.flowId}:${signup.blockId}`)
+      .setLabel('Voir les réponses')
+      .setEmoji('📋')
+      .setStyle(ButtonStyle.Secondary);
+    components.push(
+      new ActionRowBuilder().addComponents(select),
+      new ActionRowBuilder().addComponents(save, info),
+    );
   }
 
   return { content: content.slice(0, 2000), embeds: [embed], components };
+}
+
+export function signupInfoPayload(signup, userId) {
+  const options = signupOptions(signup);
+  const mine = signup?.entries?.[userId];
+  const picks = (Array.isArray(mine?.picks) ? mine.picks : []).map((index) => options[Number(index)]).filter(Boolean);
+  const list = options.map((label, index) => `**${index + 1}.** ${label}`).join('\n') || 'Aucune réponse configurée.';
+  const description = [
+    String(signup?.description || '').trim(),
+    list,
+  ].filter(Boolean).join('\n\n').slice(0, 4096);
+  const embed = new EmbedBuilder()
+    .setColor(0x7c5cff)
+    .setTitle(`Configuration · ${String(signup?.title || 'Inscription').slice(0, 200)}`)
+    .setDescription(description)
+    .addFields({
+      name: 'Tes réponses',
+      value: (picks.length ? picks.map((label) => `✅ ${label}`).join('\n') : 'Aucune réponse enregistrée').slice(0, 1024),
+    })
+    .setFooter({ text: 'Lecture seule : utilise le menu puis Enregistrer pour modifier' });
+  return { embeds: [embed] };
 }
 
 export function draftSignup(signup, { userId, userName, picks }) {

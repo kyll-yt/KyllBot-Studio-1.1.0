@@ -280,7 +280,7 @@
 - `server/signups.js` : `parseSignupOptions` (une réponse par ligne, doublons retirés, 25 max), `signupPayload` (contenu + embed « une case par personne » + menu multi-choix + bouton Enregistrer), `draftSignup` (sélection en cours, `signup.drafts[userId]`), `saveSignup` (valide la sélection dans `signup.entries[userId]`), `pruneSignups` (30 jours, 200 messages).
 - Champs du bloc (`sanitizeFlow`) : `channel`, `title`, `description`, `ping`, `options` — variables `{{…}}` interpolées au lancement (`runFlow`, `case 'signup'`).
 - Envoi : `server/discord-runtime.js`, `case 'signup'` ; le ping est résolu par `resolveSignupPing` (IDs, `@everyone`, noms de rôles puis de membres) avec `allowedMentions` explicites.
-- Interactions : menu `kfpick:<flowId>:<blockId>` (réponse éphémère listant la sélection) puis bouton `kfsave:<flowId>:<blockId>` (`interaction.update(signupPayload(...))` + « Enregistré ✅ »). Les anciens boutons `kfsign:` répondent qu'il faut renvoyer le bloc.
+- Interactions : menu `kfpick:<flowId>:<blockId>` (réponse éphémère listant la sélection), bouton `kfsave:<flowId>:<blockId>` (`interaction.update(signupPayload(...))` + « Enregistré ✅ ») et bouton `kfinfo:<flowId>:<blockId>` (embed lecture seule via `signupInfoPayload` : configuration + réponses du membre). Les anciens boutons `kfsign:` répondent qu'il faut renvoyer le bloc.
 - Front : entrée palette `signup` (`views-flows.js`) + éditeur salon / titre / description / ping / **cases de réponses** (`renderSignupOptions` : une ligne par réponse, case vide du bas = nouvelle réponse, ✕ pour supprimer ; champs `data-signup-option` gérés par les écouteurs `input` **et** `change`).
 - Délai des formulaires (`pendingModals`) : 30 min.
 

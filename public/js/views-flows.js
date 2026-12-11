@@ -2635,7 +2635,7 @@ function renderSignupOptions(block) {
       </div>`).join('')}
     </div>
     <button class="link-btn" data-action="flow-add-signup-option" data-id="${block.id}" ${filled.length >= 25 ? 'disabled' : ''}>${icon('plus')} Ajouter une réponse</button>
-    <p class="hint">Tape directement dans la case vide (ou clique sur « Ajouter une réponse ») : elle devient une nouvelle réponse. Chaque membre coche une ou plusieurs réponses dans le menu, puis clique sur <b>Enregistrer</b> ; ses réponses apparaissent dans son propre encadré. 25 réponses maximum, les doublons sont ignorés.</p>`;
+    <p class="hint">Tape directement dans la case vide (ou clique sur « Ajouter une réponse ») : elle devient une nouvelle réponse. Chaque membre coche une ou plusieurs réponses dans le menu, puis clique sur <b>Enregistrer</b> ; ses réponses apparaissent dans son propre encadré. Le bouton <b>Voir les réponses</b> affiche la configuration en lecture seule (rien à écrire). 25 réponses maximum, les doublons sont ignorés.</p>`;
 }
 
 function renderPages(block) {
