@@ -34,9 +34,59 @@ import { safeFetch } from './url-safety.js';
 import { activeDiscordServer, itemMatchesGuild, resolveDiscordServer, scopedServerId, upsertDiscordServer } from './discord.js';
 import { savedMessageHasEmbed } from './messages.js';
 import { POLL_MAX_OPTIONS, castPollVote, pollExpired, pollPayload, prunePolls } from './polls.js';
+import { claimSignupSlot, pruneSignups, signupPayload } from './signups.js';
 import { scheduledMessageDue } from './scheduled.js';
 import { normalizePlanName } from './server-builder.js';
 import { addServicePenalty, applyServiceTokens, applyServiceTokensDeep, ensureServiceState, safeTimezone, serviceDisplayName, serviceEntry, servicePeriodLabel, serviceResetLabel, serviceTokens, serviceTotals } from './service.js';
+
+function resolveSignupPing(guild, raw) {
+  const parts = String(raw || '')
+    .split(/[,;]+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const roles = [];
+  const users = [];
+  const out = [];
+  for (const part of parts) {
+    const roleId = part.match(/^<@&(\d{17,20})>$/);
+    const userId = part.match(/^<@!?(\d{17,20})>$/);
+    if (roleId) {
+      roles.push(roleId[1]);
+      out.push(part);
+      continue;
+    }
+    if (userId) {
+      users.push(userId[1]);
+      out.push(part);
+      continue;
+    }
+    if (/^@(everyone|here)$/i.test(part)) {
+      out.push(part);
+      continue;
+    }
+    const name = part.replace(/^@/, '').trim().toLowerCase();
+    const role = name ? guild?.roles?.cache?.find((entry) => String(entry.name || '').toLowerCase() === name) : null;
+    if (role) {
+      roles.push(role.id);
+      out.push(`<@&${role.id}>`);
+      continue;
+    }
+    const member = name
+      ? guild?.members?.cache?.find(
+          (entry) =>
+            String(entry.displayName || '').toLowerCase() === name ||
+            String(entry.user?.username || '').toLowerCase() === name,
+        )
+      : null;
+    if (member) {
+      users.push(member.id);
+      out.push(`<@${member.id}>`);
+      continue;
+    }
+    out.push(part);
+  }
+  return { text: out.join(' '), allowedMentions: { parse: [], roles, users } };
+}
 
 if (ffmpegPath) process.env.FFMPEG_PATH = ffmpegPath;
 
@@ -3390,6 +3440,50 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           sent = true;
           break;
         }
+        case 'signup': {
+          const target = resolveChannel(guild, output.channel) || channel;
+          const options = (output.options || []).filter((option) => option.label && Number(option.places) > 0);
+          if (!target || typeof target.send !== 'function') {
+            log(runtime, 'warn', `Bloc « inscription » ignoré : aucun salon disponible pour le bloc ${output.blockId || '?'}.`);
+            break;
+          }
+          if (!options.length) {
+            log(runtime, 'warn', `Bloc « inscription » ignoré : aucune option (bloc ${output.blockId || '?'}).`);
+            break;
+          }
+          const ping = resolveSignupPing(guild, output.ping);
+          const signup = {
+            flowId: flow.id,
+            blockId: output.blockId || '',
+            botId: bot.id,
+            guildId: guild?.id || '',
+            channelId: target.id,
+            title: String(output.title || 'Inscription').slice(0, 200),
+            description: String(output.description || '').slice(0, 600),
+            ping: ping.text,
+            options: options.map((option) => ({
+              label: String(option.label).slice(0, 80),
+              slots: Array.from({ length: Math.min(Math.max(Number(option.places) || 1, 1), 10) }, () => null),
+            })),
+            createdAt: Date.now(),
+          };
+          const delivered = await target
+            .send({ ...signupPayload(signup), allowedMentions: ping.allowedMentions })
+            .catch((error) => {
+              log(runtime, 'warn', `Inscription : envoi impossible dans #${target.name || target.id} (${error.message}).`);
+              return null;
+            });
+          if (!delivered) break;
+          lastMessage = delivered;
+          lastChannel = target;
+          signup.channelId = delivered.channelId || signup.channelId;
+          if (!bot.signups || typeof bot.signups !== 'object') bot.signups = {};
+          bot.signups[delivered.id] = signup;
+          pruneSignups(bot);
+          persist();
+          sent = true;
+          break;
+        }
         case 'pages': {
           const target = resolveChannel(guild, output.channel) || channel;
           const pages = Array.isArray(output.pages) ? output.pages.slice(0, 20) : [];
@@ -4926,6 +5020,48 @@ async function handleInteraction(botId, interaction) {
       await interaction
         .followUp({
           content: picks.length ? `Vote enregistré : **${label}** ✅` : `Vote retiré : **${label}**`,
+          ephemeral: true,
+        })
+        .catch(() => {});
+      return;
+    }
+
+    if (prefix === 'kfsign') {
+      const signup = bot.signups?.[interaction.message?.id];
+      if (!signup) {
+        await interaction.reply({ content: 'Cette inscription n’est plus disponible.', ephemeral: true }).catch(() => {});
+        return;
+      }
+      const [rawOption, rawSlot] = String(rawIndex || '').split('x');
+      const userName = member?.displayName || interaction.user?.globalName || interaction.user?.username || 'Membre';
+      const result = claimSignupSlot(signup, {
+        optionIndex: Number(rawOption),
+        slotIndex: Number(rawSlot),
+        userId: interaction.user?.id,
+        userName,
+      });
+      if (!result) {
+        await interaction.reply({ content: 'Cette place n’existe plus.', ephemeral: true }).catch(() => {});
+        return;
+      }
+      if (result.error === 'taken') {
+        await interaction.reply({ content: 'Cette place est déjà prise, choisis-en une autre.', ephemeral: true }).catch(() => {});
+        return;
+      }
+      if (result.error === 'already') {
+        await interaction
+          .reply({ content: 'Tu as déjà une place dans cette option. Clique sur ta case pour la libérer.', ephemeral: true })
+          .catch(() => {});
+        return;
+      }
+      persist();
+      await interaction.update(signupPayload(signup)).catch(() => {});
+      await interaction
+        .followUp({
+          content:
+            result.action === 'claimed'
+              ? `Inscription enregistrée : **${result.option}**, place ${result.position} ✅`
+              : `Place libérée : **${result.option}**, place ${result.position}.`,
           ephemeral: true,
         })
         .catch(() => {});

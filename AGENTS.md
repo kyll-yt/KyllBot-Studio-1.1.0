@@ -275,3 +275,10 @@
 - API : `POST /api/auth/reset-code` `{ email, emailCode, code, confirm }` → vérifie le code, enregistre le nouveau code de sécurité, régénère le code de secours, ouvre la session.
 - Stockage dédié `db.resetCodes` (hash + expiration + tentatives + usage unique) ; limites 4 demandes / 15 min par email, 20 / h par IP, 5 essais par code.
 - Nécessite `RESEND_API_KEY` ou SMTP pour un envoi réel ; `resetCode` dans `/api/auth/config` indique si le parcours peut aboutir.
+
+### Bloc « Inscription » (flux Discord)
+- `server/signups.js` : `parseSignupOptions` (`Nom | places` par ligne, 8 options max, 10 places max), `signupPayload` (message + boutons en grille carrée), `claimSignupSlot` (inscription / libération, une place par membre et par option), `pruneSignups` (30 jours, 200 messages).
+- Champs du bloc (`sanitizeFlow`) : `channel`, `title`, `description`, `ping`, `options` — variables `{{…}}` interpolées au lancement (`runFlow`, `case 'signup'`).
+- Envoi : `server/discord-runtime.js`, `case 'signup'` ; le ping est résolu par `resolveSignupPing` (IDs, `@everyone`, noms de rôles puis de membres) avec `allowedMentions` explicites.
+- Clics : `custom_id` `kfsign:<flowId>:<blockId>:<option>x<place>` → `bot.signups[messageId]`, puis `interaction.update(signupPayload(...))` ; le pied affiche `Envoyé <t:…:R>` (durée auto-actualisée par Discord).
+- Front : entrée palette `signup` (`views-flows.js`) + éditeur avec salon, titre, description, ping, options.

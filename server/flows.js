@@ -1,4 +1,5 @@
 import { askAI } from './ai.js';
+import { parseSignupOptions } from './signups.js';
 import { newId } from './db.js';
 import { localAIResponse } from './local-ai.js';
 
@@ -60,6 +61,7 @@ export const BLOCKS = {
   ai: { label: 'Réponse IA', group: 'message' },
   image: { label: 'Image / GIF', group: 'message' },
   poll: { label: 'Sondage', group: 'interaction' },
+  signup: { label: 'Inscription', group: 'interaction' },
   select: { label: 'Menu déroulant', group: 'interaction' },
   pages: { label: 'Pages', group: 'interaction' },
   hierarchy: { label: 'Hiérarchie', group: 'gestion' },
@@ -840,6 +842,15 @@ function normalizeBlock(block) {
         options: str(block?.options, 800),
         duration: num(block?.duration, 1, 168, 24),
         multiple: Boolean(block?.multiple),
+      };
+    case 'signup':
+      return {
+        ...base,
+        channel: str(block?.channel, 60),
+        title: str(block?.title, 120) || 'Inscription',
+        description: str(block?.description, 600),
+        ping: str(block?.ping, 200),
+        options: str(block?.options, 800) || 'Samedi 20h | 4\nDimanche 18h | 4',
       };
     case 'select': {
       const labels = String(block?.options || '')
@@ -2599,6 +2610,27 @@ export async function runFlow(flow, input = {}) {
         const options = block.options.split(/\r?\n/).map((item) => item.trim()).filter(Boolean).slice(0, 10);
         outputs.push({ kind: 'poll', channel: block.channel || ctx.channel, question: interpolate(block.question, ctx, vars), options, duration: block.duration, multiple: block.multiple, blockId: block.id });
         entry.detail = `sondage · ${options.length} option(s)`;
+        break;
+      }
+      case 'signup': {
+        const options = parseSignupOptions(block.options).map((option) => ({
+          label: interpolate(option.label, ctx, vars),
+          places: option.places,
+        }));
+        if (!options.length) {
+          entry.detail = 'inscription · aucune option (bloc ignoré)';
+          break;
+        }
+        outputs.push({
+          kind: 'signup',
+          channel: block.channel || ctx.channel,
+          blockId: block.id,
+          title: interpolate(block.title, ctx, vars),
+          description: interpolate(block.description, ctx, vars),
+          ping: interpolate(block.ping, ctx, vars),
+          options,
+        });
+        entry.detail = `inscription · ${options.length} option(s)`;
         break;
       }
       case 'pages': {
