@@ -250,11 +250,12 @@ function flowDiscord() {
   const everyone = { id: 'everyone', name: 'everyone', color: '#94a3b8' };
   const roles = [...liveRoles, ...localRoles, everyone];
 
-  const categories = [...new Set(
-    [...liveChannels, ...declaredChannels, ...localChannels]
-      .map((channel) => String(channel.category || '').trim())
-      .filter((category) => category && category !== 'Sans catégorie' && category !== 'Général'),
-  )];
+  // Les catégories vides (sans salon synchronisé) doivent rester proposées :
+  // on part de la liste synchronisée, puis on ajoute celles des salons connus.
+  const categories = [...new Set([
+    ...(Array.isArray(source.categories) ? source.categories : []).map((category) => String(category || '').trim()),
+    ...[...liveChannels, ...declaredChannels, ...localChannels].map((channel) => String(channel.category || '').trim()),
+  ].filter((category) => category && category !== 'Sans catégorie' && category !== 'Général'))];
   return {
     name: source.name || 'Serveur Discord',
     channels,

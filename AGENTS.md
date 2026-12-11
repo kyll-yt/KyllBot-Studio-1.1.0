@@ -286,3 +286,7 @@
 ### Formulaire multi-pages (piège discord.js)
 - `ModalSubmitInteraction` n'a **pas** de `showModal()` : impossible d'enchaîner deux modals depuis une soumission. `advanceModalPage()` (exporté par `server/discord-runtime.js`) répond avec un bouton éphémère `kfmodalnext:<flowId>:<blockId>:<page>` qui ouvre la page suivante.
 - Tester ce chemin : `node` + `typeof ModalSubmitInteraction.prototype.showModal === 'undefined'` ; le helper doit retourner `false` et envoyer le bouton.
+
+### Catégories dans les sélecteurs
+- `flowDiscord().categories` (views-flows.js) part de la liste synchronisée `bot.discord.categories` puis ajoute celles des salons : les catégories **vides** restent donc proposées. Même règle dans `automationFieldControl` (views-bots.js).
+- Limites réelles : plan de serveur mini 6 / standard 12 / full 50 catégories (`server/server-builder.js`, `MAX_CATEGORIES = 50`), menus Discord 25 options. Aucune limite de 5.

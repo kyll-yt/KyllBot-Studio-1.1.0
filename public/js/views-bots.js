@@ -815,7 +815,10 @@ function automationFieldControl(field, value, discord = {}) {
   const channelOptions = discordChannels.live
     .filter((channel) => channel.type !== 'voice')
     .map((channel) => `#${channel.name}`);
-  const categoryOptions = [...new Set(discordChannels.live.map((channel) => channel.category).filter(Boolean))];
+  const categoryOptions = [...new Set([
+    ...(Array.isArray(discord.categories) ? discord.categories : []),
+    ...discordChannels.live.map((channel) => channel.category),
+  ].map((category) => String(category || '').trim()).filter(Boolean))];
   const liveRoles = (discord.roles || []).filter((role) => DISCORD_SNOWFLAKE.test(String(role?.id || '')));
   const roleOptions = [...new Set(['everyone', ...liveRoles.map((role) => role.name)])];
   const common = `name="${esc(field.key)}" id="auto-${esc(field.key)}"`;
