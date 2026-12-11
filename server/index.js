@@ -36,6 +36,7 @@ import {
 } from './auth.js';
 import { AI_LOG_LIMIT } from './ai.js';
 import { seedWorkspace } from './seed.js';
+import { FEEDBACK_COOLDOWN_MS, feedbackCooldown, nonsenseWord } from './feedback.js';
 import { pushActivity, recordEvent } from './activity.js';
 import {
   activeDiscordServer,
@@ -3146,7 +3147,6 @@ app.post(
 /* ------------------------------------------------------------------ */
 
 const FEEDBACK_KINDS = new Set(['idea', 'review', 'poll']);
-
 function publicFeedback(item, user) {
   return {
     id: item.id,
@@ -3188,6 +3188,7 @@ app.get('/api/feedback', requireAuth, (req, res) => {
       reviews: reviews.length,
       polls: items.filter((item) => item.kind === 'poll').length,
       average,
+      cooldown: feedbackCooldown(db.feedback, req.user.id),
     },
   });
 });
@@ -3206,6 +3207,20 @@ app.post(
     if (title.length < 3) throw bad('Le titre doit contenir au moins 3 caractères.');
     if (kind !== 'poll' && message.length < 5) throw bad('Le message doit contenir au moins 5 caractères.');
     if (kind === 'review' && (rating < 1 || rating > 5)) throw bad('Choisis une note entre 1 et 5.');
+
+    const cooldown = feedbackCooldown(db.feedback, req.user.id);
+    if (cooldown.remainingMs > 0) {
+      const minutes = Math.ceil(cooldown.remainingMs / 60000);
+      throw Object.assign(
+        new Error(`Un seul message toutes les ${FEEDBACK_COOLDOWN_MS / 60000} minutes : réessaie dans ${minutes} min.`),
+        { status: 429, retryAt: cooldown.nextAt },
+      );
+    }
+
+    const nonsense = nonsenseWord({ title, message, options: req.body?.options });
+    if (nonsense) {
+      throw bad(`« ${nonsense} » ne ressemble pas à un mot : écris une phrase compréhensible.`);
+    }
 
     let pollOptions = [];
     if (kind === 'poll') {

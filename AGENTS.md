@@ -259,6 +259,8 @@
 - Avis & idées accepte un 3e type de contribution `poll`, **réservé au créateur** (contrôle serveur + bouton radio affiché seulement si `state.ws.owner`).
 - Un sondage = 2 à 10 options ; chaque membre vote pour une seule option, un second clic annule, changer d’option déplace le vote (`POST /api/feedback/:id/poll-vote`).
 - Résumé API : `summary.polls` ; carte : `.feedback-poll` / `.poll-option` / `.poll-fill`.
+- **Anti-spam** : un seul message toutes les 15 minutes et par personne (`server/feedback.js` → `FEEDBACK_COOLDOWN_MS`, `feedbackCooldown(items, userId)`) ; `POST /api/feedback` répond `429` avec le temps restant, `GET /api/feedback` expose `summary.cooldown = { minutes, nextAt, remainingMs }` et le formulaire désactive « Publier » en affichant « Attends N min ».
+- **Anti-n'importe-quoi** : `nonsenseWord({ title, message, options })` (`server/feedback.js` + `server/text-quality.js`) refuse un mot tapé au hasard (« hevdudbpzbsndk », « azertyuiop », « sdfgsdfg ») : pas de voyelle, < 25 % de voyelles sur 8 lettres, 6 consonnes d'affilée, 3 fois la même lettre, ou suite de touches voisines du clavier. Erreur `400` qui cite le mot fautif. Le test du message d'erreur doit rester compréhensible pour un enfant de 13 ans.
 
 ### Connexions multiples (Google · Discord · GitHub)
 - Google : `server/auth.js` + `GOOGLE_CLIENT_ID/SECRET` (déjà existant).

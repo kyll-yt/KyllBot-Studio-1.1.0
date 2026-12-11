@@ -709,6 +709,9 @@ function viewFeedback() {
 
   const items = state.feedback;
   const summary = state.feedbackSummary || {};
+  const cooldown = summary.cooldown || {};
+  const waitMs = Math.max(0, cooldown.nextAt ? new Date(cooldown.nextAt).getTime() - Date.now() : 0);
+  const waitMinutes = Math.ceil(waitMs / 60000);
   const filter = state.feedbackFilter || 'all';
   const filtered = filter === 'all' ? items : items.filter((item) => item.kind === filter);
   return `<div class="page-head">
@@ -758,8 +761,8 @@ function viewFeedback() {
           <button type="button" class="btn btn-ghost btn-sm" data-action="feedback-poll-add">${icon('plus')} Ajouter une option</button>
           <p class="hint">Sondage réservé au créateur : les membres votent pour une seule option.</p>
         </div>
-        <button class="btn btn-primary btn-block" type="submit">Publier</button>
-        <p class="hint">Les contributions sont visibles par les membres du studio. Pour un problème d’accès, utilise la page de connexion.</p>
+        <button class="btn btn-primary btn-block" type="submit" ${waitMs ? 'disabled' : ''}>${waitMs ? `Attends ${waitMinutes} min` : 'Publier'}</button>
+        <p class="hint">Un seul message toutes les 15 minutes${waitMs ? ` — prochain possible dans <b>${waitMinutes} min</b>` : ''}. Les messages tapés au hasard (« hevdudbpzbsndk ») sont refusés. Les contributions sont visibles par les membres du studio. Pour un problème d’accès, utilise la page de connexion.</p>
         </div>
       </form>
 
