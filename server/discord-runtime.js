@@ -34,7 +34,7 @@ import { safeFetch } from './url-safety.js';
 import { activeDiscordServer, itemMatchesGuild, resolveDiscordServer, scopedServerId, upsertDiscordServer } from './discord.js';
 import { savedMessageHasEmbed } from './messages.js';
 import { POLL_MAX_OPTIONS, castPollVote, pollExpired, pollPayload, prunePolls } from './polls.js';
-import { SIGNUP_MAX_OPTIONS, SIGNUP_OPTIONS_PER_MESSAGE, closeSignup, findSignup, pruneSignups, setSignupAnswer, setSignupNote, signupInfoPayload, signupPages, signupPayload } from './signups.js';
+import { SIGNUP_MAX_OPTIONS, SIGNUP_OPTIONS_PER_MESSAGE, closeSignup, findSignup, isFreeTextVariant, pruneSignups, setSignupAnswer, setSignupNote, signupFreeTextPick, signupInfoPayload, signupPages, signupPayload } from './signups.js';
 import { scheduledMessageDue } from './scheduled.js';
 import { normalizePlanName } from './server-builder.js';
 import { addServicePenalty, applyServiceTokens, applyServiceTokensDeep, ensureServiceState, safeTimezone, serviceDisplayName, serviceEntry, servicePeriodLabel, serviceResetLabel, serviceTokens, serviceTotals } from './service.js';
@@ -115,6 +115,32 @@ const dmBlockNotified = new Set();
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const DISCORD_CONTENT_LIMIT = 2000;
+
+function signupNoteModal(flowId, blockId, previous = '') {
+  return new ModalBuilder()
+    .setCustomId(`kfnotemodal:${flowId}:${blockId}`)
+    .setTitle('Ta réponse libre')
+    .addComponents(
+      new ActionRowBuilder().addComponents(
+        new TextInputBuilder()
+          .setCustomId('note')
+          .setLabel('Écris ce que tu veux')
+          .setStyle(TextInputStyle.Paragraph)
+          .setMaxLength(1000)
+          .setRequired(false)
+          .setValue(String(previous || '').slice(0, 1000)),
+      ),
+    );
+}
+
+// La variante ✍️ publie le texte libre du membre dans le salon de l'inscription.
+async function publishSignupNote({ channel, userName, option, variant, note }) {
+  const text = String(note || '').trim();
+  if (!text || typeof channel?.send !== 'function') return false;
+  const head = [userName, option, variant].filter(Boolean).join(' · ');
+  const content = `✍️ **${head}**\n> ${text.replace(/\n/g, '\n> ')}`.slice(0, DISCORD_CONTENT_LIMIT);
+  return Boolean(await channel.send({ content, allowedMentions: { parse: [] } }).catch(() => null));
+}
 
 function splitDiscordContent(value, limit = DISCORD_CONTENT_LIMIT) {
   const text = String(value ?? '');
@@ -4479,6 +4505,12 @@ async function handleInteraction(botId, interaction) {
       return;
     }
     persist();
+    if (isFreeTextVariant(result.variant) && !String(result.note || '').trim()) {
+      await interaction
+        .showModal(signupNoteModal(flowId, blockId, signup.answers?.[interaction.user?.id]?.note || ''))
+        .catch(() => {});
+      return;
+    }
     const page = Math.floor(Number(rawOption) / SIGNUP_OPTIONS_PER_MESSAGE);
     await interaction.update(signupPayload(signup, page)).catch(() => {});
     if (page > 0) {
@@ -4488,8 +4520,19 @@ async function handleInteraction(botId, interaction) {
         : null;
       await main?.edit?.(signupPayload(signup, 0)).catch(() => {});
     }
+    let extra = '';
+    if (isFreeTextVariant(result.variant)) {
+      const posted = await publishSignupNote({
+        channel: interaction.channel,
+        userName,
+        option: result.option,
+        variant: result.variant,
+        note: result.note,
+      });
+      extra = posted ? ' · texte publié dans le salon 📣' : '';
+    }
     await interaction
-      .followUp({ content: `**${result.option}** : ${result.variant} ✅`, ephemeral: true })
+      .followUp({ content: `**${result.option}** : ${result.variant} ✅${extra}`, ephemeral: true })
       .catch(() => {});
     return;
   }
@@ -4821,9 +4864,19 @@ async function handleInteraction(botId, interaction) {
     }
     persist();
     await interaction.update(signupPayload(signup, 0)).catch(() => {});
+    const pick = signupFreeTextPick(signup, interaction.user?.id);
+    const posted = pick?.note
+      ? await publishSignupNote({
+        channel: interaction.channel,
+        userName,
+        option: pick.option,
+        variant: pick.variant,
+        note: pick.note,
+      })
+      : false;
     await interaction
       .followUp({
-        content: result.note ? 'Note enregistrée ✅' : 'Note effacée ✅',
+        content: `${result.note ? 'Note enregistrée ✅' : 'Note effacée ✅'}${posted ? ' · texte publié dans le salon 📣' : ''}`,
         ephemeral: true,
       })
       .catch(() => {});
@@ -5157,22 +5210,8 @@ async function handleInteraction(botId, interaction) {
         await interaction.reply({ content: 'Les résultats sont terminés.', ephemeral: true }).catch(() => {});
         return;
       }
-      const previous = String(signup.answers?.[interaction.user?.id]?.note || '');
-      const modal = new ModalBuilder()
-        .setCustomId(`kfnotemodal:${flowId}:${blockId}`)
-        .setTitle('Ta réponse libre')
-        .addComponents(
-          new ActionRowBuilder().addComponents(
-            new TextInputBuilder()
-              .setCustomId('note')
-              .setLabel('Écris ce que tu veux')
-              .setStyle(TextInputStyle.Paragraph)
-              .setMaxLength(1000)
-              .setRequired(false)
-              .setValue(previous.slice(0, 1000)),
-          ),
-        );
-      await interaction.showModal(modal).catch(() => {});
+      const previous = signup.answers?.[interaction.user?.id]?.note || '';
+      await interaction.showModal(signupNoteModal(flowId, blockId, previous)).catch(() => {});
       return;
     }
 

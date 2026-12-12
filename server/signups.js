@@ -199,6 +199,28 @@ export function signupInfoPayload(signup, userId) {
   return { embeds: [embed] };
 }
 
+// Une variante qui commence par ✍️ publie le texte libre du membre dans le salon.
+export function isFreeTextVariant(label) {
+  return /^\s*✍️/u.test(String(label || ''));
+}
+
+export function signupFreeTextPick(signup, userId) {
+  const answer = signup?.answers?.[userId];
+  if (!answer) return null;
+  const options = readOptions(signup);
+  const variants = readVariants(signup);
+  for (const [rawIndex, rawVariant] of Object.entries(answer.picks || {})) {
+    const variant = variants[Number(rawVariant)];
+    if (!isFreeTextVariant(variant)) continue;
+    return {
+      option: options[Number(rawIndex)] || '',
+      variant,
+      note: String(answer.note || ''),
+    };
+  }
+  return null;
+}
+
 export function setSignupAnswer(signup, { userId, userName, optionIndex, variantIndex }) {
   if (!signup || !userId || signup.closed) return null;
   const options = readOptions(signup);
@@ -215,7 +237,12 @@ export function setSignupAnswer(signup, { userId, userName, optionIndex, variant
     note: previous.note || '',
     at: Date.now(),
   };
-  return { option: options[option], variant: variants[variant] };
+  return {
+    option: options[option],
+    variant: variants[variant],
+    variantIndex: variant,
+    note: signup.answers[userId].note,
+  };
 }
 
 export function setSignupNote(signup, { userId, userName, note }) {

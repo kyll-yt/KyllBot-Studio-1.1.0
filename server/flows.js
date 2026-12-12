@@ -851,7 +851,7 @@ function normalizeBlock(block) {
         description: str(block?.description, 600),
         ping: str(block?.ping, 200),
         options: str(block?.options, 1500) || 'Samedi 20h\nDimanche 18h',
-        variants: str(block?.variants, 600) || '✅ Oui\n❌ Non\n❔ Peut-être',
+        variants: str(block?.variants, 900) || '✅ Oui\n❌ Non\n❔ Peut-être\n🙋 Je participe\n👀 Je regarde\n⏰ En retard\n🚫 Absent\n🔁 Je confirme plus tard\n✍️ Autre (texte libre)',
         info: str(block?.info, 1500),
         closeNext: str(block?.closeNext, 40) || null,
       };

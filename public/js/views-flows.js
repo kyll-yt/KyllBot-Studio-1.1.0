@@ -807,7 +807,7 @@ function flowNewBlock(type, x = 120, y = 120) {
         description: 'Choisis une réponse dans chaque menu, écris un message si tu veux, puis attends les résultats.',
         ping: '',
         options: 'Samedi 20h\nDimanche 18h',
-        variants: '✅ Oui\n❌ Non\n❔ Peut-être',
+        variants: '✅ Oui\n❌ Non\n❔ Peut-être\n🙋 Je participe\n👀 Je regarde\n⏰ En retard\n🚫 Absent\n🔁 Je confirme plus tard\n✍️ Autre (texte libre)',
         info: '',
         closeNext: null,
       };
@@ -2704,7 +2704,7 @@ function renderSignupOptions(block) {
 
 function renderSignupVariants(block) {
   return `${renderSignupList(block, 'variants')}
-    <p class="hint">Ces variantes remplissent tous les menus : par exemple ✅ Oui / ❌ Non / ❔ Peut-être. Tu peux en ajouter autant que tu veux (25 max).</p>`;
+    <p class="hint">Ces variantes remplissent tous les menus (9 propositions par défaut). Une variante qui commence par ✍️ — par exemple <b>✍️ Autre (texte libre)</b> — publie dans le salon le texte que le membre écrit avec le bouton ✍️ Écrire. 25 variantes maximum.</p>`;
 }
 
 function renderPages(block) {
