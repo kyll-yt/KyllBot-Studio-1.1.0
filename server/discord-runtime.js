@@ -3823,8 +3823,10 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           break;
         }
         case 'signup': {
-          const target = resolveChannel(guild, output.channel, 'text') || runChannel;
-          if (output.channel && !resolveChannel(guild, output.channel, 'text')) {
+          // Salon d'envoi = « post du membre » : le post est créé, puis les menus y sont publiés.
+          const wantsPost = String(output.channel || '').trim() === POST_CHANNEL;
+          let target = wantsPost ? null : (resolveChannel(guild, output.channel, 'text') || runChannel);
+          if (!wantsPost && output.channel && !resolveChannel(guild, output.channel, 'text')) {
             const other = channelOf(output.channel);
             if (other) {
               log(runtime, 'warn', `Bloc « inscription » : « ${output.channel} » est un ${channelKindOf(other)}, choisis-le dans le champ Salon forum.`);
@@ -3836,7 +3838,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
             .filter(Boolean)
             .slice(0, SIGNUP_MAX_OPTIONS);
           const variants = (output.variants || []).map((variant) => String(variant || '').trim()).filter(Boolean).slice(0, 25);
-          if (!target || typeof target.send !== 'function') {
+          if (!wantsPost && (!target || typeof target.send !== 'function')) {
             log(
               runtime,
               'warn',
@@ -3856,7 +3858,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
             blockId: output.blockId || '',
             botId: bot.id,
             guildId: guild?.id || '',
-            channelId: target.id,
+            channelId: target?.id || '',
             title: String(output.title || 'Inscription').slice(0, 200),
             description: String(output.description || '').slice(0, 600),
             ping: ping.text,
@@ -3873,6 +3875,30 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
             closed: false,
             createdAt: Date.now(),
           };
+          if (wantsPost) {
+            const signupUser = member?.user || interaction?.user || null;
+            const forum = resolveChannel(guild, output.forumChannel, 'forum');
+            if (!signupUser?.id || !forum) {
+              log(
+                runtime,
+                'warn',
+                `Bloc « inscription » : Salon d’envoi « post du membre » sans ${signupUser?.id ? 'Salon forum' : 'membre (déclenche le flux par un bouton ou un formulaire)'} (bloc ${output.blockId || '?'}).`,
+              );
+              break;
+            }
+            const userName = member?.displayName || signupUser.globalName || signupUser.username || 'Membre';
+            await syncSignupPost({ guild, flow, signup, userId: signupUser.id, userName });
+            target = await fetchSignupThread(guild, signup, signupUser.id);
+            if (!target) {
+              log(runtime, 'warn', `Bloc « inscription » : post non créé dans #${forum.name || forum.id}.`);
+              break;
+            }
+            signup.channelId = target.id;
+          }
+          if (!target || typeof target.send !== 'function') {
+            log(runtime, 'warn', `Bloc « inscription » : aucun salon pour publier les menus (bloc ${output.blockId || '?'}).`);
+            break;
+          }
           const delivered = await target
             .send({ ...signupPayload(signup), allowedMentions: ping.allowedMentions })
             .catch((error) => {
@@ -3909,18 +3935,23 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           persist();
           const signupUser = member?.user || interaction?.user || null;
           if (output.forumChannel && signupUser?.id) {
-            await syncSignupPostAndRun({
-              bot,
-              ws,
-              flow,
-              guild,
-              member,
-              interaction,
-              signup,
-              userId: signupUser.id,
-              userName: member?.displayName || signupUser.globalName || signupUser.username || 'Membre',
-              last: {},
-            });
+            const signupName = member?.displayName || signupUser.globalName || signupUser.username || 'Membre';
+            if (signup.posts?.[signupUser.id]) {
+              await runSignupPostCreatedFlow({ bot, ws, flow, guild, member, interaction, signup, userName: signupName, last: {} });
+            } else {
+              await syncSignupPostAndRun({
+                bot,
+                ws,
+                flow,
+                guild,
+                member,
+                interaction,
+                signup,
+                userId: signupUser.id,
+                userName: signupName,
+                last: {},
+              });
+            }
             persist();
             postChannel = (await fetchSignupThread(guild, signup, signupUser.id)) || postChannel;
           }

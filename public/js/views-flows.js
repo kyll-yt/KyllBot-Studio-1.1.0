@@ -3353,7 +3353,7 @@ function renderNodeFieldsDirect(block) {
         </div>`;
     case 'signup':
       return `<div class="fld-row">
-          ${nodeField('Salon d’envoi (message + blocs reliés)', flowChannelSelect(bind('channel'), block.channel, { types: ['text', 'announcement'], emptyLabel: 'Salon du déclencheur', allowPost: false }), 'grow')}
+          ${nodeField('Salon d’envoi (où le message d’inscription est publié)', flowChannelSelect(bind('channel'), block.channel, { types: ['text', 'announcement'], emptyLabel: 'Salon du déclencheur' }), 'grow')}
         </div>
         ${nodeField('Titre', `<input class="input" ${bind('title')} value="${esc(block.title || '')}" placeholder="Inscription à l’événement">`)}
         ${nodeField('Description', `<textarea class="textarea" rows="2" ${bind('description')} placeholder="Explique ce que les membres doivent cocher.">${esc(block.description || '')}</textarea>`)}
@@ -3391,6 +3391,11 @@ function renderNodeFieldsDirect(block) {
           String(block.forumChannel || '').trim()
             ? ''
             : '<p class="hint" style="color:var(--danger)">Aucun salon forum choisi : <b>aucun post ne sera créé</b> et les messages des sorties « réponse » / « post créé » partiront dans le salon.</p>'
+        }
+        ${
+          String(block.channel || '').trim() === '@post'
+            ? '<p class="hint">🧵 Les menus de l’inscription sont publiés <b>dans le post du membre</b> : le post est créé d’abord, puis les menus arrivent dedans (le Salon forum est obligatoire).</p>'
+            : ''
         }
         <p class="hint">Le bouton <b>🧪 Tester le post</b> crée un post d’essai puis le supprime : le message affiché dit exactement ce que Discord répond (salon introuvable, permission manquante, mauvais salon…).</p>
         <p class="hint">Renseigne un <b>salon forum</b> pour que le bot crée automatiquement un post par membre : il y écrit toutes ses réponses et le texte libre, et y ajoute les boutons ✍️ Écrire et 📋 Info. Le post est mis à jour à chaque nouvelle réponse.</p>
