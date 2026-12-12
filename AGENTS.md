@@ -27,6 +27,10 @@
 
 ## Inscription : 25 options + résumé des sorties
 `SIGNUP_MAX_OPTIONS = 25` (serveur `signups.js` + `parseSignupOptions(..., 25)` dans `flows.js` + `SIGNUP_LISTS.options.max` côté éditeur). Le panneau Inscription affiche « Vers : continuer → … · fin → … · réponse → … · post créé → … » et un ⚠️ si deux sorties pointent le même bloc. `🧪 Tester le post` renvoie aussi `signupReport()` (inscriptions en mémoire, posts créés, dernière erreur).
+## Pages et formulaires
+`findSignup` reconnaît aussi les messages des pages 2+ (`entry.messages.includes(messageId)`) et retombe sur l'inscription **la plus récente**.
+La création du post est différée en fin de run (`pendingPostSyncs`) et **sautée** si un formulaire a été affiché (`formShown`) : le post arrive après le formulaire, ou à la première réponse.
+
 ## Un seul post par membre
 `syncSignupPostUnsafe` réutilise le post d'un **autre envoi** de la même inscription (`entry.flowId === signup.flowId && entry.posts[userId]`) : renvoyer le bloc Inscription ne crée plus un post par envoi. Garde anti-doublon `postCreateCooldowns` (15 s par bot/flux/membre).
 

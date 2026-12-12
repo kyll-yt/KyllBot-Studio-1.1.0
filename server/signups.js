@@ -63,8 +63,12 @@ export function findSignup(bot, { messageId, flowId, blockId } = {}) {
   if (messageId) {
     const owner = all.find((entry) => Object.values(entry.posts || {}).some((post) => post?.messageId === messageId));
     if (owner) return owner;
+    const page = all.find((entry) => Array.isArray(entry.messages) && entry.messages.includes(messageId));
+    if (page) return page;
   }
-  return all.find((entry) => entry.flowId === flowId && entry.blockId === blockId) || null;
+  return all
+    .filter((entry) => entry.flowId === flowId && entry.blockId === blockId)
+    .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0))[0] || null;
 }
 
 export function signupRecap(signup, userId) {

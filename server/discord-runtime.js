@@ -2771,6 +2771,8 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
   let stopped = false;
   let sent = false;
   let interactionUsed = false;
+  let formShown = false;
+  const pendingPostSyncs = [];
 
   const serviceVarsNow = () => {
     try {
@@ -4024,23 +4026,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           const signupUser = member?.user || interaction?.user || null;
           if (output.forumChannel && signupUser?.id) {
             const signupName = member?.displayName || signupUser.globalName || signupUser.username || 'Membre';
-            if (signup.posts?.[signupUser.id]) {
-              await runSignupPostCreatedFlow({ bot, ws, flow, guild, member, interaction, signup, userName: signupName, last: {}, depth: depth + 1 });
-            } else {
-              await syncSignupPostAndRun({
-                bot,
-                ws,
-                flow,
-                guild,
-                member,
-                interaction,
-                signup,
-                userId: signupUser.id,
-                userName: signupName,
-                last: {},
-                depth: depth + 1,
-              });
-            }
+            pendingPostSyncs.push({ flow, signup, userId: signupUser.id, userName: signupName });
             persist();
             postChannel = (await fetchSignupThread(guild, signup, signupUser.id)) || postChannel;
           }
@@ -4208,6 +4194,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           if (interaction && !interaction.replied && !interaction.deferred) {
             try {
               await interaction.showModal(modal);
+              formShown = true;
               interactionUsed = true;
               sent = true;
               break;
@@ -4738,6 +4725,29 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
       log(runtime, 'error', `Bloc « ${output.kind} » : ${error.message}`);
     }
     if (stopped) break;
+  }
+  if (!formShown) {
+    for (const pending of pendingPostSyncs) {
+      const current = pending.signup;
+      if (!current) continue;
+      if (current.posts?.[pending.userId]) {
+        await runSignupPostCreatedFlow({ bot, ws, flow: pending.flow, guild, member, interaction, signup: current, userName: pending.userName, last: {}, depth: depth + 1 });
+      } else {
+        await syncSignupPostAndRun({
+          bot,
+          ws,
+          flow: pending.flow,
+          guild,
+          member,
+          interaction,
+          signup: current,
+          userId: pending.userId,
+          userName: pending.userName,
+          last: {},
+          depth: depth + 1,
+        });
+      }
+    }
   }
   return { outputs: result.outputs, trace: result.trace, sent, interactionUsed };
 }
