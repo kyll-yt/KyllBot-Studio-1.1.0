@@ -3908,6 +3908,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
             postNext: output.postNext || null,
             forumChannel: output.forumChannel || '',
             forumTitle: output.forumTitle || '',
+            compact: Boolean(output.compact),
             closed: false,
             createdAt: Date.now(),
           };
@@ -5777,7 +5778,8 @@ async function handleInteraction(botId, interaction) {
           (entry) => entry.id === button.target || String(entry.name || '').toLowerCase() === String(button.target).toLowerCase(),
         )
       : null;
-    const nextBlock = button.next || (block.type === 'ticket' ? null : block.next);
+    // Un bouton n'exécute que sa propre cible : sinon le flux repartirait dans les blocs suivants du message.
+    const nextBlock = button.next || null;
     if (!targetFlow && !nextBlock) {
       await interaction.reply({ content: 'Ce bouton n’a pas encore d’action configurée.', ephemeral: true });
       return;

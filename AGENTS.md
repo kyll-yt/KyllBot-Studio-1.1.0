@@ -27,6 +27,10 @@
 
 ## Inscription : 25 options + résumé des sorties
 `SIGNUP_MAX_OPTIONS = 25` (serveur `signups.js` + `parseSignupOptions(..., 25)` dans `flows.js` + `SIGNUP_LISTS.options.max` côté éditeur). Le panneau Inscription affiche « Vers : continuer → … · fin → … · réponse → … · post créé → … » et un ⚠️ si deux sorties pointent le même bloc. `🧪 Tester le post` renvoie aussi `signupReport()` (inscriptions en mémoire, posts créés, dernière erreur).
+## Boutons et compacité de l'inscription
+Un bouton n'exécute **que** `button.next` ou son flux `button.target` : le repli sur `block.next` (qui relançait toute la suite du message, posts compris) est supprimé.
+`compact: true` sur le bloc Inscription → 5 menus sur le premier message et **pas** de rangée de boutons (limite Discord de 5 rangées) ; ✍️/📋/🔒 restent sur le post (`signupPostPayload`).
+
 ## Supprimer
 `sentMessageRefs` (Map module `botId:flowId:blockId:userId`) garde le dernier message envoyé par bloc : « Supprimer → bloc X » fonctionne même dans un autre run (bouton, formulaire). Le message d'ouverture d'un post (`id === channelId` / `isThread()`) n'est **jamais** supprimé, ni par `targetBlock` ni par un `bulkDelete`.
 

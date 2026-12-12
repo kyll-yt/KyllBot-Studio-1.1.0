@@ -12,7 +12,7 @@ function signupSlices(signup) {
   const slices = [];
   let index = 0;
   while (index < options.length) {
-    const size = slices.length === 0 ? SIGNUP_OPTIONS_PER_MESSAGE : SIGNUP_OPTIONS_PER_FOLLOWUP;
+    const size = slices.length === 0 ? (signup?.compact ? 5 : SIGNUP_OPTIONS_PER_MESSAGE) : SIGNUP_OPTIONS_PER_FOLLOWUP;
     slices.push({ start: index, items: options.slice(index, index + size) });
     index += size;
   }
@@ -114,6 +114,11 @@ export function signupPostPayload(signup, userId, userName) {
       .setLabel('Info')
       .setEmoji('📋')
       .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId(`kfclose:${signup.flowId}:${signup.blockId}`)
+      .setLabel('Fin des résultats')
+      .setEmoji('🔒')
+      .setStyle(ButtonStyle.Danger),
   ];
   return {
     content,
@@ -202,7 +207,7 @@ export function signupPayload(signup, page = 0) {
     });
   }
 
-  if (index === 0) {
+  if (index === 0 && components.length < 5) {
     const buttons = [
       new ButtonBuilder()
         .setCustomId(`kfinfo:${signup.flowId}:${signup.blockId}`)

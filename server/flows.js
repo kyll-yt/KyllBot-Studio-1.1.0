@@ -866,6 +866,7 @@ function normalizeBlock(block) {
         channel: str(block?.channel, 60),
         forumTitle: str(block?.forumTitle, 100),
         noteNext: str(block?.noteNext, 40) || null,
+        compact: Boolean(block?.compact),
       };
     case 'select': {
       const labels = String(block?.options || '')
@@ -2674,6 +2675,7 @@ export async function runFlow(flow, input = {}) {
           options,
           variants,
           info: interpolate(block.info, ctx, vars),
+          compact: Boolean(block.compact),
           closeNext: block.closeNext || null,
           noteNext: block.noteNext || null,
           answerNext: block.answerNext || block.noteNext || null,

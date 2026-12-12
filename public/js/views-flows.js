@@ -2790,6 +2790,10 @@ function refreshSignupCount(block, field) {
 
 function renderSignupOptions(block) {
   return `${renderSignupList(block, 'options')}
+    <div class="fld-row">
+      ${nodeField('Tout dans un seul message (5 options, sans boutons sur ce message)', `<button class="switch ${block.compact ? 'on' : ''}" data-action="flow-node-toggle" data-id="${block.id}" data-field="compact"></button>`, 'shrink')}
+    </div>
+    ${block.compact ? '<p class="hint">Les boutons ✍️ Écrire, 📋 Info et 🔒 Fin des résultats restent dans le post du membre. Sans post forum, garde cette option désactivée.</p>' : ''}
     <p class="hint">25 options maximum. Discord n’accepte que 5 rangées par message : le bot envoie 4 menus par message et crée automatiquement les messages suivants (le premier garde le ping, les résultats et les boutons). Tape dans la case vide pour ajouter une option.</p>`;
 }
 
