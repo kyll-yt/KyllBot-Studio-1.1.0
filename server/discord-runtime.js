@@ -157,6 +157,15 @@ export async function resolveTargetMember(guild, ref, fallback = null) {
   return list.find((entry) => String(entry.displayName || '').toLowerCase() === name) || list[0] || null;
 }
 
+// Post forum du membre : les blocs reliés à l'inscription écrivent dedans.
+async function fetchSignupThread(guild, signup, userId) {
+  const id = signup?.posts?.[userId]?.threadId;
+  if (!id || !guild) return null;
+  return guild.channels?.cache?.get?.(id)
+    || await guild.channels?.fetch?.(id).catch(() => null)
+    || null;
+}
+
 // Un post forum par membre : créé à la première réponse, mis à jour ensuite.
 export async function syncSignupPost({ guild, flow, signup, userId, userName, last = {} }) {
   const block = (flow?.blocks || []).find((entry) => entry.id === signup?.blockId);
@@ -197,18 +206,20 @@ export async function syncSignupPost({ guild, flow, signup, userId, userName, la
 }
 
 // Sortie « quand un membre répond » : les blocs suivants reçoivent {{variante}}, {{texte_libre}}, {{reponses}}…
-async function runSignupAnswerFlow({ bot, ws, flow, guild, member, channel, interaction, signup, userName, last = {} }) {
+export async function runSignupAnswerFlow({ bot, ws, flow, guild, member, channel, interaction, signup, userName, last = {} }) {
   if (!flow) return false;
   const block = (flow.blocks || []).find((entry) => entry.id === signup.blockId);
   const nextId = block?.answerNext || block?.noteNext || signup.answerNext || null;
   if (!nextId) return false;
+  const thread = await fetchSignupThread(guild, signup, interaction?.user?.id);
+  const runChannel = thread || resolveChannel(guild, block?.channel) || channel;
   await executeFlow({
     bot,
     ws,
     flow,
     guild,
     member,
-    channel,
+    channel: runChannel,
     message: null,
     interaction,
     startBlock: nextId,
