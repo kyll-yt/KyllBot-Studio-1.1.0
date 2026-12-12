@@ -25,6 +25,8 @@
 - `buildHierarchyPages` accepte les deux formes : liste plate (une page par rôle) ou pages groupées (`{ title, roles: [{ role, roleId, members }] }`). Une section trop longue continue sur la page suivante (`continued: true`, en-tête « (suite) »).
 - Retrait Discord : menu `UserSelectMenu` (`kfhierdel:<board>:<page>`) → choix des rôles de la page (`StringSelectMenu` `kfhierrole:`) → confirmation (`kfhierok:`/`kfhierko:`). Le retrait se fait membre par membre et rôle par rôle ; permission « Gérer les rôles » requise.
 
+## Inscription : 25 options + résumé des sorties
+`SIGNUP_MAX_OPTIONS = 25` (serveur `signups.js` + `parseSignupOptions(..., 25)` dans `flows.js` + `SIGNUP_LISTS.options.max` côté éditeur). Le panneau Inscription affiche « Vers : continuer → … · fin → … · réponse → … · post créé → … » et un ⚠️ si deux sorties pointent le même bloc. `🧪 Tester le post` renvoie aussi `signupReport()` (inscriptions en mémoire, posts créés, dernière erreur).
 ## Cible `@post` (post du membre)
 `POST_CHANNEL = '@post'` : les blocs `message`/`embed`/... peuvent viser `@post` (option « 🧵 Post créé par l'inscription (ce membre) » en tête des sélecteurs de salon, sauf Salon d'envoi de l'inscription). `executeFlow` résout `@post` via `ensureMemberPost()` : post existant, sinon créé avec `syncSignupPost`. `runSignupAnswerFlow` tente aussi `ensureMemberPost()` avant de retomber sur le salon du déclencheur.
 ## Post forum de l'inscription (diagnostic)

@@ -547,7 +547,30 @@ export async function testForumPost(botId, flowId, blockId) {
   const wanted = String(bot.discord?.activeGuildId || bot.discord?.guildId || '');
   const guild = guilds.find((entry) => entry.id === wanted) || guilds[0];
   const flow = (bot.flows || []).find((entry) => entry.id === flowId);
-  return createForumTestPost({ guild, flow, blockId });
+  const result = await createForumTestPost({ guild, flow, blockId });
+  return { ...result, signups: signupReport(bot, flow, blockId) };
+}
+
+// Résumé des inscriptions envoyées : ce que le bot a réellement en mémoire.
+export function signupReport(bot, flow, blockId = '') {
+  const all = Object.values(bot?.signups || {}).filter((entry) => entry && entry.flowId === flow?.id);
+  const posts = all.reduce((total, entry) => total + Object.keys(entry.posts || {}).length, 0);
+  const lastError = all.map((entry) => entry.lastPostError).filter(Boolean).pop() || '';
+  return {
+    total: all.length,
+    posts,
+    lastError,
+    blockFound: Boolean((flow?.blocks || []).find((entry) => entry.id === blockId)),
+    last: all.slice(-3).map((entry) => ({
+      messageId: entry.messages?.[0] || '',
+      blockId: entry.blockId || '',
+      forumChannel: entry.forumChannel || '',
+      answers: Object.keys(entry.answers || {}).length,
+      posts: Object.keys(entry.posts || {}).length,
+      closed: Boolean(entry.closed),
+      error: entry.lastPostError || '',
+    })),
+  };
 }
 
 export async function createForumTestPost({ guild, flow, blockId }) {

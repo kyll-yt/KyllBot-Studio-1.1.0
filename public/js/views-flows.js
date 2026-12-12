@@ -1786,7 +1786,7 @@ function flowBlockRows(block) {
     case 'poll':
       return flowSummaryRows([['Question', block.question], ['Options', `${flowOptions(block.options).length} bouton(s)`], ['Durée', `${block.duration || 24} h`], ['Votes', block.multiple ? 'plusieurs choix' : 'un choix']]);
     case 'signup': {
-      const options = signupFilledLines(block, 'options').slice(0, 10);
+      const options = signupFilledLines(block, 'options').slice(0, 25);
       const variants = signupFilledLines(block, 'variants');
       return flowSummaryRows([
         ['Titre', block.title],
@@ -2727,7 +2727,7 @@ const SIGNUP_LISTS = {
     title: 'Options',
     note: 'Chaque option reçoit son propre menu déroulant',
     placeholder: 'Ex : Samedi 20h',
-    max: 10,
+    max: 25,
   },
   variants: {
     title: 'Variantes des menus',
@@ -2790,7 +2790,7 @@ function refreshSignupCount(block, field) {
 
 function renderSignupOptions(block) {
   return `${renderSignupList(block, 'options')}
-    <p class="hint">10 options maximum. Discord n’accepte que 5 rangées par message : le bot envoie 4 menus par message et crée automatiquement les messages suivants (le premier garde le ping, les résultats et les boutons). Tape dans la case vide pour ajouter une option.</p>`;
+    <p class="hint">25 options maximum. Discord n’accepte que 5 rangées par message : le bot envoie 4 menus par message et crée automatiquement les messages suivants (le premier garde le ping, les résultats et les boutons). Tape dans la case vide pour ajouter une option.</p>`;
 }
 
 function renderSignupVariants(block) {
@@ -3368,7 +3368,22 @@ function renderNodeFieldsDirect(block) {
         ${nodeField('Sortie « quand un membre répond »', flowTargetSelect(bind('answerNext'), block.id, block.answerNext || block.noteNext))}
         ${nodeField('Sortie « quand le post est créé »', flowTargetSelect(bind('postNext'), block.id, block.postNext))}
         <p class="hint">La sortie <b>quand le post est créé</b> part <b>une seule fois</b>, juste après la création du post du membre : les blocs s’exécutent <b>dans ce post</b>. Elle ne se rejoue pas aux réponses suivantes.</p>
-        <p class="hint">Sorties : <b>continuer</b> et <b>fin des résultats</b> partent tout de suite ; <b>quand un membre répond</b> et <b>quand le post est créé</b> attendent, et leurs blocs partent <b>dans le post du membre</b>.</p>
+        <p class="hint">Sorties : <b>continuer</b> part tout de suite après l’envoi ; <b>fin des résultats</b> part seulement au clic du staff sur 🔒 ; <b>quand un membre répond</b> et <b>quand le post est créé</b> attendent, et leurs blocs partent <b>dans le post du membre</b>.</p>
+        ${(() => {
+          const label = (id) => {
+            if (!id) return '—';
+            const target = (flowEditor.flow?.blocks || []).find((entry) => entry.id === id);
+            if (!target) return 'bloc supprimé';
+            return `${FLOW_BLOCKS[target.type]?.label || target.type}${target.title ? ` « ${target.title} »` : ''}`;
+          };
+          const same = (a, b) => Boolean(a) && a === b;
+          const warn = same(block.next, block.closeNext)
+            ? '<p class="hint" style="color:var(--warning)">⚠️ « continuer » et « fin des résultats » pointent le même bloc : les résultats partiront tout de suite.</p>'
+            : same(block.answerNext || block.noteNext, block.closeNext)
+              ? '<p class="hint" style="color:var(--warning)">⚠️ « quand un membre répond » et « fin des résultats » pointent le même bloc : les résultats partiront dès la première réponse.</p>'
+              : '';
+          return `<p class="hint">Vers : continuer → ${esc(label(block.next))} · fin → ${esc(label(block.closeNext))} · réponse → ${esc(label(block.answerNext || block.noteNext))} · post créé → ${esc(label(block.postNext))}</p>${warn}`;
+        })()}
         ${nodeField('Salon forum (un post par membre)', `${flowChannelSelect(bind('forumChannel'), block.forumChannel, { types: ['forum'], useId: true, emptyLabel: 'Aucun post forum' })}<button type="button" class="btn btn-ghost btn-sm" data-action="flow-test-forum" data-id="${block.id}">🧪 Tester le post</button>`)}
         ${nodeField('Titre du post forum', `<input class="input" data-node="${block.id}" data-field="forumTitle" value="${esc(block.forumTitle || '')}" placeholder="{{membre}} · {{titre}}" maxlength="100">`)}
         <p class="hint">Message envoyé : le ping et le texte principal, puis un menu déroulant par option, puis les boutons <b>📋 Info</b> (affiche le texte « Informations » + les variantes et leurs résultats, en lecture seule), <b>✍️ Écrire</b> (texte libre sauvegardé) et <b>🔒 Fin des résultats</b> (réservé au staff : ferme les menus et emprunte la sortie « fin des résultats »). La durée « Ouvert il y a … » se met à jour toute seule, et chaque personne a son encadré dans les résultats.</p>
@@ -4458,16 +4473,19 @@ onAction('flow-test-forum', async (el) => {
       method: 'POST',
       body: JSON.stringify({ flowId, blockId: el.dataset.id }),
     });
+    const report = result?.signups
+      ? ` Inscriptions en mémoire : ${result.signups.total} · posts créés : ${result.signups.posts}.${result.signups.lastError ? ` Dernière erreur : ${result.signups.lastError}` : ''}`
+      : '';
     if (result?.ok) {
       toast(
-        result.deleted
+        (result.deleted
           ? `Post forum OK dans #${result.channel} (essai supprimé aussitôt).`
-          : `Post forum OK dans #${result.channel}, mais l’essai « Test KyllBot » n’a pas pu être supprimé : efface-le à la main (il manque « Gérer les posts »).`,
+          : `Post forum OK dans #${result.channel}, mais l’essai « Test KyllBot » n’a pas pu être supprimé : efface-le à la main (il manque « Gérer les posts »).`) + report,
         result.deleted ? 'success' : 'error',
       );
     } else {
       const forums = Array.isArray(result?.forums) && result.forums.length ? ` Forums vus par le bot : ${result.forums.join(', ')}.` : ' Aucun forum visible par le bot.';
-      toast(`${result?.error || 'Test impossible.'}${forums}`, 'error');
+      toast(`${result?.error || 'Test impossible.'}${forums}${report}`, 'error');
     }
   } catch (error) {
     toast(error.message, 'error');

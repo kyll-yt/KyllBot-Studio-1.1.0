@@ -2,7 +2,7 @@ import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, StringSelec
 
 // Discord n'autorise que 5 rangées par message : 4 menus + la rangée de boutons.
 // Au-delà de 4 options, le bot envoie des messages supplémentaires (4 menus par message).
-export const SIGNUP_MAX_OPTIONS = 10;
+export const SIGNUP_MAX_OPTIONS = 25;
 export const SIGNUP_OPTIONS_PER_MESSAGE = 4;
 // Une page sans la rangée de boutons accepte 5 menus (limite Discord : 5 rangées).
 export const SIGNUP_OPTIONS_PER_FOLLOWUP = 5;

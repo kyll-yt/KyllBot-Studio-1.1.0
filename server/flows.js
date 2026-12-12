@@ -2658,7 +2658,7 @@ export async function runFlow(flow, input = {}) {
         break;
       }
       case 'signup': {
-        const options = parseSignupOptions(block.options, 10).map((option) => interpolate(option, ctx, vars));
+        const options = parseSignupOptions(block.options, 25).map((option) => interpolate(option, ctx, vars));
         const variants = parseSignupOptions(block.variants, 25).map((variant) => interpolate(variant, ctx, vars));
         if (!options.length || !variants.length) {
           entry.detail = 'inscription · options ou variantes manquantes (bloc ignoré)';
