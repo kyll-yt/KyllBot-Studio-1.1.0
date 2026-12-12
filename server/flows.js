@@ -612,6 +612,7 @@ function normalizeBlock(block) {
         count: num(block?.count, 1, 100, 1),
         channel: str(block?.channel, 60),
         targetBlock: str(block?.targetBlock, 40),
+        post: Boolean(block?.post),
       };
     case 'setvar':
       return { ...base, name: str(block?.name, 40).replace(/[^\w.-]/g, ''), value: str(block?.value, 300) };
@@ -2231,6 +2232,7 @@ export async function runFlow(flow, input = {}) {
           targetBlock: block.targetBlock || '',
           count: block.count,
           channel: block.channel || '',
+          post: Boolean(block.post),
         });
         entry.detail = block.targetBlock
           ? `supprime le message du bloc ${block.targetBlock}`

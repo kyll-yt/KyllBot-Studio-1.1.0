@@ -3025,14 +3025,27 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
             break;
           }
           const target = channelOf(output.channel) || runChannel;
+          if (output.post) {
+            if (target?.isThread?.() && typeof target.delete === 'function') {
+              await target.delete().catch((error) => log(runtime, 'warn', `Suppression du post impossible : ${error.message}`));
+            } else {
+              log(runtime, 'warn', `Bloc « supprimer le post » : ${target ? '#' + (target.name || target.id) + ' n’est pas un post' : 'aucun post trouvé'}.`);
+            }
+            break;
+          }
           const count = Math.min(Math.max(Number(output.count) || 1, 1), 100);
           // Le premier message d'un post est le post : on ne le supprime jamais.
           const starterId = target?.isThread?.() ? target.id : '';
-          if (count > 1 && target?.bulkDelete) {
-            const messages = await target.messages.fetch({ limit: count + (starterId ? 1 : 0) }).catch(() => null);
+          if (count > 1) {
+            const messages = await target?.messages?.fetch?.({ limit: count + (starterId ? 1 : 0) }).catch(() => null);
             if (messages?.size) {
               if (starterId) messages.delete(starterId);
-              if (messages.size) await target.bulkDelete(messages, true).catch(() => {});
+              if (messages.size && target.bulkDelete) {
+                await target.bulkDelete(messages, true).catch(() => {});
+              } else {
+                // Un post (thread) n'a pas bulkDelete : on supprime message par message.
+                for (const [, entry] of messages) await entry.delete().catch(() => {});
+              }
             }
           } else if (lastMessage && lastMessage.id !== starterId) {
             await lastMessage.delete().catch(() => {});

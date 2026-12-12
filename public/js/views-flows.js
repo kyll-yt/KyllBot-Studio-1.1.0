@@ -620,7 +620,7 @@ function flowNewBlock(type, x = 120, y = 120) {
     case 'pin':
       return { ...base, unpin: false };
     case 'delete':
-      return { ...base, channel: '', count: 1, targetBlock: '' };
+      return { ...base, channel: '', count: 1, targetBlock: '', post: false };
     case 'setvar':
       return { ...base, name: 'compteur', value: '1' };
     case 'counter':
@@ -1693,6 +1693,7 @@ function flowBlockRows(block) {
       if (block.targetBlock) {
         return flowSummaryRows([['Bloc', source ? (FLOW_BLOCKS[source.type]?.label || source.type) : 'introuvable']]);
       }
+      if (block.post) return flowSummaryRows([['Action', 'supprime le post entier'], ...(block.channel ? [['Salon', block.channel]] : [])]);
       return flowSummaryRows([['Messages', `${block.count || 1}`], ...(block.channel ? [['Salon', block.channel]] : [])]);
     }
     case 'setvar':
@@ -3576,6 +3577,10 @@ function renderNodeFieldsB(block) {
           ${nodeField('Nombre de messages', `<input class="input" type="number" min="1" max="100" ${bind('count')} value="${block.count || 1}">`, 'shrink')}
         </div>
         ${nodeField('Message envoyé par le bloc', flowTargetSelect(bind('targetBlock'), block.id, block.targetBlock, 'Dernier message du flux'))}
+        <div class="fld-row">
+          ${nodeField('Supprimer le post entier (thread)', `<button class="switch ${block.post ? 'on' : ''}" data-action="flow-node-toggle" data-id="${block.id}" data-field="post"></button>`, 'shrink')}
+        </div>
+        ${block.post ? '<p class="hint">Le post du membre (ou le post du salon choisi) est <b>supprimé en entier</b>. Le salon et le nombre de messages sont ignorés.</p>' : ''}
         <p class="hint">Choisis un bloc : le bot supprime <b>le message que ce bloc a envoyé</b> pendant le flux (le salon et le nombre de messages sont alors ignorés). Laisse vide pour supprimer les derniers messages du salon.</p>`;
     case 'setvar':
       return `<div class="fld-row">
