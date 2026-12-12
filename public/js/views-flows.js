@@ -3363,6 +3363,11 @@ function renderNodeFieldsDirect(block) {
         ${nodeField('Salon forum (un post par membre)', `${flowChannelSelect(bind('forumChannel'), block.forumChannel, { types: ['forum'], useId: true, emptyLabel: 'Aucun post forum' })}<button type="button" class="btn btn-ghost btn-sm" data-action="flow-test-forum" data-id="${block.id}">🧪 Tester le post</button>`)}
         ${nodeField('Titre du post forum', `<input class="input" data-node="${block.id}" data-field="forumTitle" value="${esc(block.forumTitle || '')}" placeholder="{{membre}} · {{titre}}" maxlength="100">`)}
         <p class="hint">Message envoyé : le ping et le texte principal, puis un menu déroulant par option, puis les boutons <b>📋 Info</b> (affiche le texte « Informations » + les variantes et leurs résultats, en lecture seule), <b>✍️ Écrire</b> (texte libre sauvegardé) et <b>🔒 Fin des résultats</b> (réservé au staff : ferme les menus et emprunte la sortie « fin des résultats »). La durée « Ouvert il y a … » se met à jour toute seule, et chaque personne a son encadré dans les résultats.</p>
+        ${
+          String(block.forumChannel || '').trim()
+            ? ''
+            : '<p class="hint" style="color:var(--danger)">Aucun salon forum choisi : <b>aucun post ne sera créé</b> et les messages des sorties « réponse » / « post créé » partiront dans le salon.</p>'
+        }
         <p class="hint">Le bouton <b>🧪 Tester le post</b> crée un post d’essai puis le supprime : le message affiché dit exactement ce que Discord répond (salon introuvable, permission manquante, mauvais salon…).</p>
         <p class="hint">Renseigne un <b>salon forum</b> pour que le bot crée automatiquement un post par membre : il y écrit toutes ses réponses et le texte libre, et y ajoute les boutons ✍️ Écrire et 📋 Info. Le post est mis à jour à chaque nouvelle réponse.</p>
         <p class="hint">Discord limite un message à <b>5 rangées</b> : la 1ʳᵉ page affiche <b>4 options + les boutons</b>, les pages suivantes <b>5 options</b> et arrivent en réponse au premier message. Jusqu’à 4 options = un seul message.</p>

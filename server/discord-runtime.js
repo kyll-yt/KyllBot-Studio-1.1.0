@@ -185,13 +185,21 @@ async function syncSignupPostUnsafe({ guild, flow, signup, userId, userName, las
       `Post forum ignoré : bloc « ${signup?.blockId || '?'} » introuvable dans le flux « ${flow?.id || '?'} » (flux renommé ou recréé ?).`,
     );
   }
-  const wanted = block?.forumChannel || signup?.forumChannel;
-  if (!wanted || !guild || !userId) return null;
+  const wanted = block?.forumChannel || signup?.forumChannel || '';
+  const fail = (reason) => {
+    if (signup) signup.lastPostError = reason;
+    log(ensureRuntime(signup?.botId || 'signup'), 'warn', `Post forum : ${reason}`);
+    return null;
+  };
+  if (!wanted) {
+    return fail('aucun salon forum enregistré (bloc Inscription → Salon forum).');
+  }
+  if (!guild) return fail('serveur Discord introuvable.');
+  if (!userId) return null;
   const target = resolveChannel(guild, wanted, 'forum')
     || (/^\d{17,20}$/.test(String(wanted).trim()) ? await guild.channels?.fetch?.(String(wanted).trim()).catch(() => null) : null);
   if (!target) {
-    log(ensureRuntime(signup?.botId || 'signup'), 'warn', `Post forum : salon « ${wanted} » introuvable.`);
-    return null;
+    return fail(`salon forum « ${wanted} » introuvable (vérifie qu’il existe encore et que le bot le voit).`);
   }
   if (!signup.posts || typeof signup.posts !== 'object') signup.posts = {};
   const payload = signupPostPayload(signup, userId, userName);
@@ -213,12 +221,7 @@ async function syncSignupPostUnsafe({ guild, flow, signup, userId, userName, las
     }
   }
   if (typeof target.threads?.create !== 'function') {
-    log(
-      ensureRuntime(signup?.botId || 'signup'),
-      'warn',
-      `Post forum : « ${wanted} » est un ${channelKindOf(target)} et non un forum.`,
-    );
-    return null;
+    return fail(`« ${target.name || wanted} » est un ${channelKindOf(target)} et non un forum.`);
   }
   const thread = await target.threads
     .create({
@@ -227,12 +230,13 @@ async function syncSignupPostUnsafe({ guild, flow, signup, userId, userName, las
       reason: 'KyllBot Studio',
     })
     .catch((error) => {
-      log(ensureRuntime(signup?.botId || 'signup'), 'warn', `Post forum : création impossible dans « ${wanted} » (${error.message}).`);
+      fail(`Discord a refusé dans « ${target.name || wanted} » : ${error.message}.`);
       return null;
     });
   if (!thread) return null;
   const starter = await thread.fetchStarterMessage().catch(() => null);
   signup.posts[userId] = { threadId: thread.id, messageId: starter?.id || null };
+  signup.lastPostError = '';
   log(ensureRuntime(signup?.botId || 'signup'), 'info', `Post forum créé pour ${userName} dans #${target.name || target.id}.`);
   return signup.posts[userId];
 }
@@ -265,7 +269,13 @@ export async function runSignupPostCreatedFlow({ bot, ws, flow, guild, member, i
 // Enregistre le post puis démarre la sortie « post créé » si le post vient d'apparaître.
 export async function syncSignupPostAndRun({ bot, ws, flow, guild, member, interaction, signup, userId, userName, last = {} }) {
   const existed = Boolean(signup?.posts?.[userId]);
+  if (signup) signup.lastPostError = '';
   const post = await syncSignupPost({ guild, flow, signup, userId, userName, last });
+  if (!post && signup?.lastPostError && typeof interaction?.followUp === 'function') {
+    await interaction
+      .followUp({ content: `⚠️ Post forum non créé : ${signup.lastPostError}`, ephemeral: true })
+      .catch(() => {});
+  }
   if (post && !existed) {
     await runSignupPostCreatedFlow({ bot, ws, flow, guild, member, interaction, signup, userName, last });
   }
@@ -3785,6 +3795,10 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
             answers: {},
             messages: [],
             closeNext: output.closeNext || null,
+            answerNext: output.answerNext || null,
+            postNext: output.postNext || null,
+            forumChannel: output.forumChannel || '',
+            forumTitle: output.forumTitle || '',
             closed: false,
             createdAt: Date.now(),
           };
@@ -3807,7 +3821,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
             if (extra) signup.messages.push(extra.id);
           }
           if (output.forumChannel) {
-            const forum = resolveChannel(guild, output.forumChannel);
+            const forum = resolveChannel(guild, output.forumChannel, 'forum');
             log(
               runtime,
               forum ? 'info' : 'warn',
@@ -3815,6 +3829,8 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
                 ? `Inscription : post forum activé dans #${forum.name || forum.id} (bloc ${output.blockId}).`
                 : `Inscription : salon forum « ${output.forumChannel} » introuvable (bloc ${output.blockId}).`,
             );
+          } else {
+            log(runtime, 'warn', `Inscription : aucun salon forum choisi dans le bloc ${output.blockId} — aucun post ne sera créé.`);
           }
           if (!bot.signups || typeof bot.signups !== 'object') bot.signups = {};
           bot.signups[delivered.id] = signup;
