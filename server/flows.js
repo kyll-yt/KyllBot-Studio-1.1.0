@@ -854,6 +854,7 @@ function normalizeBlock(block) {
         variants: str(block?.variants, 900) || '✅ Oui\n❌ Non\n❔ Peut-être\n🙋 Je participe\n👀 Je regarde\n⏰ En retard\n🚫 Absent\n🔁 Je confirme plus tard\n✍️ Autre (texte libre)',
         info: str(block?.info, 1500),
         closeNext: str(block?.closeNext, 40) || null,
+        noteNext: str(block?.noteNext, 40) || null,
       };
     case 'select': {
       const labels = String(block?.options || '')
@@ -1289,8 +1290,10 @@ function normalizeGraph(rawBlocks, rawStart) {
       if (!variant || typeof variant !== 'object') continue;
       variant.next = ids.has(variant.next) && variant.next !== block.id ? variant.next : null;
     }
-    if ('closeNext' in block) {
-      block.closeNext = ids.has(block.closeNext) && block.closeNext !== block.id ? block.closeNext : null;
+    for (const field of ['closeNext', 'noteNext']) {
+      if (field in block) {
+        block[field] = ids.has(block[field]) && block[field] !== block.id ? block[field] : null;
+      }
     }
     if (Array.isArray(block.optionTargets)) {
       block.optionTargets = block.optionTargets.map((target) =>
@@ -1309,6 +1312,7 @@ function normalizeGraph(rawBlocks, rawStart) {
         ...(block.buttons || []).map((button) => button.next),
         ...(Array.isArray(block.variants) ? block.variants : []).map((variant) => (variant && typeof variant === 'object' ? variant.next : null)),
         block.closeNext,
+        block.noteNext,
       ]).filter(Boolean),
     );
     start = (graph.blocks.find((block) => !incoming.has(block.id)) || graph.blocks[0]).id;
@@ -1940,7 +1944,7 @@ export async function runFlow(flow, input = {}) {
   const vars = {};
   for (const variable of flow.variables || []) vars[variable.name] = variable.value;
   if (input.vars && typeof input.vars === 'object') {
-    for (const [key, value] of Object.entries(input.vars)) vars[str(key, 80)] = str(value, 300);
+    for (const [key, value] of Object.entries(input.vars)) vars[str(key, 80)] = str(value, 1000);
   }
 
   const trace = [];
@@ -2638,6 +2642,7 @@ export async function runFlow(flow, input = {}) {
           variants,
           info: interpolate(block.info, ctx, vars),
           closeNext: block.closeNext || null,
+          noteNext: block.noteNext || null,
         });
         entry.detail = `inscription · ${options.length} option(s) · ${variants.length} variante(s)`;
         break;

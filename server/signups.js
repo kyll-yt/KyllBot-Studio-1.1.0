@@ -221,6 +221,31 @@ export function signupFreeTextPick(signup, userId) {
   return null;
 }
 
+// Variables exposées aux blocs suivants : {{texte_libre}}, {{note}}, {{membre}}, {{reponses}}…
+export function signupVars(signup, userId, userName) {
+  const answer = signup?.answers?.[userId];
+  const options = readOptions(signup);
+  const variants = readVariants(signup);
+  const picks = answer?.picks || {};
+  const lines = options
+    .map((label, index) => {
+      const variant = variants[Number(picks[index])];
+      return variant ? `${label} : ${variant}` : null;
+    })
+    .filter(Boolean);
+  const pick = signupFreeTextPick(signup, userId);
+  const note = String(answer?.note || '');
+  return {
+    texte_libre: note,
+    note,
+    membre: String(userName || answer?.name || ''),
+    option: pick?.option || '',
+    variante: pick?.variant || '',
+    reponses: lines.join('\n'),
+    reponse: lines[0] || '',
+  };
+}
+
 export function setSignupAnswer(signup, { userId, userName, optionIndex, variantIndex }) {
   if (!signup || !userId || signup.closed) return null;
   const options = readOptions(signup);

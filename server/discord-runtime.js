@@ -34,7 +34,7 @@ import { safeFetch } from './url-safety.js';
 import { activeDiscordServer, itemMatchesGuild, resolveDiscordServer, scopedServerId, upsertDiscordServer } from './discord.js';
 import { savedMessageHasEmbed } from './messages.js';
 import { POLL_MAX_OPTIONS, castPollVote, pollExpired, pollPayload, prunePolls } from './polls.js';
-import { SIGNUP_MAX_OPTIONS, SIGNUP_OPTIONS_PER_MESSAGE, closeSignup, findSignup, isFreeTextVariant, pruneSignups, setSignupAnswer, setSignupNote, signupFreeTextPick, signupInfoPayload, signupPages, signupPayload } from './signups.js';
+import { SIGNUP_MAX_OPTIONS, SIGNUP_OPTIONS_PER_MESSAGE, closeSignup, findSignup, isFreeTextVariant, pruneSignups, setSignupAnswer, setSignupNote, signupFreeTextPick, signupInfoPayload, signupPages, signupPayload, signupVars } from './signups.js';
 import { scheduledMessageDue } from './scheduled.js';
 import { normalizePlanName } from './server-builder.js';
 import { addServicePenalty, applyServiceTokens, applyServiceTokensDeep, ensureServiceState, safeTimezone, serviceDisplayName, serviceEntry, servicePeriodLabel, serviceResetLabel, serviceTokens, serviceTotals } from './service.js';
@@ -131,6 +131,28 @@ function signupNoteModal(flowId, blockId, previous = '') {
           .setValue(String(previous || '').slice(0, 1000)),
       ),
     );
+}
+
+// Sortie « texte libre envoyé » : les blocs suivants reçoivent {{texte_libre}}, {{reponses}}…
+async function runSignupNoteFlow({ bot, ws, flow, guild, member, channel, interaction, signup, userName }) {
+  if (!flow) return false;
+  const block = (flow.blocks || []).find((entry) => entry.id === signup.blockId);
+  const nextId = block?.noteNext || signup.noteNext;
+  if (!nextId) return false;
+  await executeFlow({
+    bot,
+    ws,
+    flow,
+    guild,
+    member,
+    channel,
+    message: null,
+    interaction,
+    startBlock: nextId,
+    vars: signupVars(signup, interaction?.user?.id, userName),
+  });
+  bumpFlow(ws, bot, flow, 'discord:signup-note', interaction?.user);
+  return true;
 }
 
 // La variante ✍️ publie le texte libre du membre dans le salon de l'inscription.
@@ -4530,6 +4552,12 @@ async function handleInteraction(botId, interaction) {
         note: result.note,
       });
       extra = posted ? ' · texte publié dans le salon 📣' : '';
+      if (posted) {
+        const flow = (bot.flows || []).find((entry) => entry.id === flowId);
+        await runSignupNoteFlow({
+          bot, ws, flow, guild, member, channel: interaction.channel, interaction, signup, userName,
+        });
+      }
     }
     await interaction
       .followUp({ content: `**${result.option}** : ${result.variant} ✅${extra}`, ephemeral: true })
@@ -4874,6 +4902,12 @@ async function handleInteraction(botId, interaction) {
         note: pick.note,
       })
       : false;
+    if (posted) {
+      const flow = (bot.flows || []).find((entry) => entry.id === flowId);
+      await runSignupNoteFlow({
+        bot, ws, flow, guild, member, channel: interaction.channel, interaction, signup, userName,
+      });
+    }
     await interaction
       .followUp({
         content: `${result.note ? 'Note enregistrée ✅' : 'Note effacée ✅'}${posted ? ' · texte publié dans le salon 📣' : ''}`,
