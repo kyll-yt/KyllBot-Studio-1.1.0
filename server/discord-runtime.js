@@ -133,6 +133,30 @@ function signupNoteModal(flowId, blockId, previous = '') {
     );
 }
 
+// Membre ciblé par un bloc : mention, identifiant, pseudo, ou vide = membre du flux.
+export async function resolveTargetMember(guild, ref, fallback = null) {
+  const raw = String(ref || '').trim();
+  if (!raw) return fallback;
+  if (!guild) return null;
+  const id = raw.replace(/[<@!>]/g, '').trim();
+  if (/^\d{17,20}$/.test(id)) {
+    return guild.members?.cache?.get(id) || await guild.members?.fetch?.(id).catch(() => null) || null;
+  }
+  const name = raw.replace(/^@/, '').trim().toLowerCase();
+  if (!name) return fallback;
+  const cached = guild.members?.cache;
+  const matches = (entry) => [entry?.displayName, entry?.user?.username, entry?.user?.globalName]
+    .filter(Boolean)
+    .some((value) => String(value).toLowerCase() === name);
+  const found = typeof cached?.find === 'function'
+    ? cached.find(matches)
+    : [...(cached?.values?.() || [])].find(matches);
+  if (found) return found;
+  const fetched = await guild.members?.fetch?.({ query: name, limit: 5 }).catch(() => null);
+  const list = fetched ? [...(fetched.values?.() || [])] : [];
+  return list.find((entry) => String(entry.displayName || '').toLowerCase() === name) || list[0] || null;
+}
+
 // Un post forum par membre : créé à la première réponse, mis à jour ensuite.
 export async function syncSignupPost({ guild, flow, signup, userId, userName, last = {} }) {
   const block = (flow?.blocks || []).find((entry) => entry.id === signup?.blockId);
@@ -2700,14 +2724,18 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
         case 'role': {
           const roles = resolveRoleList(guild, output.role);
           if (!roles.length) log(runtime, 'warn', `Rôle introuvable : « ${output.role || '—'} » (${flow.name || flow.id}).`);
+          const roleTarget = await resolveTargetMember(guild, output.target, member);
+          if (!roleTarget) {
+            log(runtime, 'warn', `Membre introuvable pour le rôle : « ${output.target || '—'} » (${flow.name || flow.id}).`);
+            break;
+          }
           for (const role of roles) {
-            if (!member) break;
-            if (output.action === 'remove') await member.roles.remove(role, 'KyllBot Studio');
-            else await member.roles.add(role, 'KyllBot Studio');
+            if (output.action === 'remove') await roleTarget.roles.remove(role, 'KyllBot Studio').catch(() => {});
+            else await roleTarget.roles.add(role, 'KyllBot Studio').catch(() => {});
             if (Number(output.duration) > 0) {
               const unit = output.durationUnit === 'hours' ? 3600000 : output.durationUnit === 'minutes' ? 60000 : 1000;
               setTimeout(
-                () => member.roles.remove(role, 'KyllBot Studio — durée écoulée').catch(() => {}),
+                () => roleTarget.roles.remove(role, 'KyllBot Studio — durée écoulée').catch(() => {}),
                 Math.min(Number(output.duration) * unit, 7 * 864e5),
               ).unref?.();
             }

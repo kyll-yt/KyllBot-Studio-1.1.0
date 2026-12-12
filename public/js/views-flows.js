@@ -588,7 +588,7 @@ function flowNewBlock(type, x = 120, y = 120) {
         buttons: [{ id: flowUid(), label: 'Bouton 1', value: '', style: 'primary', emoji: '', disabled: false, url: '', target: '', next: null }],
       };
     case 'role':
-      return { ...base, action: 'add', role: 'Membre', duration: 0, durationUnit: 'minutes', reason: '' };
+      return { ...base, action: 'add', role: 'Membre', target: '', duration: 0, durationUnit: 'minutes', reason: '' };
     case 'channel':
       return { ...base, name: 'nouveau-salon', kind: 'text', category: '', topic: '', nsfw: false, slowmode: 0 };
     case 'pin':
@@ -1616,6 +1616,7 @@ function flowBlockRows(block) {
       return flowSummaryRows([
         ['Action', block.action === 'remove' ? 'retirer' : 'ajouter'],
         ['Rôle', block.role],
+        ['Membre', block.target || 'auteur du flux'],
         ['Durée', block.duration > 0 ? `${block.duration} ${block.durationUnit || 'minutes'}` : 'permanent'],
       ]);
     case 'channel':
@@ -2039,6 +2040,8 @@ function flowVariableGroups(block) {
       { label: 'Toutes les réponses', token: '{{reponses}}' },
       { label: 'Première réponse', token: '{{reponse}}' },
       { label: 'Pseudo du membre', token: '{{membre}}' },
+      { label: 'Identifiant du membre', token: '{{membre_id}}', hint: 'pour un rôle ou un MP' },
+      { label: 'Mention du membre', token: '{{mention}}' },
     ]);
   }
 
@@ -3404,6 +3407,7 @@ function renderNodeFieldsDirect(block) {
           </select>`, 'shrink')}
           ${nodeField('Rôle', flowRoleInput(bind('role'), block.role), 'grow')}
         </div>
+        ${nodeField('Membre ciblé', `<input class="input" ${bind('target')} value="${esc(block.target || '')}" placeholder="@pseudo, identifiant ou {{membre_id}} — vide = la personne du flux">`)}
         <div class="fld-row">
           ${nodeField('Durée', `<div class="form-row">
             <input class="input" type="number" min="0" max="525600" ${bind('duration')} value="${block.duration || 0}">
@@ -3417,7 +3421,7 @@ function renderNodeFieldsDirect(block) {
         </div>
         <p class="hint">Durée <b>0</b> = rôle permanent. Une durée positive retire automatiquement le rôle à la fin.</p>
         <p class="hint">Le champ <b>Rôle</b> accepte une variable : <code>{{choix_role}}</code> (rôle choisi dans un formulaire ou un menu), <code>{{choix_role_id}}</code>, <code>{{choix_role_name}}</code>. Plusieurs rôles séparés par une virgule fonctionnent aussi.</p>
-        <p class="hint">La cible est le membre qui a déclenché le flux : auteur du message, membre qui a cliqué le bouton ou validé le formulaire.</p>`;
+        <p class="hint"><b>Membre ciblé</b> : laisse vide pour le membre qui a déclenché le flux, ou mets une mention (<code>@pseudo</code>), un identifiant, un pseudo, ou une variable comme <code>{{membre_id}}</code> / <code>{{mention}}</code> (réponse d’inscription), ou la variable d’un formulaire qui contient une mention ou un identifiant.</p>`;
     case 'channel':
       return `<div class="fld-row">
           ${nodeField('Nom', `<input class="input" ${bind('name')} value="${esc(block.name || '')}" placeholder="nouveau-salon">`, 'grow')}

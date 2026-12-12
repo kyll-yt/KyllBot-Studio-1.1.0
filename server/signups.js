@@ -309,6 +309,8 @@ export function signupVars(signup, userId, userName, last = {}) {
     texte_libre: note,
     note,
     membre: String(userName || answer?.name || ''),
+    membre_id: String(userId || ''),
+    mention: userId ? `<@${userId}>` : '',
     option: pick?.option || '',
     variante: pick?.variant || '',
     reponses: lines.join('\n'),
