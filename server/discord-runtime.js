@@ -167,7 +167,16 @@ async function fetchSignupThread(guild, signup, userId) {
 }
 
 // Un post forum par membre : créé à la première réponse, mis à jour ensuite.
-export async function syncSignupPost({ guild, flow, signup, userId, userName, last = {} }) {
+export async function syncSignupPost(args) {
+  try {
+    return await syncSignupPostUnsafe(args);
+  } catch (error) {
+    log(ensureRuntime(args?.signup?.botId || 'signup'), 'error', `Post forum : ${error.message}`);
+    return null;
+  }
+}
+
+async function syncSignupPostUnsafe({ guild, flow, signup, userId, userName, last = {} }) {
   const block = (flow?.blocks || []).find((entry) => entry.id === signup?.blockId);
   const wanted = block?.forumChannel || signup?.forumChannel;
   if (!wanted || !guild || !userId) return null;
@@ -3662,6 +3671,16 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
               .send({ ...payload, reply: { messageReference: delivered.id, failIfNotExists: false } })
               .catch(() => target.send(payload).catch(() => null));
             if (extra) signup.messages.push(extra.id);
+          }
+          if (output.forumChannel) {
+            const forum = resolveChannel(guild, output.forumChannel);
+            log(
+              runtime,
+              forum ? 'info' : 'warn',
+              forum
+                ? `Inscription : post forum activé dans #${forum.name || forum.id} (bloc ${output.blockId}).`
+                : `Inscription : salon forum « ${output.forumChannel} » introuvable (bloc ${output.blockId}).`,
+            );
           }
           if (!bot.signups || typeof bot.signups !== 'object') bot.signups = {};
           bot.signups[delivered.id] = signup;

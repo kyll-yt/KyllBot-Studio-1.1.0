@@ -382,7 +382,11 @@ function flowChannelSelect(bind, value, options = {}) {
   const isAmbiguous = (channel) => nameCount.get(String(channel?.name || '').toLowerCase()) > 1;
   const pick = (list) => (list || [])
     .filter((channel) => types.includes(channel.type || 'text'))
-    .map((channel) => flowChannelEntry(channel, isAmbiguous(channel)));
+    .map((channel) => {
+      const entry = flowChannelEntry(channel, isAmbiguous(channel));
+      // Un forum doit être visé par son identifiant : un salon texte du même nom existe souvent.
+      return options.useId && channel.id ? { ...entry, value: channel.id } : entry;
+    });
   const live = pick(meta.liveChannels);
   const declared = pick(meta.declaredChannels);
   const declaredKeys = new Set((meta.declaredChannels || []).map((channel) => `${String(channel.name).toLowerCase()}|${String(channel.category || '').toLowerCase()}`));
@@ -392,6 +396,10 @@ function flowChannelSelect(bind, value, options = {}) {
     ...(declared.length ? [{ label: 'Créés par ce flux', entries: declared }] : []),
     ...(studio.length ? [{ label: 'Plan du studio (pas encore sur Discord)', entries: studio }] : []),
   ];
+  const current = String(value || '').trim();
+  if (current && !groups.some((group) => group.entries.some((entry) => entry.value === current))) {
+    groups.unshift({ label: 'Réglage actuel', entries: [{ value: current, label: current }] });
+  }
   const hint = `<div class="hint">${live.length
     ? `Salons mis à jour ${esc(timeAgo(meta.syncedAt || new Date().toISOString()))}.`
     : 'Aucun salon synchronisé pour l’instant : les salons du studio sont proposés ci-dessus, et tu peux aussi les créer depuis le bloc « Salon ».'}
@@ -1726,10 +1734,10 @@ function flowBlockRows(block) {
       const variants = signupFilledLines(block, 'variants');
       return flowSummaryRows([
         ['Titre', block.title],
+        ...(block.channel ? [['Salon d’envoi', block.channel]] : []),
         ['Options / variantes', `${options.length} · ${variants.length}`],
         ['Sorties', [block.next && 'continuer', block.closeNext && 'fin', (block.answerNext || block.noteNext) && 'réponse'].filter(Boolean).join(' + ') || 'aucune'],
         ...(block.forumChannel ? [['Post forum', `${block.forumChannel}${block.forumTitle ? ` · ${block.forumTitle}` : ''}`]] : []),
-        ...(block.channel ? [['Réponses dans', block.channel]] : []),
       ]);
     }
     case 'select': {
@@ -3279,7 +3287,7 @@ function renderNodeFieldsDirect(block) {
         </div>`;
     case 'signup':
       return `<div class="fld-row">
-          ${nodeField('Salon d’envoi', flowChannelSelect(bind('channel'), block.channel), 'grow')}
+          ${nodeField('Salon d’envoi (message + blocs reliés)', flowChannelSelect(bind('channel'), block.channel, { types: ['text', 'announcement'], emptyLabel: 'Salon du déclencheur' }), 'grow')}
         </div>
         ${nodeField('Titre', `<input class="input" ${bind('title')} value="${esc(block.title || '')}" placeholder="Inscription à l’événement">`)}
         ${nodeField('Description', `<textarea class="textarea" rows="2" ${bind('description')} placeholder="Explique ce que les membres doivent cocher.">${esc(block.description || '')}</textarea>`)}
@@ -3292,13 +3300,12 @@ function renderNodeFieldsDirect(block) {
           ${nodeField('Sortie « fin des résultats »', flowTargetSelect(bind('closeNext'), block.id, block.closeNext), 'grow')}
         </div>
         ${nodeField('Sortie « quand un membre répond »', flowTargetSelect(bind('answerNext'), block.id, block.answerNext || block.noteNext))}
-        ${nodeField('Salon forum (un post par membre)', `<input class="input" data-node="${block.id}" data-field="forumChannel" value="${esc(block.forumChannel || '')}" placeholder="Nom d’un salon forum — vide = aucun post" list="flowChannelSuggestions">`)}
+        ${nodeField('Salon forum (un post par membre)', flowChannelSelect(bind('forumChannel'), block.forumChannel, { types: ['forum'], useId: true, emptyLabel: 'Aucun post forum' }))}
         ${nodeField('Titre du post forum', `<input class="input" data-node="${block.id}" data-field="forumTitle" value="${esc(block.forumTitle || '')}" placeholder="{{membre}} · {{titre}}" maxlength="100">`)}
-        ${nodeField('Salon des réponses (blocs reliés)', flowChannelSelect(bind('channel'), block.channel, { emptyLabel: 'Salon du message d’inscription' }))}
         <p class="hint">Message envoyé : le ping et le texte principal, puis un menu déroulant par option, puis les boutons <b>📋 Info</b> (affiche le texte « Informations » + les variantes et leurs résultats, en lecture seule), <b>✍️ Écrire</b> (texte libre sauvegardé) et <b>🔒 Fin des résultats</b> (réservé au staff : ferme les menus et emprunte la sortie « fin des résultats »). La durée « Ouvert il y a … » se met à jour toute seule, et chaque personne a son encadré dans les résultats.</p>
         <p class="hint">Renseigne un <b>salon forum</b> pour que le bot crée automatiquement un post par membre : il y écrit toutes ses réponses et le texte libre, et y ajoute les boutons ✍️ Écrire et 📋 Info. Le post est mis à jour à chaque nouvelle réponse.</p>
         <p class="hint">Discord limite un message à <b>5 rangées</b> : la 1ʳᵉ page affiche <b>4 options + les boutons</b>, les pages suivantes <b>5 options</b> et arrivent en réponse au premier message. Jusqu’à 4 options = un seul message.</p>
-        <p class="hint">Les blocs reliés à l’inscription (messages, boutons, embeds…) écrivent dans <b>le post forum du membre</b> s’il existe, sinon dans le <b>salon des réponses</b>, sinon dans le salon du message d’inscription. Laisse le salon vide pour garder le salon d’origine.</p>
+        <p class="hint">Deux salons bien distincts : <b>Salon d’envoi</b> = salons texte seulement, <b>Salon forum</b> = forums seulement. Les blocs reliés à l’inscription (messages, boutons, embeds…) écrivent dans <b>le post forum du membre</b> s’il existe, sinon dans le <b>salon d’envoi</b>.</p>
         <p class="hint">Le <b>titre du post</b> accepte <b>{{membre}}</b>, <b>{{titre}}</b> (nom de l’inscription), <b>{{option}}</b>, <b>{{variante}}</b> et <b>{{texte_libre}}</b>. Laisse vide pour « {{membre}} · {{titre}} ». Discord limite le titre à 100 caractères.</p>
         <p class="hint">À chaque réponse d’un membre, la sortie <b>quand un membre répond</b> démarre les blocs suivants avec <b>{{variante}}</b> (le choix, ex. ✅ Oui), <b>{{option}}</b> (ex. Samedi 20h), <b>{{texte_libre}}</b>, <b>{{note}}</b>, <b>{{membre}}</b>, <b>{{reponses}}</b> et <b>{{reponse}}</b>. Relie-la à un bloc <b>Condition</b> du type « {{variante}} contient oui » pour déclencher ce que tu veux.</p>`;
     case 'select':
