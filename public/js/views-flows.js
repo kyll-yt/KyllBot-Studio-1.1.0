@@ -404,7 +404,11 @@ function flowChannelSelect(bind, value, options = {}) {
   const declared = pick(meta.declaredChannels);
   const declaredKeys = new Set((meta.declaredChannels || []).map((channel) => `${String(channel.name).toLowerCase()}|${String(channel.category || '').toLowerCase()}`));
   const studio = pick((meta.storedChannels || []).filter((channel) => !declaredKeys.has(`${String(channel.name).toLowerCase()}|${String(channel.category || '').toLowerCase()}`)));
+  const postEntry = options.allowPost !== false && types.includes('text')
+    ? [{ label: 'Post du membre', entries: [{ value: '@post', label: '🧵 Post créé par l’inscription (ce membre)' }] }]
+    : [];
   const groups = [
+    ...postEntry,
     ...(live.length ? [{ label: 'Sur Discord', entries: live }] : []),
     ...(declared.length ? [{ label: 'Créés par ce flux', entries: declared }] : []),
     ...(studio.length ? [{ label: 'Plan du studio (pas encore sur Discord)', entries: studio }] : []),
@@ -3005,6 +3009,11 @@ function renderNodeFieldsDirect(block) {
             : ''
         }
         ${
+          String(block.channel || '').trim() === '@post'
+            ? '<p class="hint">🧵 Ce message part dans le <b>post du membre</b> ; le post est créé automatiquement s’il n’existe pas encore.</p>'
+            : ''
+        }
+        ${
           (block.buttons || []).some((button) => !button.url && (button.next || button.target))
             ? '<p class="hint">⏸️ Ce message a des boutons : le flux <b>s’arrête ici</b> et attend un clic. Chaque bouton continue avec <b>sa cible</b> ; un bouton sans cible reprend la sortie du bloc.</p>'
             : ''
@@ -3344,7 +3353,7 @@ function renderNodeFieldsDirect(block) {
         </div>`;
     case 'signup':
       return `<div class="fld-row">
-          ${nodeField('Salon d’envoi (message + blocs reliés)', flowChannelSelect(bind('channel'), block.channel, { types: ['text', 'announcement'], emptyLabel: 'Salon du déclencheur' }), 'grow')}
+          ${nodeField('Salon d’envoi (message + blocs reliés)', flowChannelSelect(bind('channel'), block.channel, { types: ['text', 'announcement'], emptyLabel: 'Salon du déclencheur', allowPost: false }), 'grow')}
         </div>
         ${nodeField('Titre', `<input class="input" ${bind('title')} value="${esc(block.title || '')}" placeholder="Inscription à l’événement">`)}
         ${nodeField('Description', `<textarea class="textarea" rows="2" ${bind('description')} placeholder="Explique ce que les membres doivent cocher.">${esc(block.description || '')}</textarea>`)}

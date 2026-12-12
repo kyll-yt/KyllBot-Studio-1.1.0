@@ -25,6 +25,8 @@
 - `buildHierarchyPages` accepte les deux formes : liste plate (une page par rôle) ou pages groupées (`{ title, roles: [{ role, roleId, members }] }`). Une section trop longue continue sur la page suivante (`continued: true`, en-tête « (suite) »).
 - Retrait Discord : menu `UserSelectMenu` (`kfhierdel:<board>:<page>`) → choix des rôles de la page (`StringSelectMenu` `kfhierrole:`) → confirmation (`kfhierok:`/`kfhierko:`). Le retrait se fait membre par membre et rôle par rôle ; permission « Gérer les rôles » requise.
 
+## Cible `@post` (post du membre)
+`POST_CHANNEL = '@post'` : les blocs `message`/`embed`/... peuvent viser `@post` (option « 🧵 Post créé par l'inscription (ce membre) » en tête des sélecteurs de salon, sauf Salon d'envoi de l'inscription). `executeFlow` résout `@post` via `ensureMemberPost()` : post existant, sinon créé avec `syncSignupPost`. `runSignupAnswerFlow` tente aussi `ensureMemberPost()` avant de retomber sur le salon du déclencheur.
 ## Post forum de l'inscription (diagnostic)
 L'inscription envoyée mémorise `forumChannel`, `forumTitle`, `postNext`, `answerNext` : le post fonctionne même si le bloc a changé de flux. `syncSignupPostUnsafe` préfère le bloc courant puis l'inscription, et écrit la raison de chaque échec dans `signup.lastPostError` ; `syncSignupPostAndRun` l'envoie en message éphémère à la personne qui répond. Journal : « Post forum : … ».
 
