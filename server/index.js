@@ -67,6 +67,7 @@ import {
   deleteServerPlan,
   getBotRuntime,
   listBotGuilds,
+  liveGuildChannels,
   refreshBotSnapshots,
   runAutomationTrigger,
   runChecklistBranch,
@@ -1756,6 +1757,16 @@ app.get(
     const result = takeDiscordOAuthResult(String(req.query.state || ''), req.user.id);
     if (!result) throw Object.assign(new Error('Résultat d’autorisation expiré. Recommence depuis le bot.'), { status: 404 });
     res.json(result);
+  }),
+);
+
+app.get(
+  '/api/bots/:id/discord/live-channels',
+  requireAuth,
+  wrap(async (req, res) => {
+    const ws = getWorkspace(req.user.id);
+    const bot = findOr404(ws.bots, req.params.id, 'Bot');
+    res.json(liveGuildChannels(bot.id) || { channels: [] });
   }),
 );
 

@@ -235,7 +235,11 @@ function flowDiscord() {
       category,
     });
   }
-  const channels = [...liveChannels, ...declaredChannels, ...localChannels];
+  const withLiveType = (channel) => {
+    const liveType = flowLiveType(channel);
+    return liveType && liveType !== channel.type ? { ...channel, type: liveType } : channel;
+  };
+  const channels = [...liveChannels, ...declaredChannels, ...localChannels].map(withLiveType);
   const syncedAt = String(source.syncedAt || '');
 
   const asRoles = (list) => (Array.isArray(list) ? list : [])
@@ -259,9 +263,9 @@ function flowDiscord() {
   return {
     name: source.name || 'Serveur Discord',
     channels,
-    liveChannels,
-    declaredChannels,
-    storedChannels: localChannels,
+    liveChannels: liveChannels.map(withLiveType),
+    declaredChannels: declaredChannels.map(withLiveType),
+    storedChannels: localChannels.map(withLiveType),
     liveRoles,
     storedRoles: localRoles,
     roles,
@@ -1188,6 +1192,42 @@ async function flowSyncNow({ silent = false } = {}) {
   }
 }
 
+// Types réels lus dans le cache du bot connecté : la synchro REST peut dater.
+const flowLiveTypes = { botId: '', at: 0, byId: new Map(), byName: new Map() };
+
+async function flowLoadLiveChannels() {
+  const botId = flowEditor.botId;
+  if (!botId) return;
+  if (flowLiveTypes.botId === botId && Date.now() - flowLiveTypes.at < 60000) return;
+  flowLiveTypes.botId = botId;
+  flowLiveTypes.at = Date.now();
+  try {
+    const result = await api(`/api/bots/${botId}/discord/live-channels`);
+    const channels = Array.isArray(result?.channels) ? result.channels : [];
+    if (!channels.length) return;
+    const byId = new Map();
+    const byName = new Map();
+    for (const channel of channels) {
+      byId.set(String(channel.id), channel.type);
+      byName.set(`${String(channel.name).toLowerCase()}|${String(channel.category || '').toLowerCase()}`, channel.type);
+      byName.set(String(channel.name).toLowerCase(), channel.type);
+    }
+    flowLiveTypes.byId = byId;
+    flowLiveTypes.byName = byName;
+    render();
+  } catch {
+    /* bot hors ligne : on garde les types enregistrés */
+  }
+}
+
+function flowLiveType(channel) {
+  const id = String(channel?.id || '');
+  if (id && flowLiveTypes.byId.has(id)) return flowLiveTypes.byId.get(id);
+  const key = `${String(channel?.name || '').toLowerCase()}|${String(channel?.category || '').toLowerCase()}`;
+  if (flowLiveTypes.byName.has(key)) return flowLiveTypes.byName.get(key);
+  return flowLiveTypes.byName.get(String(channel?.name || '').toLowerCase()) || '';
+}
+
 // Les salons changent côté Discord : on rafraîchit tout seul en ouvrant l'éditeur.
 function flowAutoSync() {
   const bot = state.ws?.bots?.find((entry) => entry.id === flowEditor.botId);
@@ -1234,6 +1274,7 @@ function viewFlowEditor(botId, flowId) {
     </div>`;
   }
 
+  flowLoadLiveChannels();
   const flow = flowEditor.flow;
   const trigger = FLOW_TRIGGERS[flow.trigger?.type] || FLOW_TRIGGERS.slash;
   const view = flowEditor.view || { x: 40, y: 40, zoom: 1 };

@@ -465,6 +465,27 @@ export async function runChecklistBranch({ bot, ws, guildId, flowId, startBlock,
   }
 }
 
+// Types réels des salons, lus dans le cache du bot connecté (un forum n'a pas `send`).
+export function liveGuildChannels(botId) {
+  const runtime = runtimes.get(botId);
+  const client = runtime?.client;
+  if (!client?.guilds?.cache) return null;
+  const guilds = [...client.guilds.cache.values()];
+  const context = getBotContext(botId);
+  const wanted = String(context?.bot?.discord?.activeGuildId || context?.bot?.discord?.guildId || '');
+  const guild = guilds.find((entry) => entry.id === wanted) || guilds[0];
+  if (!guild?.channels?.cache) return null;
+  const channels = [...guild.channels.cache.values()]
+    .filter((channel) => channel?.name)
+    .map((channel) => ({
+      id: channel.id,
+      name: String(channel.name),
+      type: channelKindOf(channel),
+      category: String(channel.parent?.name || 'Sans catégorie'),
+    }));
+  return { guildId: guild.id, guildName: guild.name, channels };
+}
+
 export function getBotRuntime(botId) {
   const runtime = runtimes.get(botId);
   if (!runtime) {
