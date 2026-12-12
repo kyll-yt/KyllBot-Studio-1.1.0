@@ -29,7 +29,7 @@
 Champ `postNext` du bloc inscription (`sanitizeFlow`, `runFlow`, éditeur, résumé). `syncSignupPostAndRun` mémorise si `signup.posts[userId]` existait avant l'appel : si le post vient d'être créé, `runSignupPostCreatedFlow` démarre `postNext` avec `channel` = post du membre et `vars` = `signupVars`. Ne se rejoue jamais aux réponses suivantes.
 
 ## Sémantique d'exécution des flux
-`runFlow` fait **une seule passe** : chaque bloc suit son `next` immédiatement. Un message avec boutons ou menus **ne met pas le flux en pause** ; la suite part tout de suite (un `delete` en fin de chaîne supprime donc le message qui vient d'être envoyé). Les interactions relancent le flux séparément : cible du bouton, `answerNext` de l'inscription, etc. Pour attendre un clic : sortie sur « Aucune sortie » et suite dans la cible du bouton. L'éditeur affiche un avertissement quand un bloc a des boutons ciblés **et** une sortie.
+`runFlow` fait **une seule passe**, bloc par bloc. Les blocs interactifs **rendent la main** : `waitsForClick()` arrête la passe (`⏸️ en attente d'un clic`) pour `button`, `select`, `modal`, `await`, `giveaway`, et pour `message`/`embed`/`reply`/`edit`/`dm` dès qu'un bouton a une cible (`next`/`target`) — un bouton lien seul ne compte pas. Le clic relance `executeFlow` sur la cible du bouton (ou `block.next` si le bouton n'en a pas). Le bloc `signup` garde ses sorties explicites (`next` continuer, `closeNext` fin, `answerNext` réponse, `postNext` post créé).
 
 ## Architecture serveur
 - `server/index.js` : routes Express, auth, orchestration (preview/apply/delete du constructeur de serveur).

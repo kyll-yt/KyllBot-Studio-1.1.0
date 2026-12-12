@@ -1936,6 +1936,18 @@ function matchesCurrentUser(ref, user) {
   return needle === clean(user?.name) || needle === clean(user?.mention);
 }
 
+// Un bloc interactif rend la main : le flux s'arrête et reprend au clic.
+export function waitsForClick(block) {
+  if (!block) return false;
+  if (['button', 'select', 'modal', 'await', 'giveaway'].includes(block.type)) return true;
+  if (['message', 'embed', 'reply', 'edit', 'dm'].includes(block.type)) {
+    return (Array.isArray(block.buttons) ? block.buttons : []).some(
+      (button) => button && !button.url && (button.next || button.target || button.modal || button.form),
+    );
+  }
+  return false;
+}
+
 export async function runFlow(flow, input = {}) {
   const aiHistory = Array.isArray(input.aiHistory) ? input.aiHistory : [];
   const ctx = {
@@ -3123,6 +3135,10 @@ export async function runFlow(flow, input = {}) {
 
     trace.push(entry);
     if (entry.status === 'error') break;
+    if (waitsForClick(block)) {
+      entry.detail = `${entry.detail ? `${entry.detail} · ` : ''}⏸️ en attente d’un clic`;
+      break;
+    }
     current = next || null;
   }
 

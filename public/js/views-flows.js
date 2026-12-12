@@ -3003,8 +3003,8 @@ function renderNodeFieldsDirect(block) {
             : ''
         }
         ${
-          (block.buttons || []).some((button) => button.target) && block.next
-            ? '<p class="hint" style="color:var(--warning)">⚠️ Les blocs s’enchaînent <b>tout de suite</b> : ce message part, puis le bloc de la sortie s’exécute sans attendre de clic. Pour attendre un clic, mets la sortie sur « Aucune sortie » et choisis la suite dans la cible de chaque bouton.</p>'
+          (block.buttons || []).some((button) => !button.url && (button.next || button.target))
+            ? '<p class="hint">⏸️ Ce message a des boutons : le flux <b>s’arrête ici</b> et attend un clic. Chaque bouton continue avec <b>sa cible</b> ; un bouton sans cible reprend la sortie du bloc.</p>'
             : ''
         }
         <div class="be-content-card">
@@ -3357,9 +3357,8 @@ function renderNodeFieldsDirect(block) {
         ${nodeField('Sortie « quand un membre répond »', flowTargetSelect(bind('answerNext'), block.id, block.answerNext || block.noteNext))}
         ${nodeField('Sortie « quand le post est créé »', flowTargetSelect(bind('postNext'), block.id, block.postNext))}
         <p class="hint">La sortie <b>quand le post est créé</b> part <b>une seule fois</b>, juste après la création du post du membre : les blocs s’exécutent <b>dans ce post</b>. Elle ne se rejoue pas aux réponses suivantes.</p>
-        <p class="hint">Les sorties <b>continuer</b> et <b>fin des résultats</b> partent <b>immédiatement</b> après l’envoi. Seule la sortie <b>quand un membre répond</b> attend un clic sur un menu.</p>
-        <p class="hint">Pour écrire <b>dans le post du membre</b>, relie les blocs à <b>quand un membre répond</b> : le post n’existe qu’après la première réponse, donc les blocs de <b>continuer</b> partent avant, dans le <b>salon d’envoi</b>.</p>
-        ${nodeField('Salon forum — mode posts (un post par membre)', `${flowChannelSelect(bind('forumChannel'), block.forumChannel, { types: ['forum'], useId: true, emptyLabel: 'Aucun post forum' })}<button type="button" class="btn btn-ghost btn-sm" data-action="flow-test-forum" data-id="${block.id}">🧪 Tester le post</button>`)}
+        <p class="hint">Sorties : <b>continuer</b> et <b>fin des résultats</b> partent tout de suite ; <b>quand un membre répond</b> et <b>quand le post est créé</b> attendent, et leurs blocs partent <b>dans le post du membre</b>.</p>
+        ${nodeField('Salon forum (un post par membre)', `${flowChannelSelect(bind('forumChannel'), block.forumChannel, { types: ['forum'], useId: true, emptyLabel: 'Aucun post forum' })}<button type="button" class="btn btn-ghost btn-sm" data-action="flow-test-forum" data-id="${block.id}">🧪 Tester le post</button>`)}
         ${nodeField('Titre du post forum', `<input class="input" data-node="${block.id}" data-field="forumTitle" value="${esc(block.forumTitle || '')}" placeholder="{{membre}} · {{titre}}" maxlength="100">`)}
         <p class="hint">Message envoyé : le ping et le texte principal, puis un menu déroulant par option, puis les boutons <b>📋 Info</b> (affiche le texte « Informations » + les variantes et leurs résultats, en lecture seule), <b>✍️ Écrire</b> (texte libre sauvegardé) et <b>🔒 Fin des résultats</b> (réservé au staff : ferme les menus et emprunte la sortie « fin des résultats »). La durée « Ouvert il y a … » se met à jour toute seule, et chaque personne a son encadré dans les résultats.</p>
         <p class="hint">Le bouton <b>🧪 Tester le post</b> crée un post d’essai puis le supprime : le message affiché dit exactement ce que Discord répond (salon introuvable, permission manquante, mauvais salon…).</p>
@@ -3503,9 +3502,9 @@ function renderNodeFieldsDirect(block) {
       return `<div class="fld-row">
           ${nodeField('Nom', `<input class="input" ${bind('name')} value="${esc(block.name || '')}" placeholder="nouveau-salon">`, 'grow')}
           ${nodeField('Type', `<select class="select" ${bind('kind')}>
-            <option value="text" ${block.kind === 'text' ? 'selected' : ''}>Salon textuel</option>
-            <option value="voice" ${block.kind === 'voice' ? 'selected' : ''}>Salon vocal</option>
-            <option value="forum" ${block.kind === 'forum' ? 'selected' : ''}>Forum (posts)</option>
+            <option value="text" ${block.kind === 'text' ? 'selected' : ''}>Textuel</option>
+            <option value="voice" ${block.kind === 'voice' ? 'selected' : ''}>Vocal</option>
+            <option value="forum" ${block.kind === 'forum' ? 'selected' : ''}>Forum</option>
           </select>`, 'shrink')}
         </div>
         <div class="fld-row">
