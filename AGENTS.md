@@ -27,6 +27,8 @@
 
 ## Inscription : 25 options + résumé des sorties
 `SIGNUP_MAX_OPTIONS = 25` (serveur `signups.js` + `parseSignupOptions(..., 25)` dans `flows.js` + `SIGNUP_LISTS.options.max` côté éditeur). Le panneau Inscription affiche « Vers : continuer → … · fin → … · réponse → … · post créé → … » et un ⚠️ si deux sorties pointent le même bloc. `🧪 Tester le post` renvoie aussi `signupReport()` (inscriptions en mémoire, posts créés, dernière erreur).
+## Post forcé pendant les flux d'inscription
+`runSignupAnswerFlow` / `runSignupPostCreatedFlow` passent `postChannel: thread` à `executeFlow` : `channelOf()` renvoie le post pour toute cible vide **ou non-forum** (un forum visé reste respecté). Plus besoin de régler le salon de chaque bloc. `syncSignupPostUnsafe` protège `thread.fetchStarterMessage` (absent sur un salon non-thread → TypeError qui annulait la création du post).
 ## Cible `@post` (post du membre)
 `POST_CHANNEL = '@post'` : les blocs `message`/`embed`/... peuvent viser `@post` (option « 🧵 Post créé par l'inscription (ce membre) » en tête des sélecteurs de salon, sauf Salon d'envoi de l'inscription). `executeFlow` résout `@post` via `ensureMemberPost()` : post existant, sinon créé avec `syncSignupPost`. `runSignupAnswerFlow` tente aussi `ensureMemberPost()` avant de retomber sur le salon du déclencheur.
 ## Post forum de l'inscription (diagnostic)

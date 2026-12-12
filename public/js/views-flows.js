@@ -4473,20 +4473,39 @@ onAction('flow-test-forum', async (el) => {
       method: 'POST',
       body: JSON.stringify({ flowId, blockId: el.dataset.id }),
     });
-    const report = result?.signups
-      ? ` Inscriptions en mémoire : ${result.signups.total} · posts créés : ${result.signups.posts}.${result.signups.lastError ? ` Dernière erreur : ${result.signups.lastError}` : ''}`
-      : '';
-    if (result?.ok) {
-      toast(
-        (result.deleted
-          ? `Post forum OK dans #${result.channel} (essai supprimé aussitôt).`
-          : `Post forum OK dans #${result.channel}, mais l’essai « Test KyllBot » n’a pas pu être supprimé : efface-le à la main (il manque « Gérer les posts »).`) + report,
-        result.deleted ? 'success' : 'error',
-      );
-    } else {
-      const forums = Array.isArray(result?.forums) && result.forums.length ? ` Forums vus par le bot : ${result.forums.join(', ')}.` : ' Aucun forum visible par le bot.';
-      toast(`${result?.error || 'Test impossible.'}${forums}${report}`, 'error');
+    const info = result?.signups || null;
+    const verdict = result?.ok
+      ? (result.deleted
+        ? `✅ Post forum OK dans #${result.channel} (essai supprimé aussitôt).`
+        : `✅ Post forum OK dans #${result.channel} — l’essai n’a pas pu être supprimé (il manque « Gérer les posts »).`)
+      : `⛔ ${result?.error || 'Test impossible.'}${Array.isArray(result?.forums) && result.forums.length ? ` Forums vus par le bot : ${result.forums.join(', ')}.` : ' Aucun forum visible par le bot.'}`;
+    if (!info) {
+      toast(verdict, result?.ok ? 'success' : 'error');
+      return;
     }
+    const lines = [
+      verdict,
+      '',
+      `Bot : ${info.connected ? `connecté (${info.tag || 'sans pseudo'})` : `hors ligne (${info.status})`}`,
+      `Salon forum du bloc : ${info.forumChannel ? `#${info.forumChannel}` : 'aucun'}`,
+      `Bloc retrouvé dans le flux : ${info.blockFound ? 'oui' : 'non'}`,
+      `Inscriptions en mémoire : ${info.total} · posts créés : ${info.posts}`,
+      `Dernière erreur : ${info.lastError || 'aucune'}`,
+      '',
+      'Dernières inscriptions :',
+      ...(info.last?.length
+        ? info.last.map((entry) => `• message ${entry.messageId || '?'} · bloc ${entry.blockId || '?'} · forum ${entry.forumChannel || '—'} · ${entry.answers} réponse(s) · ${entry.posts} post(s)${entry.closed ? ' · fermée' : ''}${entry.error ? ` · erreur : ${entry.error}` : ''}`)
+        : ['• aucune']),
+      '',
+      'Journal :',
+      ...(info.logs?.length ? info.logs.map((line) => `• ${line}`) : ['• rien sur les posts']),
+    ];
+    openModal({
+      title: 'Diagnostic du post forum',
+      subtitle: 'Copie ce texte si tu as besoin d’aide.',
+      hideFooter: true,
+      body: `<textarea class="input" rows="14" readonly style="width:100%;font-family:monospace">${esc(lines.join('\n'))}</textarea>`,
+    });
   } catch (error) {
     toast(error.message, 'error');
   } finally {

@@ -171,6 +171,7 @@ export async function syncSignupPost(args) {
   try {
     return await syncSignupPostUnsafe(args);
   } catch (error) {
+    if (args?.signup) args.signup.lastPostError = `erreur interne : ${error.message}`;
     log(ensureRuntime(args?.signup?.botId || 'signup'), 'error', `Post forum : ${error.message}`);
     return null;
   }
@@ -234,7 +235,9 @@ async function syncSignupPostUnsafe({ guild, flow, signup, userId, userName, las
       return null;
     });
   if (!thread) return null;
-  const starter = await thread.fetchStarterMessage().catch(() => null);
+  const starter = typeof thread.fetchStarterMessage === 'function'
+    ? await thread.fetchStarterMessage().catch(() => null)
+    : null;
   signup.posts[userId] = { threadId: thread.id, messageId: starter?.id || null };
   signup.lastPostError = '';
   log(ensureRuntime(signup?.botId || 'signup'), 'info', `Post forum créé pour ${userName} dans #${target.name || target.id}.`);
@@ -278,6 +281,7 @@ export async function runSignupPostCreatedFlow({ bot, ws, flow, guild, member, i
     interaction,
     startBlock: nextId,
     vars: signupVars(signup, userId, userName, last),
+    postChannel: thread,
   });
   bumpFlow(ws, bot, flow, 'discord:signup-post', interaction?.user);
   return true;
@@ -319,6 +323,7 @@ export async function runSignupAnswerFlow({ bot, ws, flow, guild, member, channe
     interaction,
     startBlock: nextId,
     vars: signupVars(signup, interaction?.user?.id, userName, last),
+    postChannel: thread,
   });
   bumpFlow(ws, bot, flow, 'discord:signup-answer', interaction?.user);
   return true;
@@ -556,10 +561,20 @@ export function signupReport(bot, flow, blockId = '') {
   const all = Object.values(bot?.signups || {}).filter((entry) => entry && entry.flowId === flow?.id);
   const posts = all.reduce((total, entry) => total + Object.keys(entry.posts || {}).length, 0);
   const lastError = all.map((entry) => entry.lastPostError).filter(Boolean).pop() || '';
+  const runtime = runtimes.get(bot?.id);
+  const logs = (runtime?.logs || [])
+    .filter((entry) => /post forum|inscription|signup/i.test(entry.message))
+    .slice(0, 8)
+    .map((entry) => `${entry.level === 'error' ? '⛔' : entry.level === 'warn' ? '⚠️' : '•'} ${entry.message}`);
   return {
     total: all.length,
     posts,
     lastError,
+    connected: Boolean(runtime?.client),
+    status: runtime?.status || 'offline',
+    tag: runtime?.tag || '',
+    logs,
+    forumChannel: String((flow?.blocks || []).find((entry) => entry.id === blockId)?.forumChannel || ''),
     blockFound: Boolean((flow?.blocks || []).find((entry) => entry.id === blockId)),
     last: all.slice(-3).map((entry) => ({
       messageId: entry.messages?.[0] || '',
@@ -2605,13 +2620,21 @@ async function resolveDmRecipients(guild, member, rawTarget) {
   return dmRoleMembers(guild, dmRoleByName(guild, raw));
 }
 
-async function executeFlow({ bot, ws, flow, guild, member, channel, message, interaction, startBlock, vars = {}, dmOnly = false }) {
+async function executeFlow({ bot, ws, flow, guild, member, channel, message, interaction, startBlock, vars = {}, dmOnly = false, postChannel: forcedPost = null }) {
   const runtime = ensureRuntime(bot.id);
   const user = member?.user || interaction?.user || message?.author;
-  const postChannel = (flow?.blocks || []).some((block) => String(block.channel || '').trim() === POST_CHANNEL)
-    ? await ensureMemberPost({ bot, flow, guild, member, interaction, channel })
-    : null;
-  const channelOf = (ref) => (String(ref || '').trim() === POST_CHANNEL ? postChannel : resolveChannel(guild, ref));
+  const postChannel = forcedPost
+    || ((flow?.blocks || []).some((block) => String(block.channel || '').trim() === POST_CHANNEL)
+      ? await ensureMemberPost({ bot, flow, guild, member, interaction, channel })
+      : null);
+  // Pendant un flux d'inscription, tout part dans le post du membre (sauf un forum visé explicitement).
+  const channelOf = (ref) => {
+    const raw = String(ref || '').trim();
+    if (raw === POST_CHANNEL) return postChannel;
+    const resolved = resolveChannel(guild, raw);
+    if (postChannel && (!resolved || channelKindOf(resolved) !== 'forum')) return postChannel;
+    return resolved;
+  };
   const roles = member?.roles?.cache ? member.roles.cache.map((role) => role.name) : [];
   if (!bot.flowDatabase || typeof bot.flowDatabase !== 'object') bot.flowDatabase = {};
   const persistedVars = Object.fromEntries(
