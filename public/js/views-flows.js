@@ -3350,7 +3350,7 @@ function renderNodeFieldsDirect(block) {
           ${nodeField('Sortie « fin des résultats »', flowTargetSelect(bind('closeNext'), block.id, block.closeNext), 'grow')}
         </div>
         ${nodeField('Sortie « quand un membre répond »', flowTargetSelect(bind('answerNext'), block.id, block.answerNext || block.noteNext))}
-        ${nodeField('Salon forum (un post par membre)', `${flowChannelSelect(bind('forumChannel'), block.forumChannel, { types: ['forum'], useId: true, emptyLabel: 'Aucun post forum' })}<button type="button" class="btn btn-ghost btn-sm" data-action="flow-test-forum" data-id="${block.id}">🧪 Tester le post</button>`)}
+        ${nodeField('Salon forum — mode posts (un post par membre)', `${flowChannelSelect(bind('forumChannel'), block.forumChannel, { types: ['forum'], useId: true, emptyLabel: 'Aucun post forum' })}<button type="button" class="btn btn-ghost btn-sm" data-action="flow-test-forum" data-id="${block.id}">🧪 Tester le post</button>`)}
         ${nodeField('Titre du post forum', `<input class="input" data-node="${block.id}" data-field="forumTitle" value="${esc(block.forumTitle || '')}" placeholder="{{membre}} · {{titre}}" maxlength="100">`)}
         <p class="hint">Message envoyé : le ping et le texte principal, puis un menu déroulant par option, puis les boutons <b>📋 Info</b> (affiche le texte « Informations » + les variantes et leurs résultats, en lecture seule), <b>✍️ Écrire</b> (texte libre sauvegardé) et <b>🔒 Fin des résultats</b> (réservé au staff : ferme les menus et emprunte la sortie « fin des résultats »). La durée « Ouvert il y a … » se met à jour toute seule, et chaque personne a son encadré dans les résultats.</p>
         <p class="hint">Le bouton <b>🧪 Tester le post</b> crée un post d’essai puis le supprime : le message affiché dit exactement ce que Discord répond (salon introuvable, permission manquante, mauvais salon…).</p>
@@ -3494,9 +3494,9 @@ function renderNodeFieldsDirect(block) {
       return `<div class="fld-row">
           ${nodeField('Nom', `<input class="input" ${bind('name')} value="${esc(block.name || '')}" placeholder="nouveau-salon">`, 'grow')}
           ${nodeField('Type', `<select class="select" ${bind('kind')}>
-            <option value="text" ${block.kind === 'text' ? 'selected' : ''}>Textuel</option>
-            <option value="voice" ${block.kind === 'voice' ? 'selected' : ''}>Vocal</option>
-            <option value="forum" ${block.kind === 'forum' ? 'selected' : ''}>Forum</option>
+            <option value="text" ${block.kind === 'text' ? 'selected' : ''}>Salon textuel</option>
+            <option value="voice" ${block.kind === 'voice' ? 'selected' : ''}>Salon vocal</option>
+            <option value="forum" ${block.kind === 'forum' ? 'selected' : ''}>Forum (posts)</option>
           </select>`, 'shrink')}
         </div>
         <div class="fld-row">
@@ -3504,7 +3504,10 @@ function renderNodeFieldsDirect(block) {
           ${nodeField('NSFW', `<button class="switch ${block.nsfw ? 'on' : ''}" data-action="flow-node-toggle" data-id="${block.id}" data-field="nsfw"></button>`, 'shrink')}
           ${nodeField('Mode lent (s)', `<input class="input" type="number" min="0" max="21600" ${bind('slowmode')} value="${block.slowmode || 0}">`, 'shrink')}
         </div>
-        ${nodeField('Sujet', `<input class="input" ${bind('topic')} value="${esc(block.topic || '')}" placeholder="Sujet du salon">`)}`;
+        ${nodeField('Sujet', `<input class="input" ${bind('topic')} value="${esc(block.topic || '')}" placeholder="Sujet du salon">`)}
+        ${block.kind === 'forum'
+          ? `<p class="hint">Un <b>forum (posts)</b> ne contient pas de messages directs : chaque message crée un <b>post</b>. C’est le salon à choisir dans le champ <b>Salon forum</b> du bloc <b>Inscription</b> pour qu’un post soit créé par membre.</p>`
+          : ''}`;
     default:
       return renderNodeFieldsB(block);
   }
