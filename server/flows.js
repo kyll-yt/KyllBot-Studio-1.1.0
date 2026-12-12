@@ -855,6 +855,7 @@ function normalizeBlock(block) {
         info: str(block?.info, 1500),
         closeNext: str(block?.closeNext, 40) || null,
         answerNext: str(block?.answerNext ?? block?.noteNext, 40) || null,
+        forumChannel: str(block?.forumChannel, 60),
         noteNext: str(block?.noteNext, 40) || null,
       };
     case 'select': {
@@ -2646,6 +2647,7 @@ export async function runFlow(flow, input = {}) {
           closeNext: block.closeNext || null,
           noteNext: block.noteNext || null,
           answerNext: block.answerNext || block.noteNext || null,
+          forumChannel: block.forumChannel || '',
         });
         entry.detail = `inscription · ${options.length} option(s) · ${variants.length} variante(s)`;
         break;

@@ -34,7 +34,7 @@ import { safeFetch } from './url-safety.js';
 import { activeDiscordServer, itemMatchesGuild, resolveDiscordServer, scopedServerId, upsertDiscordServer } from './discord.js';
 import { savedMessageHasEmbed } from './messages.js';
 import { POLL_MAX_OPTIONS, castPollVote, pollExpired, pollPayload, prunePolls } from './polls.js';
-import { SIGNUP_MAX_OPTIONS, SIGNUP_OPTIONS_PER_MESSAGE, closeSignup, findSignup, isFreeTextVariant, pruneSignups, setSignupAnswer, setSignupNote, signupFreeTextPick, signupInfoPayload, signupPages, signupPayload, signupVars } from './signups.js';
+import { SIGNUP_MAX_OPTIONS, SIGNUP_OPTIONS_PER_MESSAGE, closeSignup, findSignup, isFreeTextVariant, pruneSignups, setSignupAnswer, setSignupNote, signupFreeTextPick, signupInfoPayload, signupPages, signupPayload, signupPostOwner, signupPostPayload, signupPostTitle, signupVars } from './signups.js';
 import { scheduledMessageDue } from './scheduled.js';
 import { normalizePlanName } from './server-builder.js';
 import { addServicePenalty, applyServiceTokens, applyServiceTokensDeep, ensureServiceState, safeTimezone, serviceDisplayName, serviceEntry, servicePeriodLabel, serviceResetLabel, serviceTokens, serviceTotals } from './service.js';
@@ -131,6 +131,41 @@ function signupNoteModal(flowId, blockId, previous = '') {
           .setValue(String(previous || '').slice(0, 1000)),
       ),
     );
+}
+
+// Un post forum par membre : créé à la première réponse, mis à jour ensuite.
+export async function syncSignupPost({ guild, flow, signup, userId, userName }) {
+  const block = (flow?.blocks || []).find((entry) => entry.id === signup?.blockId);
+  const wanted = block?.forumChannel || signup?.forumChannel;
+  if (!wanted || !guild || !userId) return null;
+  const target = resolveChannel(guild, wanted);
+  if (!target) return null;
+  if (!signup.posts || typeof signup.posts !== 'object') signup.posts = {};
+  const payload = signupPostPayload(signup, userId, userName);
+  const existing = signup.posts[userId];
+  if (existing?.threadId) {
+    const thread = guild.channels?.cache?.get?.(existing.threadId)
+      || await guild.channels?.fetch?.(existing.threadId).catch(() => null);
+    const message = existing.messageId
+      ? await thread?.messages?.fetch?.(existing.messageId).catch(() => null)
+      : null;
+    if (message) {
+      await message.edit(payload).catch(() => {});
+      return existing;
+    }
+  }
+  if (typeof target.threads?.create !== 'function') return null;
+  const thread = await target.threads
+    .create({
+      name: signupPostTitle(signup, userName),
+      message: payload,
+      reason: 'KyllBot Studio',
+    })
+    .catch(() => null);
+  if (!thread) return null;
+  const starter = await thread.fetchStarterMessage().catch(() => null);
+  signup.posts[userId] = { threadId: thread.id, messageId: starter?.id || null };
+  return signup.posts[userId];
 }
 
 // Sortie « quand un membre répond » : les blocs suivants reçoivent {{variante}}, {{texte_libre}}, {{reponses}}…
@@ -4554,6 +4589,8 @@ async function handleInteraction(botId, interaction) {
       extra = posted ? ' · texte publié dans le salon 📣' : '';
     }
     const answerFlow = (bot.flows || []).find((entry) => entry.id === flowId);
+    await syncSignupPost({ guild, flow: answerFlow, signup, userId: interaction.user?.id, userName });
+    persist();
     await runSignupAnswerFlow({
       bot, ws, flow: answerFlow, guild, member, channel: interaction.channel, interaction, signup, userName,
       last: { option: result.option, variant: result.variant },
@@ -4890,7 +4927,14 @@ async function handleInteraction(botId, interaction) {
       return;
     }
     persist();
-    await interaction.update(signupPayload(signup, 0)).catch(() => {});
+    const answerFlowForPost = (bot.flows || []).find((entry) => entry.id === flowId);
+    await syncSignupPost({ guild, flow: answerFlowForPost, signup, userId: interaction.user?.id, userName });
+    persist();
+    const postOwner = signupPostOwner(signup, interaction.message?.id);
+    const updated = postOwner
+      ? signupPostPayload(signup, postOwner, signup.answers?.[postOwner]?.name || userName)
+      : signupPayload(signup, 0);
+    await interaction.update(updated).catch(() => {});
     const pick = signupFreeTextPick(signup, interaction.user?.id);
     const posted = pick?.note
       ? await publishSignupNote({

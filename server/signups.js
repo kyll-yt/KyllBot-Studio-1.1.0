@@ -37,7 +37,62 @@ export function signupPages(signup) {
 export function findSignup(bot, { messageId, flowId, blockId } = {}) {
   const direct = messageId ? bot?.signups?.[messageId] : null;
   if (direct) return direct;
-  return Object.values(bot?.signups || {}).find((entry) => entry && entry.flowId === flowId && entry.blockId === blockId) || null;
+  const all = Object.values(bot?.signups || {}).filter(Boolean);
+  if (messageId) {
+    const owner = all.find((entry) => Object.values(entry.posts || {}).some((post) => post?.messageId === messageId));
+    if (owner) return owner;
+  }
+  return all.find((entry) => entry.flowId === flowId && entry.blockId === blockId) || null;
+}
+
+export function signupRecap(signup, userId) {
+  const answer = signup?.answers?.[userId];
+  const options = readOptions(signup);
+  const variants = readVariants(signup);
+  const lines = options
+    .map((label, index) => {
+      const variant = variants[Number(answer?.picks?.[index])];
+      return variant ? `• **${label}** : ${variant}` : null;
+    })
+    .filter(Boolean);
+  if (answer?.note) lines.push(`• ✍️ « ${answer.note} »`);
+  return lines.length ? lines.join('\n') : '• Aucune réponse pour le moment.';
+}
+
+export function signupPostTitle(signup, userName) {
+  return `${userName || 'Membre'} · ${String(signup?.title || 'Inscription')}`.slice(0, 100);
+}
+
+export function signupPostPayload(signup, userId, userName) {
+  const content = [
+    `**${String(signup?.title || 'Inscription')}** · ${userName || 'Membre'}`,
+    signupRecap(signup, userId),
+  ].join('\n').slice(0, 2000);
+  const buttons = [
+    new ButtonBuilder()
+      .setCustomId(`kfnote:${signup.flowId}:${signup.blockId}`)
+      .setLabel('Écrire')
+      .setEmoji('✍️')
+      .setStyle(ButtonStyle.Primary),
+    new ButtonBuilder()
+      .setCustomId(`kfinfo:${signup.flowId}:${signup.blockId}`)
+      .setLabel('Info')
+      .setEmoji('📋')
+      .setStyle(ButtonStyle.Secondary),
+  ];
+  return {
+    content,
+    components: [new ActionRowBuilder().addComponents(...buttons)],
+    allowedMentions: { parse: [] },
+  };
+}
+
+export function signupPostOwner(signup, messageId) {
+  if (!messageId || !signup?.posts) return null;
+  for (const [userId, post] of Object.entries(signup.posts)) {
+    if (post?.messageId === messageId) return userId;
+  }
+  return null;
 }
 const readVariants = (signup) => readList(signup?.variants, SIGNUP_MAX_VARIANTS);
 
