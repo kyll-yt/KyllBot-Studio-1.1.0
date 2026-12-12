@@ -4,6 +4,28 @@ import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, StringSelec
 // Au-delà de 4 options, le bot envoie des messages supplémentaires (4 menus par message).
 export const SIGNUP_MAX_OPTIONS = 10;
 export const SIGNUP_OPTIONS_PER_MESSAGE = 4;
+// Une page sans la rangée de boutons accepte 5 menus (limite Discord : 5 rangées).
+export const SIGNUP_OPTIONS_PER_FOLLOWUP = 5;
+
+function signupSlices(signup) {
+  const options = readOptions(signup);
+  const slices = [];
+  let index = 0;
+  while (index < options.length) {
+    const size = slices.length === 0 ? SIGNUP_OPTIONS_PER_MESSAGE : SIGNUP_OPTIONS_PER_FOLLOWUP;
+    slices.push({ start: index, items: options.slice(index, index + size) });
+    index += size;
+  }
+  return slices.length ? slices : [{ start: 0, items: [] }];
+}
+
+export function signupPageOf(signup, optionIndex) {
+  const index = Number(optionIndex);
+  const found = signupSlices(signup).findIndex(
+    (slice) => index >= slice.start && index < slice.start + slice.items.length,
+  );
+  return found < 0 ? 0 : found;
+}
 export const SIGNUP_MAX_VARIANTS = 25;
 const SIGNUP_MAX_MEMBERS = 25;
 const SIGNUP_RETENTION_MS = 30 * 864e5;
@@ -31,7 +53,7 @@ const readList = (value, max) => (Array.isArray(value) ? value : [])
 const readOptions = (signup) => readList(signup?.options, SIGNUP_MAX_OPTIONS);
 
 export function signupPages(signup) {
-  return Math.max(1, Math.ceil(readOptions(signup).length / SIGNUP_OPTIONS_PER_MESSAGE));
+  return signupSlices(signup).length;
 }
 
 export function findSignup(bot, { messageId, flowId, blockId } = {}) {
@@ -123,10 +145,10 @@ export function signupPayload(signup, page = 0) {
   const variants = readVariants(signup);
   const members = answersOf(signup);
   const closed = Boolean(signup?.closed);
-  const pages = Math.max(1, Math.ceil(options.length / SIGNUP_OPTIONS_PER_MESSAGE));
-  const index = Math.min(Math.max(0, Number(page) || 0), pages - 1);
-  const start = index * SIGNUP_OPTIONS_PER_MESSAGE;
-  const slice = options.slice(start, start + SIGNUP_OPTIONS_PER_MESSAGE);
+  const slices = signupSlices(signup);
+  const index = Math.min(Math.max(0, Number(page) || 0), slices.length - 1);
+  const start = slices[index].start;
+  const slice = slices[index].items;
   const status = closed
     ? `🔒 Résultats terminés <t:${stamp(signup?.closedAt)}:R>`
     : `⏱️ Ouvert <t:${stamp(signup?.createdAt)}:R>`;

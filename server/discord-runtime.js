@@ -34,7 +34,7 @@ import { safeFetch } from './url-safety.js';
 import { activeDiscordServer, itemMatchesGuild, resolveDiscordServer, scopedServerId, upsertDiscordServer } from './discord.js';
 import { savedMessageHasEmbed } from './messages.js';
 import { POLL_MAX_OPTIONS, castPollVote, pollExpired, pollPayload, prunePolls } from './polls.js';
-import { SIGNUP_MAX_OPTIONS, SIGNUP_OPTIONS_PER_MESSAGE, closeSignup, findSignup, isFreeTextVariant, pruneSignups, setSignupAnswer, setSignupNote, signupFreeTextPick, signupInfoPayload, signupPages, signupPayload, signupPostOwner, signupPostPayload, signupPostTitle, signupVars } from './signups.js';
+import { SIGNUP_MAX_OPTIONS, closeSignup, findSignup, isFreeTextVariant, pruneSignups, setSignupAnswer, setSignupNote, signupFreeTextPick, signupInfoPayload, signupPageOf, signupPages, signupPayload, signupPostOwner, signupPostPayload, signupPostTitle, signupVars } from './signups.js';
 import { scheduledMessageDue } from './scheduled.js';
 import { normalizePlanName } from './server-builder.js';
 import { addServicePenalty, applyServiceTokens, applyServiceTokensDeep, ensureServiceState, safeTimezone, serviceDisplayName, serviceEntry, servicePeriodLabel, serviceResetLabel, serviceTokens, serviceTotals } from './service.js';
@@ -172,7 +172,10 @@ export async function syncSignupPost({ guild, flow, signup, userId, userName, la
   const wanted = block?.forumChannel || signup?.forumChannel;
   if (!wanted || !guild || !userId) return null;
   const target = resolveChannel(guild, wanted);
-  if (!target) return null;
+  if (!target) {
+    log(ensureRuntime(signup?.botId || 'signup'), 'warn', `Post forum : salon « ${wanted} » introuvable.`);
+    return null;
+  }
   if (!signup.posts || typeof signup.posts !== 'object') signup.posts = {};
   const payload = signupPostPayload(signup, userId, userName);
   const existing = signup.posts[userId];
@@ -191,14 +194,20 @@ export async function syncSignupPost({ guild, flow, signup, userId, userName, la
       return existing;
     }
   }
-  if (typeof target.threads?.create !== 'function') return null;
+  if (typeof target.threads?.create !== 'function') {
+    log(ensureRuntime(signup?.botId || 'signup'), 'warn', `Post forum : « ${wanted} » n’est pas un salon forum.`);
+    return null;
+  }
   const thread = await target.threads
     .create({
       name: signupPostTitle(signup, userName, block?.forumTitle, signupVars(signup, userId, userName, last)),
       message: payload,
       reason: 'KyllBot Studio',
     })
-    .catch(() => null);
+    .catch((error) => {
+      log(ensureRuntime(signup?.botId || 'signup'), 'warn', `Post forum : création impossible dans « ${wanted} » (${error.message}).`);
+      return null;
+    });
   if (!thread) return null;
   const starter = await thread.fetchStarterMessage().catch(() => null);
   signup.posts[userId] = { threadId: thread.id, messageId: starter?.id || null };
@@ -2480,6 +2489,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
     persist();
   }
   let lastMessage = null;
+  let runChannel = channel;
   let lastChannel = channel || null;
   let stopped = false;
   let sent = false;
@@ -2513,7 +2523,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
       switch (output.kind) {
         case 'message':
         case 'reply': {
-          const target = dmOnly ? channel : resolveChannel(guild, output.channel) || channel;
+          const target = dmOnly ? runChannel : resolveChannel(guild, output.channel) || runChannel;
           const content = String(output.text || '').trim();
           const messageButtons = Array.isArray(output.buttons) ? output.buttons.slice(0, 5) : [];
           if (!content && !messageButtons.length) {
@@ -2570,7 +2580,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           break;
         }
         case 'embed': {
-          const target = resolveChannel(guild, output.channel) || channel;
+          const target = resolveChannel(guild, output.channel) || runChannel;
           const embed = toEmbed(output.embed);
           if (!embed.data.title && !embed.data.description && !embed.data.fields?.length && !embed.data.image && !embed.data.thumbnail && !embed.data.author) {
             log(runtime, 'warn', `Embed vide ignoré (bloc ${output.blockId}).`);
@@ -2618,7 +2628,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           break;
         }
         case 'buttons': {
-          const target = resolveChannel(guild, output.channel) || channel;
+          const target = resolveChannel(guild, output.channel) || runChannel;
           if (!target) break;
           const row = new ActionRowBuilder();
           output.buttons.slice(0, 5).forEach((entry, index) => {
@@ -2652,7 +2662,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           break;
         }
         case 'checklist': {
-          const target = resolveChannel(guild, output.channel) || channel;
+          const target = resolveChannel(guild, output.channel) || runChannel;
           if (!target) {
             log(runtime, 'warn', `Bloc « page de validation » ignoré : salon introuvable (bloc ${output.blockId || '?'}).`);
             break;
@@ -2673,7 +2683,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
               flowId: flow.id,
               blockId: output.blockId,
               guildId: guild?.id || 'dm',
-              channelId: target?.id || channel?.id || '',
+              channelId: target?.id || runChannel?.id || '',
             },
           });
           let url;
@@ -2768,7 +2778,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
             else log(runtime, 'warn', `Aucun message à supprimer pour le bloc ${wanted} (${flow.name || flow.id}).`);
             break;
           }
-          const target = resolveChannel(guild, output.channel) || channel;
+          const target = resolveChannel(guild, output.channel) || runChannel;
           const count = Math.min(Math.max(Number(output.count) || 1, 1), 100);
           if (count > 1 && target?.bulkDelete) {
             const messages = await target.messages.fetch({ limit: count }).catch(() => null);
@@ -2805,7 +2815,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           await sleep(Math.min(Number(output.seconds) || 0, 30) * 1000);
           break;
         case 'timer': {
-          const target = resolveChannel(guild, output.channel) || channel;
+          const target = resolveChannel(guild, output.channel) || runChannel;
           const delivered = await deliverFlowPayload({
             output,
             target,
@@ -2843,7 +2853,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           break;
         }
         case 'chrono': {
-          const target = resolveChannel(guild, output.channel) || channel;
+          const target = resolveChannel(guild, output.channel) || runChannel;
           if (output.action === 'service') {
             const state = ensureServiceState(bot, guild?.id || 'dm');
             const id = String(user?.id || 'inconnu');
@@ -2928,7 +2938,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           break;
         }
         case 'serviceStart': {
-          const target = resolveChannel(guild, output.channel) || channel;
+          const target = resolveChannel(guild, output.channel) || runChannel;
           const state = ensureServiceState(bot, guild?.id || 'dm');
           const entry = serviceEntry(state, user?.id, serviceDisplayName(member, user));
           const now = Date.now();
@@ -2970,7 +2980,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           break;
         }
         case 'serviceStop': {
-          const target = resolveChannel(guild, output.channel) || channel;
+          const target = resolveChannel(guild, output.channel) || runChannel;
           const state = ensureServiceState(bot, guild?.id || 'dm');
           const userId = String(user?.id || 'inconnu');
           const existing = state.members[userId];
@@ -3022,7 +3032,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           break;
         }
         case 'serviceRemove': {
-          const target = resolveChannel(guild, output.channel) || channel;
+          const target = resolveChannel(guild, output.channel) || runChannel;
           const state = ensureServiceState(bot, guild?.id || 'dm');
           const rawTarget = String(output.target || '').trim();
           const resolved = await resolveMember(guild, rawTarget);
@@ -3091,7 +3101,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           break;
         }
         case 'servicePenalty': {
-          const target = resolveChannel(guild, output.channel) || channel;
+          const target = resolveChannel(guild, output.channel) || runChannel;
           const pending = {
             flowId: flow.id,
             blockId: output.blockId,
@@ -3133,7 +3143,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           break;
         }
         case 'serviceLeaderboard': {
-          const target = resolveChannel(guild, output.channel) || channel;
+          const target = resolveChannel(guild, output.channel) || runChannel;
           const state = ensureServiceState(bot, guild?.id || 'dm');
           const now = Date.now();
           const entries = Object.values(state.members)
@@ -3173,7 +3183,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           break;
         }
         case 'serviceOnline': {
-          const target = resolveChannel(guild, output.channel) || channel;
+          const target = resolveChannel(guild, output.channel) || runChannel;
           if (!target?.send) break;
           const guildId = guild?.id || 'dm';
           const interval = Number(output.interval) === 30 ? 30 : 60;
@@ -3224,7 +3234,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           break;
         }
         case 'serviceConfig': {
-          const target = resolveChannel(guild, output.channel) || channel;
+          const target = resolveChannel(guild, output.channel) || runChannel;
           const state = ensureServiceState(bot, guild?.id || 'dm');
           const nextConfig = {
             period: output.period === 'month' ? 'month' : 'week',
@@ -3270,7 +3280,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           break;
         }
         case 'serviceReset': {
-          const target = resolveChannel(guild, output.channel) || channel;
+          const target = resolveChannel(guild, output.channel) || runChannel;
           const state = ensureServiceState(bot, guild?.id || 'dm');
           state.members = {};
           persist();
@@ -3300,7 +3310,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           break;
         }
         case 'typing': {
-          const target = lastChannel || channel;
+          const target = lastChannel || runChannel;
           if (target?.sendTyping) await target.sendTyping();
           break;
         }
@@ -3354,7 +3364,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           break;
         }
         case 'forum': {
-          const target = resolveChannel(guild, output.channel) || channel;
+          const target = resolveChannel(guild, output.channel) || runChannel;
           if (target?.threads?.create) {
             const availableTags = target.availableTags || [];
             const wantedTags = String(output.tags || '')
@@ -3430,7 +3440,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           break;
         }
         case 'ai': {
-          const target = resolveChannel(guild, output.channel) || channel;
+          const target = resolveChannel(guild, output.channel) || runChannel;
           if (!target) break;
           const text = output.text || 'Je n’ai pas pu générer de réponse.';
           lastMessage = await sendInChunks((chunk) => target.send(chunk), { content: String(text), allowedMentions: { parse: [] } });
@@ -3439,7 +3449,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           break;
         }
         case 'image': {
-          const target = resolveChannel(guild, output.channel) || channel;
+          const target = resolveChannel(guild, output.channel) || runChannel;
           if (target && output.url) {
             lastMessage = await target.send({ content: output.url });
             lastChannel = target;
@@ -3598,7 +3608,8 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           break;
         }
         case 'signup': {
-          const target = resolveChannel(guild, output.channel) || channel;
+          const target = resolveChannel(guild, output.channel) || runChannel;
+          if (target) runChannel = target;
           const options = (output.options || [])
             .map((option) => String(option || '').trim())
             .filter(Boolean)
@@ -3643,7 +3654,10 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           signup.channelId = delivered.channelId || signup.channelId;
           signup.messages = [delivered.id];
           for (let page = 1; page < signupPages(signup); page += 1) {
-            const extra = await target.send(signupPayload(signup, page)).catch(() => null);
+            const payload = signupPayload(signup, page);
+            const extra = await target
+              .send({ ...payload, reply: { messageReference: delivered.id, failIfNotExists: false } })
+              .catch(() => target.send(payload).catch(() => null));
             if (extra) signup.messages.push(extra.id);
           }
           if (!bot.signups || typeof bot.signups !== 'object') bot.signups = {};
@@ -3654,7 +3668,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           break;
         }
         case 'pages': {
-          const target = resolveChannel(guild, output.channel) || channel;
+          const target = resolveChannel(guild, output.channel) || runChannel;
           const pages = Array.isArray(output.pages) ? output.pages.slice(0, 20) : [];
           if (!target || !pages.length) break;
           const ttl = Math.min(Math.max(Number(output.timeout) || 180, 10), 3600);
@@ -3690,7 +3704,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           break;
         }
         case 'hierarchy': {
-          const target = resolveChannel(guild, output.channel) || channel;
+          const target = resolveChannel(guild, output.channel) || runChannel;
           const pageDefs = (Array.isArray(output.pages) && output.pages.length ? output.pages : [])
             .map((page) => ({
               title: String(page?.title || ''),
@@ -3737,7 +3751,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           break;
         }
         case 'select': {
-          const target = resolveChannel(guild, output.channel) || channel;
+          const target = resolveChannel(guild, output.channel) || runChannel;
           const options = [...new Set((output.options || []).map((option) => String(option).trim()).filter(Boolean))].slice(0, 25);
           if (!target || !options.length) break;
           const min = Math.min(Math.max(Number(output.min) || 1, 1), options.length);
@@ -3787,7 +3801,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           break;
         }
         case 'modal': {
-          const target = resolveChannel(guild, output.channel) || channel;
+          const target = resolveChannel(guild, output.channel) || runChannel;
           const sourceBlock = (flow.blocks || []).find((entry) => entry.id === output.blockId) || {};
           const modalBlock = {
             id: output.blockId,
@@ -3835,7 +3849,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           break;
         }
         case 'giveaway': {
-          const target = resolveChannel(guild, output.channel) || channel;
+          const target = resolveChannel(guild, output.channel) || runChannel;
           if (!target) break;
           const duration = Math.min(Math.max(Number(output.duration) || 24, 1), 720);
           const endsAt = Math.floor(Date.now() / 1000) + duration * 3600;
@@ -3862,7 +3876,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           break;
         }
         case 'leaderboard': {
-          const target = resolveChannel(guild, output.channel) || channel;
+          const target = resolveChannel(guild, output.channel) || runChannel;
           if (!target) {
             log(runtime, 'warn', `Bloc « classement » ignoré : salon introuvable (bloc ${output.blockId || '?'}).`);
             break;
@@ -3908,7 +3922,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           break;
         }
         case 'event': {
-          const target = resolveChannel(guild, output.channel) || channel;
+          const target = resolveChannel(guild, output.channel) || runChannel;
           if (!target) {
             log(runtime, 'warn', `Bloc « événement » ignoré : salon introuvable (bloc ${output.blockId || '?'}).`);
             break;
@@ -3976,7 +3990,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           break;
         }
         case 'captcha': {
-          const target = resolveChannel(guild, output.channel) || channel;
+          const target = resolveChannel(guild, output.channel) || runChannel;
           if (!target) break;
           const timeout = Math.min(Math.max(Number(output.timeout) || 120, 10), 3600);
           rememberPending(
@@ -4112,7 +4126,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
         }
         case 'accountCheck': {
           if (!output.pass) {
-            const target = resolveChannel(guild, output.channel) || channel;
+            const target = resolveChannel(guild, output.channel) || runChannel;
             const content = String(output.text || '🚫 Ton compte ne remplit pas les conditions.');
             if (interaction && !interaction.replied && !interaction.deferred) {
               await replyInteractionInChunks(interaction, { content }, { ephemeral: true }).catch(() => {});
@@ -4127,7 +4141,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
         case 'moderation': {
           const action = output.action || 'warn';
           const targetMember = output.target ? await resolveMember(guild, output.target) : member;
-          const targetChannel = resolveChannel(guild, output.channel) || channel;
+          const targetChannel = resolveChannel(guild, output.channel) || runChannel;
           const reason = String(output.reason || 'KyllBot Studio').slice(0, 500);
           const unitMs = output.durationUnit === 'days' ? 86400000 : output.durationUnit === 'hours' ? 3600000 : 60000;
           const durationMs = Math.min(Math.max(1, Number(output.duration) || 10) * unitMs, 28 * 86400000);
@@ -4289,7 +4303,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
             if (!raw) break;
             url = /^https?:\/\//i.test(raw) ? raw : `https://discord.gg/${raw.replace(/^\/+/, '')}`;
           } else {
-            const target = resolveChannel(guild, output.channel) || channel;
+            const target = resolveChannel(guild, output.channel) || runChannel;
             if (!target?.createInvite) break;
             const invite = await target.createInvite({
               maxUses: Number(output.maxUses) || 0,
@@ -4304,7 +4318,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           if (output.delivery === 'dm') {
             if (member) await sendInChunks((chunk) => member.send(chunk), { content: message }).catch(() => {});
           } else if (output.delivery !== 'none') {
-            const sendTarget = resolveChannel(guild, output.channel) || channel;
+            const sendTarget = resolveChannel(guild, output.channel) || runChannel;
             if (sendTarget?.send) await sendInChunks((chunk) => sendTarget.send(chunk), { content: message });
           }
           sent = true;
@@ -4623,7 +4637,7 @@ async function handleInteraction(botId, interaction) {
         .catch(() => {});
       return;
     }
-    const page = Math.floor(Number(rawOption) / SIGNUP_OPTIONS_PER_MESSAGE);
+    const page = signupPageOf(signup, Number(rawOption));
     await interaction.update(signupPayload(signup, page)).catch(() => {});
     if (page > 0) {
       const mainId = signup.messages?.[0];
