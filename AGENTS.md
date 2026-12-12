@@ -27,6 +27,9 @@
 
 ## Inscription : 25 options + résumé des sorties
 `SIGNUP_MAX_OPTIONS = 25` (serveur `signups.js` + `parseSignupOptions(..., 25)` dans `flows.js` + `SIGNUP_LISTS.options.max` côté éditeur). Le panneau Inscription affiche « Vers : continuer → … · fin → … · réponse → … · post créé → … » et un ⚠️ si deux sorties pointent le même bloc. `🧪 Tester le post` renvoie aussi `signupReport()` (inscriptions en mémoire, posts créés, dernière erreur).
+## Anti-boucle
+`signupRunGuards` bloque un run d'inscription déjà en cours (`bot:flow:bloc:membre:post|answer`) et `executeFlow({ depth })` coupe au-delà de `MAX_FLOW_DEPTH = 6` appels imbriqués. `runFlow` garde déjà sa limite de 12 passages par bloc.
+
 ## Supprimer un post
 `delete` avec `post: true` → `thread.delete()` (post entier). Sans `post`, un thread n'ayant pas `bulkDelete`, les N messages sont supprimés **un par un** (starter toujours exclu).
 

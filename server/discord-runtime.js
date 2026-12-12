@@ -262,7 +262,7 @@ export async function ensureMemberPost({ bot, flow, guild, member, interaction, 
 }
 
 // Sortie « post créé » : ne part qu'à la création du post du membre.
-export async function runSignupPostCreatedFlow({ bot, ws, flow, guild, member, interaction, signup, userName, last = {} }) {
+export async function runSignupPostCreatedFlow({ bot, ws, flow, guild, member, interaction, signup, userName, last = {}, depth = 0 }) {
   if (!flow) return false;
   const block = (flow.blocks || []).find((entry) => entry.id === signup.blockId);
   const nextId = block?.postNext || signup.postNext || null;
@@ -270,25 +270,33 @@ export async function runSignupPostCreatedFlow({ bot, ws, flow, guild, member, i
   const userId = interaction?.user?.id;
   const thread = await fetchSignupThread(guild, signup, userId);
   if (!thread) return false;
-  await executeFlow({
-    bot,
-    ws,
-    flow,
-    guild,
-    member,
-    channel: thread,
-    message: null,
-    interaction,
-    startBlock: nextId,
-    vars: signupVars(signup, userId, userName, last),
-    postChannel: thread,
-  });
+  const guard = `${bot?.id}:${flow.id}:${signup.blockId}:${userId || 'anon'}:post`;
+  if (signupRunGuards.has(guard)) return false;
+  signupRunGuards.add(guard);
+  try {
+    await executeFlow({
+      bot,
+      ws,
+      flow,
+      guild,
+      member,
+      channel: thread,
+      message: null,
+      interaction,
+      startBlock: nextId,
+      vars: signupVars(signup, userId, userName, last),
+      postChannel: thread,
+      depth,
+    });
+  } finally {
+    signupRunGuards.delete(guard);
+  }
   bumpFlow(ws, bot, flow, 'discord:signup-post', interaction?.user);
   return true;
 }
 
 // Enregistre le post puis démarre la sortie « post créé » si le post vient d'apparaître.
-export async function syncSignupPostAndRun({ bot, ws, flow, guild, member, interaction, signup, userId, userName, last = {} }) {
+export async function syncSignupPostAndRun({ bot, ws, flow, guild, member, interaction, signup, userId, userName, last = {}, depth = 0 }) {
   const existed = Boolean(signup?.posts?.[userId]);
   if (signup) signup.lastPostError = '';
   const post = await syncSignupPost({ guild, flow, signup, userId, userName, last });
@@ -298,33 +306,41 @@ export async function syncSignupPostAndRun({ bot, ws, flow, guild, member, inter
       .catch(() => {});
   }
   if (post && !existed) {
-    await runSignupPostCreatedFlow({ bot, ws, flow, guild, member, interaction, signup, userName, last });
+    await runSignupPostCreatedFlow({ bot, ws, flow, guild, member, interaction, signup, userName, last, depth });
   }
   return post;
 }
 
 // Sortie « quand un membre répond » : les blocs suivants reçoivent {{variante}}, {{texte_libre}}, {{reponses}}…
-export async function runSignupAnswerFlow({ bot, ws, flow, guild, member, channel, interaction, signup, userName, last = {} }) {
+export async function runSignupAnswerFlow({ bot, ws, flow, guild, member, channel, interaction, signup, userName, last = {}, depth = 0 }) {
   if (!flow) return false;
   const block = (flow.blocks || []).find((entry) => entry.id === signup.blockId);
   const nextId = block?.answerNext || block?.noteNext || signup.answerNext || null;
   if (!nextId) return false;
-  const thread = (await fetchSignupThread(guild, signup, interaction?.user?.id))
-    || (await ensureMemberPost({ bot, flow, guild, member, interaction, channel }));
-  const runChannel = thread || resolveChannel(guild, block?.channel) || channel;
-  await executeFlow({
-    bot,
-    ws,
-    flow,
-    guild,
-    member,
-    channel: runChannel,
-    message: null,
-    interaction,
-    startBlock: nextId,
-    vars: signupVars(signup, interaction?.user?.id, userName, last),
-    postChannel: thread,
-  });
+  const guard = `${bot?.id}:${flow.id}:${signup.blockId}:${interaction?.user?.id || 'anon'}:answer`;
+  if (signupRunGuards.has(guard)) return false;
+  signupRunGuards.add(guard);
+  try {
+    const thread = (await fetchSignupThread(guild, signup, interaction?.user?.id))
+      || (await ensureMemberPost({ bot, flow, guild, member, interaction, channel }));
+    const runChannel = thread || resolveChannel(guild, block?.channel) || channel;
+    await executeFlow({
+      bot,
+      ws,
+      flow,
+      guild,
+      member,
+      channel: runChannel,
+      message: null,
+      interaction,
+      startBlock: nextId,
+      vars: signupVars(signup, interaction?.user?.id, userName, last),
+      postChannel: thread,
+      depth,
+    });
+  } finally {
+    signupRunGuards.delete(guard);
+  }
   bumpFlow(ws, bot, flow, 'discord:signup-answer', interaction?.user);
   return true;
 }
@@ -447,6 +463,9 @@ function buildServicePenaltyModal(flow, block) {
 
 // Dernier message envoyé par bloc, pour que « Supprimer » retrouve les messages d'un autre run.
 const sentMessageRefs = new Map();
+// Empêche qu'un flux d'inscription se relance lui-même en boucle (post créé → … → inscription).
+const signupRunGuards = new Set();
+const MAX_FLOW_DEPTH = 6;
 const refKey = (botId, flowId, blockId, userId) => `${botId}:${flowId}:${blockId}:${userId || 'anon'}`;
 
 function rememberSentMessage(botId, flowId, blockId, userId, message) {
@@ -2644,7 +2663,7 @@ async function resolveDmRecipients(guild, member, rawTarget) {
   return dmRoleMembers(guild, dmRoleByName(guild, raw));
 }
 
-async function executeFlow({ bot, ws, flow, guild, member, channel, message, interaction, startBlock, vars = {}, dmOnly = false, postChannel: forcedPost = null }) {
+async function executeFlow({ bot, ws, flow, guild, member, channel, message, interaction, startBlock, vars = {}, dmOnly = false, postChannel: forcedPost = null, depth = 0 }) {
   const runtime = ensureRuntime(bot.id);
   const user = member?.user || interaction?.user || message?.author;
   let postChannel = forcedPost
@@ -2726,6 +2745,10 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
       })),
     );
     persist();
+  }
+  if (depth > MAX_FLOW_DEPTH) {
+    log(runtime, 'warn', `Flux interrompu : trop d’appels imbriqués (${flow?.name || flow?.id || '?'}).`);
+    return { outputs: [], trace: [], sent: false, interactionUsed: false };
   }
   let lastMessage = null;
   let runChannel = channel;
@@ -3987,7 +4010,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           if (output.forumChannel && signupUser?.id) {
             const signupName = member?.displayName || signupUser.globalName || signupUser.username || 'Membre';
             if (signup.posts?.[signupUser.id]) {
-              await runSignupPostCreatedFlow({ bot, ws, flow, guild, member, interaction, signup, userName: signupName, last: {} });
+              await runSignupPostCreatedFlow({ bot, ws, flow, guild, member, interaction, signup, userName: signupName, last: {}, depth: depth + 1 });
             } else {
               await syncSignupPostAndRun({
                 bot,
@@ -4000,6 +4023,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
                 userId: signupUser.id,
                 userName: signupName,
                 last: {},
+                depth: depth + 1,
               });
             }
             persist();
