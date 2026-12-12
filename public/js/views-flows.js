@@ -500,7 +500,7 @@ function flowOutputPairs(block) {
     return [
       { branch: 'next', target: block.next || null, tone: 'ok', label: 'après envoi' },
       { branch: 'closeNext', target: block.closeNext || null, tone: 'alt', label: 'fin des résultats' },
-      { branch: 'noteNext', target: block.noteNext || null, tone: 'alt', label: 'texte libre envoyé' },
+      { branch: 'answerNext', target: block.answerNext || block.noteNext || null, tone: 'alt', label: 'quand il répond' },
     ];
   }
   if (block.type === 'condition') {
@@ -811,7 +811,7 @@ function flowNewBlock(type, x = 120, y = 120) {
         variants: '✅ Oui\n❌ Non\n❔ Peut-être\n🙋 Je participe\n👀 Je regarde\n⏰ En retard\n🚫 Absent\n🔁 Je confirme plus tard\n✍️ Autre (texte libre)',
         info: '',
         closeNext: null,
-        noteNext: null,
+        answerNext: null,
       };
     case 'select':
       return { ...base, channel: '', placeholder: 'Choisissez…', options: 'Option 1\nOption 2', optionTargets: [], min: 1, max: 1 };
@@ -1718,7 +1718,7 @@ function flowBlockRows(block) {
       return flowSummaryRows([
         ['Titre', block.title],
         ['Options / variantes', `${options.length} · ${variants.length}`],
-        ['Sorties', [block.next && 'continuer', block.closeNext && 'fin', block.noteNext && 'texte libre'].filter(Boolean).join(' + ') || 'aucune'],
+        ['Sorties', [block.next && 'continuer', block.closeNext && 'fin', (block.answerNext || block.noteNext) && 'réponse'].filter(Boolean).join(' + ') || 'aucune'],
       ]);
     }
     case 'select': {
@@ -2026,6 +2026,18 @@ function flowVariableGroups(block) {
     }
   }
   add('Variables du flux', variables);
+
+  const signups = (flow.blocks || []).filter((entry) => entry.type === 'signup');
+  if (signups.length) {
+    add('Réponse d’inscription', [
+      { label: 'Variante choisie', token: '{{variante}}', hint: 'ex. ✅ Oui' },
+      { label: 'Option répondue', token: '{{option}}', hint: 'ex. Samedi 20h' },
+      { label: 'Texte libre', token: '{{texte_libre}}' },
+      { label: 'Toutes les réponses', token: '{{reponses}}' },
+      { label: 'Première réponse', token: '{{reponse}}' },
+      { label: 'Pseudo du membre', token: '{{membre}}' },
+    ]);
+  }
 
   return groups;
 }
@@ -3266,9 +3278,9 @@ function renderNodeFieldsDirect(block) {
           ${nodeField('Sortie « continuer »', flowTargetSelect(bind('next'), block.id, block.next), 'grow')}
           ${nodeField('Sortie « fin des résultats »', flowTargetSelect(bind('closeNext'), block.id, block.closeNext), 'grow')}
         </div>
-        ${nodeField('Sortie « texte libre envoyé »', flowTargetSelect(bind('noteNext'), block.id, block.noteNext))}
+        ${nodeField('Sortie « quand un membre répond »', flowTargetSelect(bind('answerNext'), block.id, block.answerNext || block.noteNext))}
         <p class="hint">Message envoyé : le ping et le texte principal, puis un menu déroulant par option, puis les boutons <b>📋 Info</b> (affiche le texte « Informations » + les variantes et leurs résultats, en lecture seule), <b>✍️ Écrire</b> (texte libre sauvegardé) et <b>🔒 Fin des résultats</b> (réservé au staff : ferme les menus et emprunte la sortie « fin des résultats »). La durée « Ouvert il y a … » se met à jour toute seule, et chaque personne a son encadré dans les résultats.</p>
-        <p class="hint">Quand un membre choisit une variante ✍️ et envoie son texte, la sortie <b>texte libre envoyé</b> démarre les blocs suivants avec ces variables : <b>{{texte_libre}}</b> (le texte écrit), <b>{{note}}</b> (pareil), <b>{{membre}}</b>, <b>{{option}}</b>, <b>{{variante}}</b>, <b>{{reponses}}</b> (toutes ses réponses) et <b>{{reponse}}</b> (la première). Utilise un bloc Condition sur <b>{{texte_libre}}</b> pour n’envoyer que s’il a écrit quelque chose.</p>`;
+        <p class="hint">À chaque réponse d’un membre, la sortie <b>quand un membre répond</b> démarre les blocs suivants avec <b>{{variante}}</b> (le choix, ex. ✅ Oui), <b>{{option}}</b> (ex. Samedi 20h), <b>{{texte_libre}}</b>, <b>{{note}}</b>, <b>{{membre}}</b>, <b>{{reponses}}</b> et <b>{{reponse}}</b>. Relie-la à un bloc <b>Condition</b> du type « {{variante}} contient oui » pour déclencher ce que tu veux.</p>`;
     case 'select':
       return `<div class="fld-row">
           ${nodeField('Salon', flowChannelSelect(bind('channel'), block.channel), 'grow')}
@@ -4261,7 +4273,7 @@ function setFlowLink(block, branch, targetId) {
   if (branch === 'then') block.thenId = targetId;
   else if (branch === 'else') block.elseId = targetId;
   else if (branch === 'closeNext') block.closeNext = targetId;
-  else if (branch === 'noteNext') block.noteNext = targetId;
+  else if (branch === 'answerNext' || branch === 'noteNext') block.answerNext = targetId;
   else if (branch.startsWith('button:')) {
     const button = ensureBlockButtons(block).find((entry) => entry.id === branch.slice(7));
     if (button) button.next = targetId;

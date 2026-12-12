@@ -133,11 +133,11 @@ function signupNoteModal(flowId, blockId, previous = '') {
     );
 }
 
-// Sortie « texte libre envoyé » : les blocs suivants reçoivent {{texte_libre}}, {{reponses}}…
-async function runSignupNoteFlow({ bot, ws, flow, guild, member, channel, interaction, signup, userName }) {
+// Sortie « quand un membre répond » : les blocs suivants reçoivent {{variante}}, {{texte_libre}}, {{reponses}}…
+async function runSignupAnswerFlow({ bot, ws, flow, guild, member, channel, interaction, signup, userName, last = {} }) {
   if (!flow) return false;
   const block = (flow.blocks || []).find((entry) => entry.id === signup.blockId);
-  const nextId = block?.noteNext || signup.noteNext;
+  const nextId = block?.answerNext || block?.noteNext || signup.answerNext || null;
   if (!nextId) return false;
   await executeFlow({
     bot,
@@ -149,9 +149,9 @@ async function runSignupNoteFlow({ bot, ws, flow, guild, member, channel, intera
     message: null,
     interaction,
     startBlock: nextId,
-    vars: signupVars(signup, interaction?.user?.id, userName),
+    vars: signupVars(signup, interaction?.user?.id, userName, last),
   });
-  bumpFlow(ws, bot, flow, 'discord:signup-note', interaction?.user);
+  bumpFlow(ws, bot, flow, 'discord:signup-answer', interaction?.user);
   return true;
 }
 
@@ -4552,13 +4552,12 @@ async function handleInteraction(botId, interaction) {
         note: result.note,
       });
       extra = posted ? ' · texte publié dans le salon 📣' : '';
-      if (posted) {
-        const flow = (bot.flows || []).find((entry) => entry.id === flowId);
-        await runSignupNoteFlow({
-          bot, ws, flow, guild, member, channel: interaction.channel, interaction, signup, userName,
-        });
-      }
     }
+    const answerFlow = (bot.flows || []).find((entry) => entry.id === flowId);
+    await runSignupAnswerFlow({
+      bot, ws, flow: answerFlow, guild, member, channel: interaction.channel, interaction, signup, userName,
+      last: { option: result.option, variant: result.variant },
+    });
     await interaction
       .followUp({ content: `**${result.option}** : ${result.variant} ✅${extra}`, ephemeral: true })
       .catch(() => {});
@@ -4902,12 +4901,11 @@ async function handleInteraction(botId, interaction) {
         note: pick.note,
       })
       : false;
-    if (posted) {
-      const flow = (bot.flows || []).find((entry) => entry.id === flowId);
-      await runSignupNoteFlow({
-        bot, ws, flow, guild, member, channel: interaction.channel, interaction, signup, userName,
-      });
-    }
+    const answerFlow = (bot.flows || []).find((entry) => entry.id === flowId);
+    await runSignupAnswerFlow({
+      bot, ws, flow: answerFlow, guild, member, channel: interaction.channel, interaction, signup, userName,
+      last: pick ? { option: pick.option, variant: pick.variant } : {},
+    });
     await interaction
       .followUp({
         content: `${result.note ? 'Note enregistrée ✅' : 'Note effacée ✅'}${posted ? ' · texte publié dans le salon 📣' : ''}`,

@@ -222,7 +222,7 @@ export function signupFreeTextPick(signup, userId) {
 }
 
 // Variables exposées aux blocs suivants : {{texte_libre}}, {{note}}, {{membre}}, {{reponses}}…
-export function signupVars(signup, userId, userName) {
+export function signupVars(signup, userId, userName, last = {}) {
   const answer = signup?.answers?.[userId];
   const options = readOptions(signup);
   const variants = readVariants(signup);
@@ -233,7 +233,9 @@ export function signupVars(signup, userId, userName) {
       return variant ? `${label} : ${variant}` : null;
     })
     .filter(Boolean);
-  const pick = signupFreeTextPick(signup, userId);
+  const pick = last.variant
+    ? { option: last.option || '', variant: last.variant }
+    : signupFreeTextPick(signup, userId);
   const note = String(answer?.note || '');
   return {
     texte_libre: note,

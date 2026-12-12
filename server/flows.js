@@ -854,6 +854,7 @@ function normalizeBlock(block) {
         variants: str(block?.variants, 900) || '✅ Oui\n❌ Non\n❔ Peut-être\n🙋 Je participe\n👀 Je regarde\n⏰ En retard\n🚫 Absent\n🔁 Je confirme plus tard\n✍️ Autre (texte libre)',
         info: str(block?.info, 1500),
         closeNext: str(block?.closeNext, 40) || null,
+        answerNext: str(block?.answerNext ?? block?.noteNext, 40) || null,
         noteNext: str(block?.noteNext, 40) || null,
       };
     case 'select': {
@@ -1290,7 +1291,7 @@ function normalizeGraph(rawBlocks, rawStart) {
       if (!variant || typeof variant !== 'object') continue;
       variant.next = ids.has(variant.next) && variant.next !== block.id ? variant.next : null;
     }
-    for (const field of ['closeNext', 'noteNext']) {
+    for (const field of ['closeNext', 'noteNext', 'answerNext']) {
       if (field in block) {
         block[field] = ids.has(block[field]) && block[field] !== block.id ? block[field] : null;
       }
@@ -1313,6 +1314,7 @@ function normalizeGraph(rawBlocks, rawStart) {
         ...(Array.isArray(block.variants) ? block.variants : []).map((variant) => (variant && typeof variant === 'object' ? variant.next : null)),
         block.closeNext,
         block.noteNext,
+        block.answerNext,
       ]).filter(Boolean),
     );
     start = (graph.blocks.find((block) => !incoming.has(block.id)) || graph.blocks[0]).id;
@@ -2643,6 +2645,7 @@ export async function runFlow(flow, input = {}) {
           info: interpolate(block.info, ctx, vars),
           closeNext: block.closeNext || null,
           noteNext: block.noteNext || null,
+          answerNext: block.answerNext || block.noteNext || null,
         });
         entry.detail = `inscription · ${options.length} option(s) · ${variants.length} variante(s)`;
         break;
