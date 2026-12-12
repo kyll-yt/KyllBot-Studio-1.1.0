@@ -813,6 +813,7 @@ function flowNewBlock(type, x = 120, y = 120) {
         closeNext: null,
         answerNext: null,
         forumChannel: '',
+        forumTitle: '',
       };
     case 'select':
       return { ...base, channel: '', placeholder: 'Choisissez…', options: 'Option 1\nOption 2', optionTargets: [], min: 1, max: 1 };
@@ -1720,7 +1721,7 @@ function flowBlockRows(block) {
         ['Titre', block.title],
         ['Options / variantes', `${options.length} · ${variants.length}`],
         ['Sorties', [block.next && 'continuer', block.closeNext && 'fin', (block.answerNext || block.noteNext) && 'réponse'].filter(Boolean).join(' + ') || 'aucune'],
-        ...(block.forumChannel ? [['Post forum', block.forumChannel]] : []),
+        ...(block.forumChannel ? [['Post forum', `${block.forumChannel}${block.forumTitle ? ` · ${block.forumTitle}` : ''}`]] : []),
       ]);
     }
     case 'select': {
@@ -3282,8 +3283,10 @@ function renderNodeFieldsDirect(block) {
         </div>
         ${nodeField('Sortie « quand un membre répond »', flowTargetSelect(bind('answerNext'), block.id, block.answerNext || block.noteNext))}
         ${nodeField('Salon forum (un post par membre)', `<input class="input" data-node="${block.id}" data-field="forumChannel" value="${esc(block.forumChannel || '')}" placeholder="Nom d’un salon forum — vide = aucun post" list="flowChannelSuggestions">`)}
+        ${nodeField('Titre du post forum', `<input class="input" data-node="${block.id}" data-field="forumTitle" value="${esc(block.forumTitle || '')}" placeholder="{{membre}} · {{titre}}" maxlength="100">`)}
         <p class="hint">Message envoyé : le ping et le texte principal, puis un menu déroulant par option, puis les boutons <b>📋 Info</b> (affiche le texte « Informations » + les variantes et leurs résultats, en lecture seule), <b>✍️ Écrire</b> (texte libre sauvegardé) et <b>🔒 Fin des résultats</b> (réservé au staff : ferme les menus et emprunte la sortie « fin des résultats »). La durée « Ouvert il y a … » se met à jour toute seule, et chaque personne a son encadré dans les résultats.</p>
         <p class="hint">Renseigne un <b>salon forum</b> pour que le bot crée automatiquement un post par membre : il y écrit toutes ses réponses et le texte libre, et y ajoute les boutons ✍️ Écrire et 📋 Info. Le post est mis à jour à chaque nouvelle réponse.</p>
+        <p class="hint">Le <b>titre du post</b> accepte <b>{{membre}}</b>, <b>{{titre}}</b> (nom de l’inscription), <b>{{option}}</b>, <b>{{variante}}</b> et <b>{{texte_libre}}</b>. Laisse vide pour « {{membre}} · {{titre}} ». Discord limite le titre à 100 caractères.</p>
         <p class="hint">À chaque réponse d’un membre, la sortie <b>quand un membre répond</b> démarre les blocs suivants avec <b>{{variante}}</b> (le choix, ex. ✅ Oui), <b>{{option}}</b> (ex. Samedi 20h), <b>{{texte_libre}}</b>, <b>{{note}}</b>, <b>{{membre}}</b>, <b>{{reponses}}</b> et <b>{{reponse}}</b>. Relie-la à un bloc <b>Condition</b> du type « {{variante}} contient oui » pour déclencher ce que tu veux.</p>`;
     case 'select':
       return `<div class="fld-row">

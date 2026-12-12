@@ -59,8 +59,21 @@ export function signupRecap(signup, userId) {
   return lines.length ? lines.join('\n') : '• Aucune réponse pour le moment.';
 }
 
-export function signupPostTitle(signup, userName) {
-  return `${userName || 'Membre'} · ${String(signup?.title || 'Inscription')}`.slice(0, 100);
+export function signupPostTitle(signup, userName, template = '', extra = {}) {
+  const vars = {
+    membre: userName || 'Membre',
+    titre: String(signup?.title || 'Inscription'),
+    option: '',
+    variante: '',
+    texte_libre: '',
+    ...extra,
+  };
+  const raw = String(template || '').trim() || '{{membre}} · {{titre}}';
+  const filled = raw
+    .replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (_, key) => String(vars[key] ?? vars[key.toLowerCase()] ?? ''))
+    .replace(/\s+/g, ' ')
+    .trim();
+  return (filled || 'Nouveau post').slice(0, 100);
 }
 
 export function signupPostPayload(signup, userId, userName) {

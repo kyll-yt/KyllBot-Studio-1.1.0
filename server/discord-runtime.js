@@ -134,7 +134,7 @@ function signupNoteModal(flowId, blockId, previous = '') {
 }
 
 // Un post forum par membre : créé à la première réponse, mis à jour ensuite.
-export async function syncSignupPost({ guild, flow, signup, userId, userName }) {
+export async function syncSignupPost({ guild, flow, signup, userId, userName, last = {} }) {
   const block = (flow?.blocks || []).find((entry) => entry.id === signup?.blockId);
   const wanted = block?.forumChannel || signup?.forumChannel;
   if (!wanted || !guild || !userId) return null;
@@ -151,13 +151,17 @@ export async function syncSignupPost({ guild, flow, signup, userId, userName }) 
       : null;
     if (message) {
       await message.edit(payload).catch(() => {});
+      const wantedName = signupPostTitle(signup, userName, block?.forumTitle, signupVars(signup, userId, userName, last));
+      if (typeof thread?.setName === 'function' && thread.name && thread.name !== wantedName) {
+        await thread.setName(wantedName).catch(() => {});
+      }
       return existing;
     }
   }
   if (typeof target.threads?.create !== 'function') return null;
   const thread = await target.threads
     .create({
-      name: signupPostTitle(signup, userName),
+      name: signupPostTitle(signup, userName, block?.forumTitle, signupVars(signup, userId, userName, last)),
       message: payload,
       reason: 'KyllBot Studio',
     })
@@ -4589,7 +4593,10 @@ async function handleInteraction(botId, interaction) {
       extra = posted ? ' · texte publié dans le salon 📣' : '';
     }
     const answerFlow = (bot.flows || []).find((entry) => entry.id === flowId);
-    await syncSignupPost({ guild, flow: answerFlow, signup, userId: interaction.user?.id, userName });
+    await syncSignupPost({
+      guild, flow: answerFlow, signup, userId: interaction.user?.id, userName,
+      last: { option: result.option, variant: result.variant },
+    });
     persist();
     await runSignupAnswerFlow({
       bot, ws, flow: answerFlow, guild, member, channel: interaction.channel, interaction, signup, userName,
@@ -4927,15 +4934,18 @@ async function handleInteraction(botId, interaction) {
       return;
     }
     persist();
+    const pick = signupFreeTextPick(signup, interaction.user?.id);
     const answerFlowForPost = (bot.flows || []).find((entry) => entry.id === flowId);
-    await syncSignupPost({ guild, flow: answerFlowForPost, signup, userId: interaction.user?.id, userName });
+    await syncSignupPost({
+      guild, flow: answerFlowForPost, signup, userId: interaction.user?.id, userName,
+      last: pick ? { option: pick.option, variant: pick.variant } : {},
+    });
     persist();
     const postOwner = signupPostOwner(signup, interaction.message?.id);
     const updated = postOwner
       ? signupPostPayload(signup, postOwner, signup.answers?.[postOwner]?.name || userName)
       : signupPayload(signup, 0);
     await interaction.update(updated).catch(() => {});
-    const pick = signupFreeTextPick(signup, interaction.user?.id);
     const posted = pick?.note
       ? await publishSignupNote({
         channel: interaction.channel,
