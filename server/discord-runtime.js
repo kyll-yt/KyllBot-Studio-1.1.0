@@ -171,7 +171,8 @@ export async function syncSignupPost({ guild, flow, signup, userId, userName, la
   const block = (flow?.blocks || []).find((entry) => entry.id === signup?.blockId);
   const wanted = block?.forumChannel || signup?.forumChannel;
   if (!wanted || !guild || !userId) return null;
-  const target = resolveChannel(guild, wanted);
+  const target = resolveChannel(guild, wanted)
+    || (/^\d{17,20}$/.test(String(wanted).trim()) ? await guild.channels?.fetch?.(String(wanted).trim()).catch(() => null) : null);
   if (!target) {
     log(ensureRuntime(signup?.botId || 'signup'), 'warn', `Post forum : salon « ${wanted} » introuvable.`);
     return null;
@@ -182,9 +183,10 @@ export async function syncSignupPost({ guild, flow, signup, userId, userName, la
   if (existing?.threadId) {
     const thread = guild.channels?.cache?.get?.(existing.threadId)
       || await guild.channels?.fetch?.(existing.threadId).catch(() => null);
-    const message = existing.messageId
+    const message = (existing.messageId
       ? await thread?.messages?.fetch?.(existing.messageId).catch(() => null)
-      : null;
+      : null) || await thread?.fetchStarterMessage?.().catch(() => null);
+    if (!message && thread) return existing;
     if (message) {
       await message.edit(payload).catch(() => {});
       const wantedName = signupPostTitle(signup, userName, block?.forumTitle, signupVars(signup, userId, userName, last));
@@ -211,6 +213,7 @@ export async function syncSignupPost({ guild, flow, signup, userId, userName, la
   if (!thread) return null;
   const starter = await thread.fetchStarterMessage().catch(() => null);
   signup.posts[userId] = { threadId: thread.id, messageId: starter?.id || null };
+  log(ensureRuntime(signup?.botId || 'signup'), 'info', `Post forum créé pour ${userName} dans #${target.name || target.id}.`);
   return signup.posts[userId];
 }
 

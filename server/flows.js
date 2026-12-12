@@ -2004,7 +2004,7 @@ export async function runFlow(flow, input = {}) {
         }));
         outputs.push({
           kind: 'message',
-          channel: block.channel || ctx.channel,
+          channel: block.channel || '',
           text,
           buttons,
           blockId: block.id,
@@ -2042,7 +2042,7 @@ export async function runFlow(flow, input = {}) {
         };
         outputs.push({
           kind: 'embed',
-          channel: block.channel || ctx.channel,
+          channel: block.channel || '',
           embed,
           ephemeral: block.ephemeral,
           dm: block.dm,
@@ -2077,7 +2077,7 @@ export async function runFlow(flow, input = {}) {
           label: interpolate(button.label, ctx, vars),
           target: interpolate(button.target, ctx, vars),
         }));
-        outputs.push({ kind: 'buttons', channel: block.channel || ctx.channel, buttons, blockId: block.id });
+        outputs.push({ kind: 'buttons', channel: block.channel || '', buttons, blockId: block.id });
         next = null;
         entry.detail = `${buttons.length} bouton(s) · en attente d’un clic · ${buttons.map((button) => button.label).join(', ')}`;
         break;
@@ -2085,7 +2085,7 @@ export async function runFlow(flow, input = {}) {
       case 'checklist': {
         outputs.push({
           kind: 'checklist',
-          channel: block.channel || ctx.channel,
+          channel: block.channel || '',
           blockId: block.id,
           panel: block.panel,
           list: interpolate(block.list, ctx, vars),
@@ -2123,7 +2123,7 @@ export async function runFlow(flow, input = {}) {
         if (block.embed) {
           outputs.push({
             kind: 'embed',
-            channel: block.channel || ctx.channel,
+            channel: block.channel || '',
             embed: {
               title: interpolate(block.title, ctx, vars),
               url: interpolate(block.url, ctx, vars),
@@ -2154,7 +2154,7 @@ export async function runFlow(flow, input = {}) {
         } else {
           outputs.push({
             kind: 'message',
-            channel: block.channel || ctx.channel,
+            channel: block.channel || '',
             text,
             ephemeral: block.ephemeral,
             dm: block.dm,
@@ -2215,7 +2215,7 @@ export async function runFlow(flow, input = {}) {
           kind: 'delete',
           targetBlock: block.targetBlock || '',
           count: block.count,
-          channel: block.channel || ctx.channel,
+          channel: block.channel || '',
         });
         entry.detail = block.targetBlock
           ? `supprime le message du bloc ${block.targetBlock}`
@@ -2311,7 +2311,7 @@ export async function runFlow(flow, input = {}) {
         outputs.push({
           kind: 'timer',
           action: 'countdown',
-          channel: block.channel || ctx.channel,
+          channel: block.channel || '',
           text: interpolate(block.startText, ctx, vars) || `⏳ Fin ${vars.time}`,
           endText: interpolate(block.endText, ctx, vars) || '⏰ Temps écoulé !',
           durationMs,
@@ -2330,7 +2330,7 @@ export async function runFlow(flow, input = {}) {
           outputs.push({
             kind: 'chrono',
             action: 'service',
-            channel: block.channel || ctx.channel,
+            channel: block.channel || '',
             serviceText: interpolate(block.serviceText, ctx, vars),
             emptyServiceText: interpolate(block.emptyServiceText, ctx, vars),
             ephemeral: block.ephemeral,
@@ -2348,7 +2348,7 @@ export async function runFlow(flow, input = {}) {
           outputs.push({
             kind: 'chrono',
             action: 'stop',
-            channel: block.channel || ctx.channel,
+            channel: block.channel || '',
             variable,
             text: interpolate(block.stopText, ctx, vars) || `⏱️ Temps écoulé : ${elapsed}`,
             stopText: interpolate(stopTemplate, ctx, vars),
@@ -2362,7 +2362,7 @@ export async function runFlow(flow, input = {}) {
           outputs.push({
             kind: 'chrono',
             action: 'start',
-            channel: block.channel || ctx.channel,
+            channel: block.channel || '',
             variable,
             startText: interpolate(block.startText, ctx, vars) || '⏱️ Chronomètre démarré.',
             ephemeral: block.ephemeral,
@@ -2376,7 +2376,7 @@ export async function runFlow(flow, input = {}) {
       case 'serviceStart': {
         outputs.push({
           kind: 'serviceStart',
-          channel: block.channel || ctx.channel,
+          channel: block.channel || '',
           blockId: block.id,
           text: interpolate(block.startText, ctx, vars),
           alreadyText: interpolate(block.alreadyText, ctx, vars),
@@ -2390,7 +2390,7 @@ export async function runFlow(flow, input = {}) {
       case 'serviceStop': {
         outputs.push({
           kind: 'serviceStop',
-          channel: block.channel || ctx.channel,
+          channel: block.channel || '',
           blockId: block.id,
           text: interpolate(block.stopText, ctx, vars),
           emptyText: interpolate(block.emptyText, ctx, vars),
@@ -2404,7 +2404,7 @@ export async function runFlow(flow, input = {}) {
       case 'servicePenalty': {
         outputs.push({
           kind: 'servicePenalty',
-          channel: block.channel || ctx.channel,
+          channel: block.channel || '',
           blockId: block.id,
           title: interpolate(block.title, ctx, vars),
           penaltyText: interpolate(block.penaltyText, ctx, vars),
@@ -2417,7 +2417,7 @@ export async function runFlow(flow, input = {}) {
       case 'serviceLeaderboard': {
         outputs.push({
           kind: 'serviceLeaderboard',
-          channel: block.channel || ctx.channel,
+          channel: block.channel || '',
           title: interpolate(block.title, ctx, vars),
           top: block.top,
           ephemeral: block.ephemeral,
@@ -2429,7 +2429,7 @@ export async function runFlow(flow, input = {}) {
       case 'serviceOnline': {
         outputs.push({
           kind: 'serviceOnline',
-          channel: block.channel || ctx.channel,
+          channel: block.channel || '',
           blockId: block.id,
           title: interpolate(block.title, ctx, vars),
           emptyText: interpolate(block.emptyText, ctx, vars),
@@ -2442,7 +2442,7 @@ export async function runFlow(flow, input = {}) {
       case 'serviceConfig': {
         outputs.push({
           kind: 'serviceConfig',
-          channel: block.channel || ctx.channel,
+          channel: block.channel || '',
           period: block.period,
           resetDay: block.resetDay,
           resetHour: block.resetHour,
@@ -2458,7 +2458,7 @@ export async function runFlow(flow, input = {}) {
       case 'serviceRemove': {
         outputs.push({
           kind: 'serviceRemove',
-          channel: block.channel || ctx.channel,
+          channel: block.channel || '',
           blockId: block.id,
           target: interpolate(block.target, ctx, vars),
           mode: block.mode,
@@ -2475,7 +2475,7 @@ export async function runFlow(flow, input = {}) {
       case 'serviceReset': {
         outputs.push({
           kind: 'serviceReset',
-          channel: block.channel || ctx.channel,
+          channel: block.channel || '',
           message: interpolate(block.message, ctx, vars),
           ephemeral: block.ephemeral,
           dm: block.dm,
@@ -2529,7 +2529,7 @@ export async function runFlow(flow, input = {}) {
         const text = interpolate(block.text, ctx, vars);
         outputs.push({
           kind: 'message',
-          channel: block.channel || ctx.channel,
+          channel: block.channel || '',
           text,
           ephemeral: block.ephemeral,
           dm: block.dm,
@@ -2561,7 +2561,7 @@ export async function runFlow(flow, input = {}) {
       case 'forum': {
         outputs.push({
           kind: 'forum',
-          channel: block.channel || ctx.channel,
+          channel: block.channel || '',
           title: interpolate(block.title, ctx, vars),
           content: interpolate(block.content, ctx, vars),
           tags: block.tags,
@@ -2573,7 +2573,7 @@ export async function runFlow(flow, input = {}) {
         outputs.push({
           kind: 'forumAction',
           action: block.action,
-          channel: block.channel || ctx.channel,
+          channel: block.channel || '',
           post: interpolate(block.post, ctx, vars),
           content: interpolate(block.content, ctx, vars),
           reason: interpolate(block.reason, ctx, vars),
@@ -2584,7 +2584,7 @@ export async function runFlow(flow, input = {}) {
       case 'forumDelete': {
         outputs.push({
           kind: 'forumDelete',
-          channel: block.channel || ctx.channel,
+          channel: block.channel || '',
           post: interpolate(block.post, ctx, vars),
           message: interpolate(block.message, ctx, vars),
         });
@@ -2605,7 +2605,7 @@ export async function runFlow(flow, input = {}) {
         vars[block.variable] = text;
         outputs.push({
           kind: 'ai',
-          channel: block.channel || ctx.channel,
+          channel: block.channel || '',
           model: block.model,
           provider: block.provider,
           prompt,
@@ -2618,7 +2618,7 @@ export async function runFlow(flow, input = {}) {
         break;
       }
       case 'image': {
-        outputs.push({ kind: 'image', channel: block.channel || ctx.channel, url: block.url, alt: interpolate(block.alt, ctx, vars) });
+        outputs.push({ kind: 'image', channel: block.channel || '', url: block.url, alt: interpolate(block.alt, ctx, vars) });
         entry.detail = block.url || 'image sans URL';
         break;
       }
@@ -2628,7 +2628,7 @@ export async function runFlow(flow, input = {}) {
           kind: 'music',
           action: block.action,
           mode: block.mode,
-          channel: block.channel || ctx.channel,
+          channel: block.channel || '',
           url,
           title: interpolate(block.title, ctx, vars),
           volume: block.volume,
@@ -2639,7 +2639,7 @@ export async function runFlow(flow, input = {}) {
       }
       case 'poll': {
         const options = block.options.split(/\r?\n/).map((item) => item.trim()).filter(Boolean).slice(0, 10);
-        outputs.push({ kind: 'poll', channel: block.channel || ctx.channel, question: interpolate(block.question, ctx, vars), options, duration: block.duration, multiple: block.multiple, blockId: block.id });
+        outputs.push({ kind: 'poll', channel: block.channel || '', question: interpolate(block.question, ctx, vars), options, duration: block.duration, multiple: block.multiple, blockId: block.id });
         entry.detail = `sondage · ${options.length} option(s)`;
         break;
       }
@@ -2652,7 +2652,7 @@ export async function runFlow(flow, input = {}) {
         }
         outputs.push({
           kind: 'signup',
-          channel: block.channel || ctx.channel,
+          channel: block.channel || '',
           blockId: block.id,
           title: interpolate(block.title, ctx, vars),
           description: interpolate(block.description, ctx, vars),
@@ -2664,7 +2664,6 @@ export async function runFlow(flow, input = {}) {
           noteNext: block.noteNext || null,
           answerNext: block.answerNext || block.noteNext || null,
           forumChannel: block.forumChannel || '',
-          channel: block.channel || '',
           forumTitle: block.forumTitle || '',
         });
         entry.detail = `inscription · ${options.length} option(s) · ${variants.length} variante(s)`;
@@ -2683,7 +2682,7 @@ export async function runFlow(flow, input = {}) {
         }
         outputs.push({
           kind: 'pages',
-          channel: block.channel || ctx.channel,
+          channel: block.channel || '',
           blockId: block.id,
           pages,
           color: block.color,
@@ -2710,7 +2709,7 @@ export async function runFlow(flow, input = {}) {
         }
         outputs.push({
           kind: 'hierarchy',
-          channel: block.channel || ctx.channel,
+          channel: block.channel || '',
           blockId: block.id,
           pages,
           roles: pages.flatMap((page) => page.roles).filter((role, index, all) => all.findIndex((entry) => entry.toLowerCase() === role.toLowerCase()) === index),
@@ -2733,7 +2732,7 @@ export async function runFlow(flow, input = {}) {
         }
         outputs.push({
           kind: 'select',
-          channel: block.channel || ctx.channel,
+          channel: block.channel || '',
           placeholder: block.placeholder,
           options: active.map((option) => option.label),
           optionDescriptions: active.map((option) => option.description),
@@ -2752,7 +2751,7 @@ export async function runFlow(flow, input = {}) {
         const fields = normalizeModalFields(block.fields);
         outputs.push({
           kind: 'modal',
-          channel: block.channel || ctx.channel,
+          channel: block.channel || '',
           title: block.title,
           fields: fields.map((field) => field.label),
           submitLabel: block.submitLabel,
@@ -2766,7 +2765,7 @@ export async function runFlow(flow, input = {}) {
       case 'giveaway': {
         outputs.push({
           kind: 'giveaway',
-          channel: block.channel || ctx.channel,
+          channel: block.channel || '',
           prize: interpolate(block.prize, ctx, vars),
           duration: block.duration,
           winners: block.winners,
@@ -2805,7 +2804,7 @@ export async function runFlow(flow, input = {}) {
           pass,
           reasons,
           text,
-          channel: block.channel || ctx.channel,
+          channel: block.channel || '',
           stop: !pass && block.failAction !== 'continue',
         });
         entry.status = pass ? 'ok' : 'skipped';
@@ -2830,7 +2829,7 @@ export async function runFlow(flow, input = {}) {
           amount: block.amount,
           seconds: block.seconds,
           role: interpolate(block.role, ctx, vars),
-          channel: block.channel || ctx.channel,
+          channel: block.channel || '',
           nickname: interpolate(block.nickname, ctx, vars),
           notify: block.notify,
           notifyMessage,
@@ -2953,7 +2952,7 @@ export async function runFlow(flow, input = {}) {
             .split('{history}').join(vars[block.historyVariable] || value);
           outputs.push({
             kind: 'message',
-            channel: block.channel || ctx.channel,
+            channel: block.channel || '',
             text: interpolate(text, ctx, vars).slice(0, 1900),
           });
         }
@@ -2965,7 +2964,7 @@ export async function runFlow(flow, input = {}) {
         if (block.variant === 'tirage') {
           outputs.push({
             kind: 'giveaway',
-            channel: block.channel || ctx.channel,
+            channel: block.channel || '',
             prize: title,
             duration: block.duration,
             winners: block.winners,
@@ -2979,7 +2978,7 @@ export async function runFlow(flow, input = {}) {
         outputs.push({
           kind: 'event',
           variant: block.variant,
-          channel: block.channel || ctx.channel,
+          channel: block.channel || '',
           title,
           description: interpolate(block.description, ctx, vars),
           image: block.image,
@@ -3089,7 +3088,7 @@ export async function runFlow(flow, input = {}) {
         outputs.push({
           kind: 'leaderboard',
           variant: block.variant,
-          channel: block.channel || ctx.channel,
+          channel: block.channel || '',
           title: interpolate(block.title, ctx, vars),
           color: block.color,
           entries: top,
