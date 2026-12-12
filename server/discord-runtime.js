@@ -2623,16 +2623,16 @@ async function resolveDmRecipients(guild, member, rawTarget) {
 async function executeFlow({ bot, ws, flow, guild, member, channel, message, interaction, startBlock, vars = {}, dmOnly = false, postChannel: forcedPost = null }) {
   const runtime = ensureRuntime(bot.id);
   const user = member?.user || interaction?.user || message?.author;
-  const postChannel = forcedPost
+  let postChannel = forcedPost
     || ((flow?.blocks || []).some((block) => String(block.channel || '').trim() === POST_CHANNEL)
       ? await ensureMemberPost({ bot, flow, guild, member, interaction, channel })
       : null);
-  // Pendant un flux d'inscription, tout part dans le post du membre (sauf un forum visé explicitement).
+  // @post : seulement le bloc qui le demande. Flux d'inscription : tout part dans le post du membre.
   const channelOf = (ref) => {
     const raw = String(ref || '').trim();
     if (raw === POST_CHANNEL) return postChannel;
     const resolved = resolveChannel(guild, raw);
-    if (postChannel && (!resolved || channelKindOf(resolved) !== 'forum')) return postChannel;
+    if (forcedPost && (!resolved || channelKindOf(resolved) !== 'forum')) return forcedPost;
     return resolved;
   };
   const roles = member?.roles?.cache ? member.roles.cache.map((role) => role.name) : [];
@@ -3907,6 +3907,23 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           bot.signups[delivered.id] = signup;
           pruneSignups(bot);
           persist();
+          const signupUser = member?.user || interaction?.user || null;
+          if (output.forumChannel && signupUser?.id) {
+            await syncSignupPostAndRun({
+              bot,
+              ws,
+              flow,
+              guild,
+              member,
+              interaction,
+              signup,
+              userId: signupUser.id,
+              userName: member?.displayName || signupUser.globalName || signupUser.username || 'Membre',
+              last: {},
+            });
+            persist();
+            postChannel = (await fetchSignupThread(guild, signup, signupUser.id)) || postChannel;
+          }
           sent = true;
           break;
         }
@@ -5640,6 +5657,7 @@ async function handleInteraction(botId, interaction) {
         .catch(() => {});
       const block = (flow.blocks || []).find((entry) => entry.id === signup.blockId);
       const nextId = block?.closeNext || signup.closeNext;
+      const closeThread = await fetchSignupThread(guild, signup, interaction.user?.id);
       if (nextId) {
         await executeFlow({
           bot,
@@ -5647,11 +5665,12 @@ async function handleInteraction(botId, interaction) {
           flow,
           guild,
           member,
-          channel,
+          channel: closeThread || channel,
           message: null,
           interaction,
           startBlock: nextId,
           vars: {},
+          postChannel: closeThread,
         });
         bumpFlow(ws, bot, flow, 'discord:signup-close', interaction.user);
       }
