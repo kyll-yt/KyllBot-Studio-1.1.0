@@ -3002,6 +3002,11 @@ function renderNodeFieldsDirect(block) {
             ? '<p class="hint" style="color:var(--danger)">Ce message est vide : il ne sera pas envoyé. Ajoute un texte ou un bouton.</p>'
             : ''
         }
+        ${
+          (block.buttons || []).some((button) => button.target) && block.next
+            ? '<p class="hint" style="color:var(--warning)">⚠️ Les blocs s’enchaînent <b>tout de suite</b> : ce message part, puis le bloc de la sortie s’exécute sans attendre de clic. Pour attendre un clic, mets la sortie sur « Aucune sortie » et choisis la suite dans la cible de chaque bouton.</p>'
+            : ''
+        }
         <div class="be-content-card">
           <div class="be-content-main">
             <span class="be-content-kicker">Contenu envoyé</span>
@@ -3350,6 +3355,7 @@ function renderNodeFieldsDirect(block) {
           ${nodeField('Sortie « fin des résultats »', flowTargetSelect(bind('closeNext'), block.id, block.closeNext), 'grow')}
         </div>
         ${nodeField('Sortie « quand un membre répond »', flowTargetSelect(bind('answerNext'), block.id, block.answerNext || block.noteNext))}
+        <p class="hint">Les sorties <b>continuer</b> et <b>fin des résultats</b> partent <b>immédiatement</b> après l’envoi. Seule la sortie <b>quand un membre répond</b> attend un clic sur un menu.</p>
         ${nodeField('Salon forum — mode posts (un post par membre)', `${flowChannelSelect(bind('forumChannel'), block.forumChannel, { types: ['forum'], useId: true, emptyLabel: 'Aucun post forum' })}<button type="button" class="btn btn-ghost btn-sm" data-action="flow-test-forum" data-id="${block.id}">🧪 Tester le post</button>`)}
         ${nodeField('Titre du post forum', `<input class="input" data-node="${block.id}" data-field="forumTitle" value="${esc(block.forumTitle || '')}" placeholder="{{membre}} · {{titre}}" maxlength="100">`)}
         <p class="hint">Message envoyé : le ping et le texte principal, puis un menu déroulant par option, puis les boutons <b>📋 Info</b> (affiche le texte « Informations » + les variantes et leurs résultats, en lecture seule), <b>✍️ Écrire</b> (texte libre sauvegardé) et <b>🔒 Fin des résultats</b> (réservé au staff : ferme les menus et emprunte la sortie « fin des résultats »). La durée « Ouvert il y a … » se met à jour toute seule, et chaque personne a son encadré dans les résultats.</p>
