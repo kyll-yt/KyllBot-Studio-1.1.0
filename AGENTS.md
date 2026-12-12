@@ -27,6 +27,9 @@
 
 ## Inscription : 25 options + résumé des sorties
 `SIGNUP_MAX_OPTIONS = 25` (serveur `signups.js` + `parseSignupOptions(..., 25)` dans `flows.js` + `SIGNUP_LISTS.options.max` côté éditeur). Le panneau Inscription affiche « Vers : continuer → … · fin → … · réponse → … · post créé → … » et un ⚠️ si deux sorties pointent le même bloc. `🧪 Tester le post` renvoie aussi `signupReport()` (inscriptions en mémoire, posts créés, dernière erreur).
+## Supprimer
+`sentMessageRefs` (Map module `botId:flowId:blockId:userId`) garde le dernier message envoyé par bloc : « Supprimer → bloc X » fonctionne même dans un autre run (bouton, formulaire). Le message d'ouverture d'un post (`id === channelId` / `isThread()`) n'est **jamais** supprimé, ni par `targetBlock` ni par un `bulkDelete`.
+
 ## Salon d'envoi de l'inscription
 `block.channel` = où le message d'inscription (les menus) est publié : un salon texte, ou `@post` (« 🧵 Post du membre »). Avec `@post`, `syncSignupPost` crée le post d'abord, puis les menus y sont publiés (`signup.channelId` = thread) et `runSignupPostCreatedFlow` lance `postNext`. Sans `@post`, le post est créé juste après l'envoi et les menus restent dans le salon.
 

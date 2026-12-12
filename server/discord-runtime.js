@@ -445,6 +445,30 @@ function buildServicePenaltyModal(flow, block) {
     );
 }
 
+// Dernier message envoyé par bloc, pour que « Supprimer » retrouve les messages d'un autre run.
+const sentMessageRefs = new Map();
+const refKey = (botId, flowId, blockId, userId) => `${botId}:${flowId}:${blockId}:${userId || 'anon'}`;
+
+function rememberSentMessage(botId, flowId, blockId, userId, message) {
+  if (!botId || !flowId || !blockId || !message?.id) return;
+  const channelId = message.channelId || message.channel?.id || '';
+  sentMessageRefs.set(refKey(botId, flowId, blockId, userId), { channelId, messageId: message.id, at: Date.now() });
+  if (sentMessageRefs.size > 5000) {
+    const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    for (const [key, value] of sentMessageRefs) if ((value?.at || 0) < cutoff) sentMessageRefs.delete(key);
+  }
+}
+
+async function deleteRememberedMessage(guild, ref) {
+  if (!ref?.messageId) return false;
+  const channel = guild?.channels?.cache?.get?.(ref.channelId)
+    || await guild?.channels?.fetch?.(ref.channelId).catch(() => null);
+  const message = await channel?.messages?.fetch?.(ref.messageId).catch(() => null);
+  if (!message?.delete) return false;
+  await message.delete().catch(() => {});
+  return true;
+}
+
 function ensureRuntime(botId) {
   let runtime = runtimes.get(botId);
   if (!runtime) {
@@ -2989,18 +3013,30 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           const wanted = String(output.targetBlock || '').trim();
           if (wanted) {
             const sent = sentByBlock.get(wanted);
-            if (sent?.delete) await sent.delete().catch(() => {});
-            else log(runtime, 'warn', `Aucun message à supprimer pour le bloc ${wanted} (${flow.name || flow.id}).`);
+            if (sent?.delete && sent.id !== sent.channelId) {
+              await sent.delete().catch(() => {});
+              break;
+            }
+            const userId = user?.id || interaction?.user?.id || '';
+            const ref = sentMessageRefs.get(refKey(bot.id, flow.id, wanted, userId))
+              || sentMessageRefs.get(refKey(bot.id, flow.id, wanted, 'anon'));
+            if (await deleteRememberedMessage(guild, ref)) break;
+            log(runtime, 'warn', `Aucun message à supprimer pour le bloc ${wanted} (${flow.name || flow.id}).`);
             break;
           }
           const target = channelOf(output.channel) || runChannel;
           const count = Math.min(Math.max(Number(output.count) || 1, 1), 100);
+          // Le premier message d'un post est le post : on ne le supprime jamais.
+          const starterId = target?.isThread?.() ? target.id : '';
           if (count > 1 && target?.bulkDelete) {
-            const messages = await target.messages.fetch({ limit: count }).catch(() => null);
-            if (messages?.size) await target.bulkDelete(messages, true).catch(() => {});
-          } else if (lastMessage) {
+            const messages = await target.messages.fetch({ limit: count + (starterId ? 1 : 0) }).catch(() => null);
+            if (messages?.size) {
+              if (starterId) messages.delete(starterId);
+              if (messages.size) await target.bulkDelete(messages, true).catch(() => {});
+            }
+          } else if (lastMessage && lastMessage.id !== starterId) {
             await lastMessage.delete().catch(() => {});
-          } else if (message) {
+          } else if (message && message.id !== starterId) {
             await message.delete().catch(() => {});
           }
           break;
@@ -4643,6 +4679,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
       }
       if (lastMessage && lastMessage !== messageBefore && output.blockId) {
         sentByBlock.set(output.blockId, lastMessage);
+        rememberSentMessage(bot.id, flow.id, output.blockId, user?.id || interaction?.user?.id || '', lastMessage);
       }
     } catch (error) {
       log(runtime, 'error', `Bloc « ${output.kind} » : ${error.message}`);
