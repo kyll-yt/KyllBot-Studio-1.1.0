@@ -4440,7 +4440,12 @@ onAction('flow-test-forum', async (el) => {
       body: JSON.stringify({ flowId, blockId: el.dataset.id }),
     });
     if (result?.ok) {
-      toast(`Post forum OK dans #${result.channel} (test supprimé aussitôt).`, 'success');
+      toast(
+        result.deleted
+          ? `Post forum OK dans #${result.channel} (essai supprimé aussitôt).`
+          : `Post forum OK dans #${result.channel}, mais l’essai « Test KyllBot » n’a pas pu être supprimé : efface-le à la main (il manque « Gérer les posts »).`,
+        result.deleted ? 'success' : 'error',
+      );
     } else {
       const forums = Array.isArray(result?.forums) && result.forums.length ? ` Forums vus par le bot : ${result.forums.join(', ')}.` : ' Aucun forum visible par le bot.';
       toast(`${result?.error || 'Test impossible.'}${forums}`, 'error');

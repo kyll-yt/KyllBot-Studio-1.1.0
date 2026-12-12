@@ -507,8 +507,8 @@ export async function createForumTestPost({ guild, flow, blockId }) {
       message: 'Test de création de post — ce message est supprimé tout de suite.',
       reason: 'KyllBot Studio',
     });
-    await thread.delete().catch(() => {});
-    return { ok: true, channel: target.name, forums };
+    const deleted = await thread.delete().then(() => true).catch(() => false);
+    return { ok: true, channel: target.name, forums, deleted, threadId: thread.id };
   } catch (error) {
     return { ok: false, error: `Discord a refusé dans #${target.name} : ${error.message}`, forums };
   }
