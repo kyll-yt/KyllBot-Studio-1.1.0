@@ -2631,44 +2631,79 @@ function signupListTarget(el) {
   return null;
 }
 
-function renderSignupList(block, field, { title, note, placeholder, max }) {
-  const lines = signupRawLines(block, field);
-  const filled = lines.filter((line) => line.trim()).length;
-  // Une case vide reste affichée en bas : elle sert de nouvelle entrée à remplir.
-  const rows = lines.length && !lines[lines.length - 1].trim() ? lines : [...lines, ''];
-  return `<div class="button-editor-head">
-      <b>${title} · ${filled}/${max}</b>
-      <span>${note}</span>
-    </div>
-    <div class="button-editor">
-      ${rows.map((line, index) => `<div class="button-editor-row">
-        <span class="variant-badge">${index + 1}</span>
-        <input class="input" data-node="${block.id}" data-signup-${field}="${index}" value="${esc(line)}" placeholder="${index >= lines.length ? 'Nouvelle entrée…' : placeholder}" maxlength="100">
-        ${index >= lines.length
-          ? '<span class="mini-btn" aria-hidden="true">＋</span>'
-          : `<button class="mini-btn danger" data-action="flow-del-signup-${field}" data-id="${block.id}" data-index="${index}" title="Supprimer">${icon('x')}</button>`}
-      </div>`).join('')}
-    </div>
-    <button class="link-btn" data-action="flow-add-signup-${field}" data-id="${block.id}" ${filled >= max ? 'disabled' : ''}>${icon('plus')} Ajouter</button>`;
-}
-
-function renderSignupOptions(block) {
-  return `${renderSignupList(block, 'options', {
+const SIGNUP_LISTS = {
+  options: {
     title: 'Options',
     note: 'Chaque option reçoit son propre menu déroulant',
     placeholder: 'Ex : Samedi 20h',
     max: 10,
-  })}
-    <p class="hint">10 options maximum. Discord n’accepte que 5 rangées par message : le bot envoie 4 menus par message et crée automatiquement les messages suivants (le premier garde le ping, les résultats et les boutons). Tape dans la case vide pour ajouter une option.</p>`;
-}
-
-function renderSignupVariants(block) {
-  return `${renderSignupList(block, 'variants', {
+  },
+  variants: {
     title: 'Variantes des menus',
     note: 'Choix proposés dans chaque menu déroulant',
     placeholder: 'Ex : ✅ Oui',
     max: 25,
-  })}
+  },
+};
+
+function signupDeleteButton(block, field, index) {
+  return `<button type="button" class="mini-btn danger" data-action="flow-del-signup-${field}" data-id="${block.id}" data-index="${index}" title="Supprimer">${icon('x')}</button>`;
+}
+
+function signupRowHtml(block, field, line, index, synthetic = false) {
+  return `<div class="button-editor-row">
+        <span class="variant-badge">${index + 1}</span>
+        <input class="input" data-node="${block.id}" data-signup-${field}="${index}" value="${esc(line)}" placeholder="${synthetic ? 'Nouvelle entrée…' : SIGNUP_LISTS[field].placeholder}" maxlength="100">
+        ${synthetic ? '<span class="mini-btn" aria-hidden="true">＋</span>' : signupDeleteButton(block, field, index)}
+      </div>`;
+}
+
+function signupListBody(block, field) {
+  const config = SIGNUP_LISTS[field];
+  const lines = signupRawLines(block, field);
+  const filled = lines.filter((line) => line.trim()).length;
+  const rows = lines.map((line, index) => signupRowHtml(block, field, line, index));
+  // La case vide du bas reste affichée : c'est là qu'on écrit une nouvelle entrée.
+  if (!lines.length || lines[lines.length - 1].trim()) rows.push(signupRowHtml(block, field, '', lines.length, true));
+  return `<div class="button-editor-head">
+      <b>${config.title} · ${filled}/${config.max}</b>
+      <span>${config.note}</span>
+    </div>
+    <div class="button-editor">${rows.join('')}</div>
+    <button type="button" class="link-btn" data-action="flow-add-signup-${field}" data-id="${block.id}" ${filled >= config.max ? 'disabled' : ''}>${icon('plus')} Ajouter</button>`;
+}
+
+function renderSignupList(block, field) {
+  return `<div class="signup-list" data-signup-list="${field}" data-node="${block.id}">${signupListBody(block, field)}</div>`;
+}
+
+// Ajoute la case vide suivante dès qu'une entrée est créée, sans re-rendre la liste (le curseur reste en place).
+function growSignupRow(input, block, field, index) {
+  const row = input.closest('.button-editor-row');
+  if (!row) return;
+  const plus = row.querySelector('span.mini-btn');
+  if (plus) plus.outerHTML = signupDeleteButton(block, field, index);
+  row.insertAdjacentHTML('afterend', signupRowHtml(block, field, '', index + 1, true));
+}
+
+function refreshSignupCount(block, field) {
+  const wrap = document.querySelector(`[data-signup-list="${field}"][data-node="${block.id}"]`);
+  if (!wrap) return;
+  const config = SIGNUP_LISTS[field];
+  const filled = signupFilledLines(block, field).length;
+  const head = wrap.querySelector('.button-editor-head b');
+  if (head) head.textContent = `${config.title} · ${filled}/${config.max}`;
+  const add = wrap.querySelector(`[data-action="flow-add-signup-${field}"]`);
+  if (add) add.disabled = filled >= config.max;
+}
+
+function renderSignupOptions(block) {
+  return `${renderSignupList(block, 'options')}
+    <p class="hint">10 options maximum. Discord n’accepte que 5 rangées par message : le bot envoie 4 menus par message et crée automatiquement les messages suivants (le premier garde le ping, les résultats et les boutons). Tape dans la case vide pour ajouter une option.</p>`;
+}
+
+function renderSignupVariants(block) {
+  return `${renderSignupList(block, 'variants')}
     <p class="hint">Ces variantes remplissent tous les menus : par exemple ✅ Oui / ❌ Non / ❔ Peut-être. Tu peux en ajouter autant que tu veux (25 max).</p>`;
 }
 
@@ -4809,12 +4844,22 @@ for (const [key, field] of Object.entries(SIGNUP_LIST_FIELDS)) {
   onAction(`flow-add-signup-${field}`, (el) => {
     const block = flowNode(el.dataset.id);
     if (!block || block.type !== 'signup') return;
-    const max = field === 'options' ? 10 : 25;
-    if (signupFilledLines(block, field).length >= max) return toast(`${max} entrées maximum.`, 'error');
-    const inputs = document.querySelectorAll(`[data-signup-${field}]`);
-    const empty = inputs[inputs.length - 1];
+    const config = SIGNUP_LISTS[field];
+    if (signupFilledLines(block, field).length >= config.max) return toast(`${config.max} entrées maximum.`, 'error');
+    const wrap = document.querySelector(`[data-signup-list="${field}"][data-node="${block.id}"]`);
+    const inputs = [...(wrap?.querySelectorAll(`[data-signup-${field}]`) || [])];
+    const last = inputs[inputs.length - 1];
+    if (!last) return;
+    if (last.value.trim()) {
+      last.closest('.button-editor-row')?.insertAdjacentHTML(
+        'afterend',
+        signupRowHtml(block, field, '', inputs.length, true),
+      );
+    }
+    const next = [...(wrap?.querySelectorAll(`[data-signup-${field}]`) || [])];
+    const empty = next[next.length - 1];
     empty?.focus();
-    empty?.scrollIntoView({ block: 'nearest' });
+    empty?.scrollIntoView?.({ block: 'nearest' });
   });
 
   onAction(`flow-del-signup-${field}`, (el) => {
@@ -5344,9 +5389,14 @@ document.addEventListener('input', (event) => {
   } else if (signupListTarget(el)) {
     const { field, index } = signupListTarget(el);
     const lines = signupRawLines(block, field);
-    if (index < lines.length) lines[index] = el.value;
-    else lines.push(el.value);
+    if (index < lines.length) {
+      lines[index] = el.value;
+    } else {
+      lines.push(el.value);
+      growSignupRow(el, block, field, index);
+    }
     block[field] = lines.join('\n');
+    refreshSignupCount(block, field);
   } else if (el.dataset.field) {
     block[el.dataset.field] =
       el.dataset.field === 'seconds' || el.dataset.field === 'count' ? Number(el.value) || 1 : el.value;
@@ -5436,9 +5486,14 @@ document.addEventListener('change', (event) => {
   else if (signupListTarget(el)) {
     const { field, index } = signupListTarget(el);
     const lines = signupRawLines(block, field);
-    if (index < lines.length) lines[index] = el.value;
-    else lines.push(el.value);
+    if (index < lines.length) {
+      lines[index] = el.value;
+    } else {
+      lines.push(el.value);
+      growSignupRow(el, block, field, index);
+    }
     block[field] = lines.join('\n');
+    refreshSignupCount(block, field);
   }
   else if (el.dataset.option !== undefined) {
     const index = Number(el.dataset.option);
