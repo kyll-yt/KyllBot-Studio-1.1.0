@@ -347,9 +347,18 @@ function flowSelectOptions(values, selected, emptyLabel = '') {
 
 const CHANNEL_ICONS = { voice: '🔊', forum: '🧵', announcement: '📣', stage: '🎙️' };
 
+// Discord renvoie parfois le type en nombre (15 = forum) : on le ramène toujours au nom.
+const CHANNEL_TYPE_NAMES = { 0: 'text', 2: 'voice', 4: 'category', 5: 'announcement', 13: 'voice', 15: 'forum', 16: 'forum' };
+function channelKind(channel) {
+  const type = channel?.type;
+  if (typeof type === 'number' || /^\d+$/.test(String(type))) return CHANNEL_TYPE_NAMES[Number(type)] || 'text';
+  return String(type || 'text');
+}
+
 function flowChannelEntry(channel, qualified = false) {
   const name = String(channel.name || '').replace(/^#/, '');
-  const icon = CHANNEL_ICONS[channel.type] ? `${CHANNEL_ICONS[channel.type]} ` : '';
+  const kind = channelKind(channel);
+  const icon = CHANNEL_ICONS[kind] ? `${CHANNEL_ICONS[kind]} ` : '';
   const rawCategory = String(channel.category || '').trim();
   const category = rawCategory ? ` · ${rawCategory}` : '';
   // Deux salons peuvent porter le même nom dans deux catégories : on les distingue
@@ -361,7 +370,7 @@ function flowChannelEntry(channel, qualified = false) {
 function flowChannelSuggestions(types = null) {
   const meta = flowDiscord();
   const known = [...(meta.liveChannels || []), ...(meta.declaredChannels || []), ...(meta.storedChannels || [])]
-    .filter((channel) => !types || types.includes(channel.type || 'text'));
+    .filter((channel) => !types || types.includes(channelKind(channel)));
   const count = new Map();
   for (const channel of known) {
     const name = String(channel?.name || '').toLowerCase();
@@ -381,7 +390,7 @@ function flowChannelSelect(bind, value, options = {}) {
   }
   const isAmbiguous = (channel) => nameCount.get(String(channel?.name || '').toLowerCase()) > 1;
   const pick = (list) => (list || [])
-    .filter((channel) => types.includes(channel.type || 'text'))
+    .filter((channel) => types.includes(channelKind(channel)))
     .map((channel) => {
       const entry = flowChannelEntry(channel, isAmbiguous(channel));
       // Un forum doit être visé par son identifiant : un salon texte du même nom existe souvent.
@@ -418,7 +427,7 @@ function flowRoleInput(bind, value, placeholder = 'Membre, ID, ou {{choix_role}}
 function flowChannelInput(bind, value, placeholder = 'Salon, ID ou {{choix_salon}}', types = ['voice']) {
   const names = [...new Set(
     flowDiscord().channels
-      .filter((channel) => types.includes(channel.type || 'text'))
+      .filter((channel) => types.includes(channelKind(channel)))
       .map((channel) => `#${channel.name}`),
   )];
   return `<input class="input" list="flowChannelNames" ${bind} value="${esc(value || '')}" placeholder="${esc(placeholder)}">

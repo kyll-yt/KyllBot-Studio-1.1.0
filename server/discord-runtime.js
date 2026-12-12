@@ -180,7 +180,7 @@ async function syncSignupPostUnsafe({ guild, flow, signup, userId, userName, las
   const block = (flow?.blocks || []).find((entry) => entry.id === signup?.blockId);
   const wanted = block?.forumChannel || signup?.forumChannel;
   if (!wanted || !guild || !userId) return null;
-  const target = resolveChannel(guild, wanted)
+  const target = resolveChannel(guild, wanted, 'forum')
     || (/^\d{17,20}$/.test(String(wanted).trim()) ? await guild.channels?.fetch?.(String(wanted).trim()).catch(() => null) : null);
   if (!target) {
     log(ensureRuntime(signup?.botId || 'signup'), 'warn', `Post forum : salon « ${wanted} » introuvable.`);
@@ -206,7 +206,11 @@ async function syncSignupPostUnsafe({ guild, flow, signup, userId, userName, las
     }
   }
   if (typeof target.threads?.create !== 'function') {
-    log(ensureRuntime(signup?.botId || 'signup'), 'warn', `Post forum : « ${wanted} » n’est pas un salon forum.`);
+    log(
+      ensureRuntime(signup?.botId || 'signup'),
+      'warn',
+      `Post forum : « ${wanted} » est un ${channelKindOf(target)} et non un forum.`,
+    );
     return null;
   }
   const thread = await target.threads
@@ -1135,15 +1139,26 @@ function channelRefName(ref) {
   return (slash > 0 ? raw.slice(slash + 1) : raw).trim();
 }
 
+// Un forum n'a pas `send` : on doit le reconnaître par son type, pas par ses méthodes.
+export function channelKindOf(channel) {
+  const type = channel?.type;
+  if (typeof type === 'number' || /^\d+$/.test(String(type))) return CHANNEL_TYPES[Number(type)] || 'text';
+  return String(type || 'text');
+}
+
 // Accepte « #salon » et « #Catégorie/salon » (deux salons peuvent avoir le même nom).
-export function resolveChannel(guild, ref) {
+export function resolveChannel(guild, ref, kind = '') {
   if (!guild) return null;
   const raw = String(ref || '')
     .trim()
     .replace(/^#/, '')
     .replace(/^<#(\d{17,20})>$/, '$1');
   if (!raw) return null;
-  if (/^\d{17,20}$/.test(raw)) return guild.channels.cache.get(raw) || null;
+  if (/^\d{17,20}$/.test(raw)) {
+    const byId = guild.channels.cache.get(raw) || null;
+    if (byId && kind && channelKindOf(byId) !== kind) return null;
+    return byId;
+  }
 
   const byName = (needle, categoryNeedle = '') => {
     const lower = needle.toLowerCase();
@@ -1155,13 +1170,16 @@ export function resolveChannel(guild, ref) {
       const parentName = String(parent?.name || '');
       return parentName && (normalizePlanName(parentName) === categoryKey || parentName.toLowerCase() === categoryNeedle.toLowerCase());
     });
-    return (
-      pool.find((channel) => channel.name?.toLowerCase() === lower && typeof channel.send === 'function') ||
-      pool.find((channel) => channel.name?.toLowerCase() === lower) ||
-      pool.find((channel) => normalized && normalizePlanName(channel.name) === normalized && typeof channel.send === 'function') ||
-      pool.find((channel) => normalized && normalizePlanName(channel.name) === normalized) ||
-      null
-    );
+    const exact = pool.filter((channel) => channel.name?.toLowerCase() === lower);
+    const loose = exact.length
+      ? exact
+      : pool.filter((channel) => normalized && normalizePlanName(channel.name) === normalized);
+    if (!loose.length) return null;
+    if (kind) {
+      const typed = loose.find((channel) => channelKindOf(channel) === kind);
+      if (typed) return typed;
+    }
+    return loose.find((channel) => typeof channel.send === 'function') || loose[0];
   };
 
   const slash = raw.indexOf('/');
@@ -3620,7 +3638,13 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           break;
         }
         case 'signup': {
-          const target = resolveChannel(guild, output.channel) || runChannel;
+          const target = resolveChannel(guild, output.channel, 'text') || runChannel;
+          if (output.channel && !resolveChannel(guild, output.channel, 'text')) {
+            const other = resolveChannel(guild, output.channel);
+            if (other) {
+              log(runtime, 'warn', `Bloc « inscription » : « ${output.channel} » est un ${channelKindOf(other)}, choisis-le dans le champ Salon forum.`);
+            }
+          }
           if (target) runChannel = target;
           const options = (output.options || [])
             .map((option) => String(option || '').trim())
@@ -3628,7 +3652,13 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
             .slice(0, SIGNUP_MAX_OPTIONS);
           const variants = (output.variants || []).map((variant) => String(variant || '').trim()).filter(Boolean).slice(0, 25);
           if (!target || typeof target.send !== 'function') {
-            log(runtime, 'warn', `Bloc « inscription » ignoré : aucun salon disponible pour le bloc ${output.blockId || '?'}.`);
+            log(
+              runtime,
+              'warn',
+              target
+                ? `Bloc « inscription » : « ${output.channel} » est un forum (${channelKindOf(target)}), choisis-le dans le champ Salon forum et garde un salon texte comme Salon d’envoi.`
+                : `Bloc « inscription » ignoré : aucun salon disponible pour le bloc ${output.blockId || '?'}.`,
+            );
             break;
           }
           if (!options.length || !variants.length) {

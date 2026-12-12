@@ -85,9 +85,12 @@ const str = (value, max) => String(value ?? '').trim().slice(0, max);
 
 const CHANNEL_TYPES = new Set(['text', 'voice', 'forum', 'announcement', 'stage', 'category']);
 
+const CHANNEL_TYPE_IDS = { 0: 'text', 2: 'voice', 4: 'category', 5: 'announcement', 13: 'voice', 15: 'forum', 16: 'forum' };
+
 function normalizeChannelType(type) {
   if (typeof type === 'string') {
     const value = type.toLowerCase();
+    if (/^\d+$/.test(value)) return CHANNEL_TYPE_IDS[Number(value)] || 'text';
     if (CHANNEL_TYPES.has(value)) return value;
     if (value === 'news') return 'announcement';
     if (value === 'media') return 'forum';
