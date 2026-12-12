@@ -522,6 +522,7 @@ function flowOutputPairs(block) {
       { branch: 'next', target: block.next || null, tone: 'ok', label: 'après envoi' },
       { branch: 'closeNext', target: block.closeNext || null, tone: 'alt', label: 'fin des résultats' },
       { branch: 'answerNext', target: block.answerNext || block.noteNext || null, tone: 'alt', label: 'quand il répond' },
+      { branch: 'postNext', target: block.postNext || null, tone: 'alt', label: 'quand le post est créé' },
     ];
   }
   if (block.type === 'condition') {
@@ -833,6 +834,7 @@ function flowNewBlock(type, x = 120, y = 120) {
         info: '',
         closeNext: null,
         answerNext: null,
+        postNext: null,
         forumChannel: '',
         forumTitle: '',
         channel: '',
@@ -4366,6 +4368,7 @@ function setFlowLink(block, branch, targetId) {
   else if (branch === 'else') block.elseId = targetId;
   else if (branch === 'closeNext') block.closeNext = targetId;
   else if (branch === 'answerNext' || branch === 'noteNext') block.answerNext = targetId;
+  else if (branch === 'postNext') block.postNext = targetId;
   else if (branch.startsWith('button:')) {
     const button = ensureBlockButtons(block).find((entry) => entry.id === branch.slice(7));
     if (button) button.next = targetId;
