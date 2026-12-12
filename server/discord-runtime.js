@@ -237,6 +237,41 @@ async function syncSignupPostUnsafe({ guild, flow, signup, userId, userName, las
   return signup.posts[userId];
 }
 
+// Sortie « post créé » : ne part qu'à la création du post du membre.
+export async function runSignupPostCreatedFlow({ bot, ws, flow, guild, member, interaction, signup, userName, last = {} }) {
+  if (!flow) return false;
+  const block = (flow.blocks || []).find((entry) => entry.id === signup.blockId);
+  const nextId = block?.postNext || signup.postNext || null;
+  if (!nextId) return false;
+  const userId = interaction?.user?.id;
+  const thread = await fetchSignupThread(guild, signup, userId);
+  if (!thread) return false;
+  await executeFlow({
+    bot,
+    ws,
+    flow,
+    guild,
+    member,
+    channel: thread,
+    message: null,
+    interaction,
+    startBlock: nextId,
+    vars: signupVars(signup, userId, userName, last),
+  });
+  bumpFlow(ws, bot, flow, 'discord:signup-post', interaction?.user);
+  return true;
+}
+
+// Enregistre le post puis démarre la sortie « post créé » si le post vient d'apparaître.
+export async function syncSignupPostAndRun({ bot, ws, flow, guild, member, interaction, signup, userId, userName, last = {} }) {
+  const existed = Boolean(signup?.posts?.[userId]);
+  const post = await syncSignupPost({ guild, flow, signup, userId, userName, last });
+  if (post && !existed) {
+    await runSignupPostCreatedFlow({ bot, ws, flow, guild, member, interaction, signup, userName, last });
+  }
+  return post;
+}
+
 // Sortie « quand un membre répond » : les blocs suivants reçoivent {{variante}}, {{texte_libre}}, {{reponses}}…
 export async function runSignupAnswerFlow({ bot, ws, flow, guild, member, channel, interaction, signup, userName, last = {} }) {
   if (!flow) return false;
@@ -4779,8 +4814,8 @@ async function handleInteraction(botId, interaction) {
       extra = posted ? ' · texte publié dans le salon 📣' : '';
     }
     const answerFlow = (bot.flows || []).find((entry) => entry.id === flowId);
-    await syncSignupPost({
-      guild, flow: answerFlow, signup, userId: interaction.user?.id, userName,
+    await syncSignupPostAndRun({
+      bot, ws, flow: answerFlow, guild, member, interaction, signup, userId: interaction.user?.id, userName,
       last: { option: result.option, variant: result.variant },
     });
     persist();
@@ -5122,8 +5157,8 @@ async function handleInteraction(botId, interaction) {
     persist();
     const pick = signupFreeTextPick(signup, interaction.user?.id);
     const answerFlowForPost = (bot.flows || []).find((entry) => entry.id === flowId);
-    await syncSignupPost({
-      guild, flow: answerFlowForPost, signup, userId: interaction.user?.id, userName,
+    await syncSignupPostAndRun({
+      bot, ws, flow: answerFlowForPost, guild, member, interaction, signup, userId: interaction.user?.id, userName,
       last: pick ? { option: pick.option, variant: pick.variant } : {},
     });
     persist();

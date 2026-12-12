@@ -25,6 +25,9 @@
 - `buildHierarchyPages` accepte les deux formes : liste plate (une page par rôle) ou pages groupées (`{ title, roles: [{ role, roleId, members }] }`). Une section trop longue continue sur la page suivante (`continued: true`, en-tête « (suite) »).
 - Retrait Discord : menu `UserSelectMenu` (`kfhierdel:<board>:<page>`) → choix des rôles de la page (`StringSelectMenu` `kfhierrole:`) → confirmation (`kfhierok:`/`kfhierko:`). Le retrait se fait membre par membre et rôle par rôle ; permission « Gérer les rôles » requise.
 
+## Sortie « quand le post est créé » (inscription)
+Champ `postNext` du bloc inscription (`sanitizeFlow`, `runFlow`, éditeur, résumé). `syncSignupPostAndRun` mémorise si `signup.posts[userId]` existait avant l'appel : si le post vient d'être créé, `runSignupPostCreatedFlow` démarre `postNext` avec `channel` = post du membre et `vars` = `signupVars`. Ne se rejoue jamais aux réponses suivantes.
+
 ## Sémantique d'exécution des flux
 `runFlow` fait **une seule passe** : chaque bloc suit son `next` immédiatement. Un message avec boutons ou menus **ne met pas le flux en pause** ; la suite part tout de suite (un `delete` en fin de chaîne supprime donc le message qui vient d'être envoyé). Les interactions relancent le flux séparément : cible du bouton, `answerNext` de l'inscription, etc. Pour attendre un clic : sortie sur « Aucune sortie » et suite dans la cible du bouton. L'éditeur affiche un avertissement quand un bloc a des boutons ciblés **et** une sortie.
 

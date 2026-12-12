@@ -861,6 +861,7 @@ function normalizeBlock(block) {
         info: str(block?.info, 1500),
         closeNext: str(block?.closeNext, 40) || null,
         answerNext: str(block?.answerNext ?? block?.noteNext, 40) || null,
+        postNext: str(block?.postNext, 40) || null,
         forumChannel: str(block?.forumChannel, 60),
         channel: str(block?.channel, 60),
         forumTitle: str(block?.forumTitle, 100),
@@ -1300,7 +1301,7 @@ function normalizeGraph(rawBlocks, rawStart) {
       if (!variant || typeof variant !== 'object') continue;
       variant.next = ids.has(variant.next) && variant.next !== block.id ? variant.next : null;
     }
-    for (const field of ['closeNext', 'noteNext', 'answerNext']) {
+    for (const field of ['closeNext', 'noteNext', 'answerNext', 'postNext']) {
       if (field in block) {
         block[field] = ids.has(block[field]) && block[field] !== block.id ? block[field] : null;
       }
@@ -1324,6 +1325,7 @@ function normalizeGraph(rawBlocks, rawStart) {
         block.closeNext,
         block.noteNext,
         block.answerNext,
+        block.postNext,
       ]).filter(Boolean),
     );
     start = (graph.blocks.find((block) => !incoming.has(block.id)) || graph.blocks[0]).id;
@@ -2663,6 +2665,7 @@ export async function runFlow(flow, input = {}) {
           closeNext: block.closeNext || null,
           noteNext: block.noteNext || null,
           answerNext: block.answerNext || block.noteNext || null,
+          postNext: block.postNext || null,
           forumChannel: block.forumChannel || '',
           forumTitle: block.forumTitle || '',
         });

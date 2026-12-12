@@ -1786,7 +1786,7 @@ function flowBlockRows(block) {
         ['Titre', block.title],
         ...(block.channel ? [['Salon d’envoi', block.channel]] : []),
         ['Options / variantes', `${options.length} · ${variants.length}`],
-        ['Sorties', [block.next && 'continuer', block.closeNext && 'fin', (block.answerNext || block.noteNext) && 'réponse'].filter(Boolean).join(' + ') || 'aucune'],
+        ['Sorties', [block.next && 'continuer', block.closeNext && 'fin', (block.answerNext || block.noteNext) && 'réponse', block.postNext && 'post créé'].filter(Boolean).join(' + ') || 'aucune'],
         ...(block.forumChannel ? [['Post forum', `${block.forumChannel}${block.forumTitle ? ` · ${block.forumTitle}` : ''}`]] : []),
       ]);
     }
@@ -3355,6 +3355,8 @@ function renderNodeFieldsDirect(block) {
           ${nodeField('Sortie « fin des résultats »', flowTargetSelect(bind('closeNext'), block.id, block.closeNext), 'grow')}
         </div>
         ${nodeField('Sortie « quand un membre répond »', flowTargetSelect(bind('answerNext'), block.id, block.answerNext || block.noteNext))}
+        ${nodeField('Sortie « quand le post est créé »', flowTargetSelect(bind('postNext'), block.id, block.postNext))}
+        <p class="hint">La sortie <b>quand le post est créé</b> part <b>une seule fois</b>, juste après la création du post du membre : les blocs s’exécutent <b>dans ce post</b>. Elle ne se rejoue pas aux réponses suivantes.</p>
         <p class="hint">Les sorties <b>continuer</b> et <b>fin des résultats</b> partent <b>immédiatement</b> après l’envoi. Seule la sortie <b>quand un membre répond</b> attend un clic sur un menu.</p>
         <p class="hint">Pour écrire <b>dans le post du membre</b>, relie les blocs à <b>quand un membre répond</b> : le post n’existe qu’après la première réponse, donc les blocs de <b>continuer</b> partent avant, dans le <b>salon d’envoi</b>.</p>
         ${nodeField('Salon forum — mode posts (un post par membre)', `${flowChannelSelect(bind('forumChannel'), block.forumChannel, { types: ['forum'], useId: true, emptyLabel: 'Aucun post forum' })}<button type="button" class="btn btn-ghost btn-sm" data-action="flow-test-forum" data-id="${block.id}">🧪 Tester le post</button>`)}
