@@ -177,7 +177,7 @@ export async function syncSignupPost(args) {
   }
 }
 
-async function syncSignupPostUnsafe({ guild, flow, signup, userId, userName, last = {} }) {
+async function syncSignupPostUnsafe({ bot: liveBot = null, guild, flow, signup, userId, userName, last = {} }) {
   const block = (flow?.blocks || []).find((entry) => entry.id === signup?.blockId);
   if (!block && (signup?.forumChannel || signup?.blockId)) {
     log(
@@ -203,6 +203,12 @@ async function syncSignupPostUnsafe({ guild, flow, signup, userId, userName, las
     return fail(`salon forum « ${wanted} » introuvable (vérifie qu’il existe encore et que le bot le voit).`);
   }
   if (!signup.posts || typeof signup.posts !== 'object') signup.posts = {};
+  // Un membre n'a qu'un post par inscription : on réutilise celui d'un envoi précédent.
+  if (!signup.posts[userId]?.threadId && signup.flowId) {
+    const previous = Object.values(liveBot?.signups || getBotContext(signup.botId)?.bot?.signups || {})
+      .find((entry) => entry && entry !== signup && entry.flowId === signup.flowId && entry.posts?.[userId]?.threadId);
+    if (previous) signup.posts[userId] = { ...previous.posts[userId] };
+  }
   const payload = signupPostPayload(signup, userId, userName);
   const existing = signup.posts[userId];
   if (existing?.threadId) {
@@ -224,6 +230,14 @@ async function syncSignupPostUnsafe({ guild, flow, signup, userId, userName, las
   if (typeof target.threads?.create !== 'function') {
     return fail(`« ${target.name || wanted} » est un ${channelKindOf(target)} et non un forum.`);
   }
+  // Deux créations rapprochées pour le même membre = doublon : on garde la première.
+  const cooldownKey = `${signup.botId}:${signup.flowId}:${userId}`;
+  const lastCreate = postCreateCooldowns.get(cooldownKey) || 0;
+  if (Date.now() - lastCreate < 15000) {
+    return fail('post déjà en cours de création pour ce membre (patiente quelques secondes).');
+  }
+  postCreateCooldowns.set(cooldownKey, Date.now());
+  if (postCreateCooldowns.size > 2000) postCreateCooldowns.clear();
   const thread = await target.threads
     .create({
       name: signupPostTitle(signup, userName, block?.forumTitle, signupVars(signup, userId, userName, last)),
@@ -257,7 +271,7 @@ export async function ensureMemberPost({ bot, flow, guild, member, interaction, 
   const existing = await fetchSignupThread(guild, signup, userId);
   if (existing) return existing;
   const userName = member?.displayName || interaction?.user?.globalName || interaction?.user?.username || 'Membre';
-  await syncSignupPost({ guild, flow, signup, userId, userName });
+  await syncSignupPost({ bot, guild, flow, signup, userId, userName });
   return fetchSignupThread(guild, signup, userId);
 }
 
@@ -299,7 +313,7 @@ export async function runSignupPostCreatedFlow({ bot, ws, flow, guild, member, i
 export async function syncSignupPostAndRun({ bot, ws, flow, guild, member, interaction, signup, userId, userName, last = {}, depth = 0 }) {
   const existed = Boolean(signup?.posts?.[userId]);
   if (signup) signup.lastPostError = '';
-  const post = await syncSignupPost({ guild, flow, signup, userId, userName, last });
+  const post = await syncSignupPost({ bot, guild, flow, signup, userId, userName, last });
   if (!post && signup?.lastPostError && typeof interaction?.followUp === 'function') {
     await interaction
       .followUp({ content: `⚠️ Post forum non créé : ${signup.lastPostError}`, ephemeral: true })
@@ -466,6 +480,7 @@ const sentMessageRefs = new Map();
 // Empêche qu'un flux d'inscription se relance lui-même en boucle (post créé → … → inscription).
 const signupRunGuards = new Set();
 const MAX_FLOW_DEPTH = 6;
+const postCreateCooldowns = new Map();
 const refKey = (botId, flowId, blockId, userId) => `${botId}:${flowId}:${blockId}:${userId || 'anon'}`;
 
 function rememberSentMessage(botId, flowId, blockId, userId, message) {
@@ -3960,7 +3975,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
               break;
             }
             const userName = member?.displayName || signupUser.globalName || signupUser.username || 'Membre';
-            await syncSignupPost({ guild, flow, signup, userId: signupUser.id, userName });
+            await syncSignupPost({ bot, guild, flow, signup, userId: signupUser.id, userName });
             target = await fetchSignupThread(guild, signup, signupUser.id);
             if (!target) {
               log(runtime, 'warn', `Bloc « inscription » : post non créé dans #${forum.name || forum.id}.`);
