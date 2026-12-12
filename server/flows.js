@@ -607,7 +607,12 @@ function normalizeBlock(block) {
     case 'pin':
       return { ...base, unpin: Boolean(block?.unpin) };
     case 'delete':
-      return { ...base, count: num(block?.count, 1, 100, 1), channel: str(block?.channel, 60) };
+      return {
+        ...base,
+        count: num(block?.count, 1, 100, 1),
+        channel: str(block?.channel, 60),
+        targetBlock: str(block?.targetBlock, 40),
+      };
     case 'setvar':
       return { ...base, name: str(block?.name, 40).replace(/[^\w.-]/g, ''), value: str(block?.value, 300) };
     case 'counter':
@@ -2205,8 +2210,15 @@ export async function runFlow(flow, input = {}) {
         break;
       }
       case 'delete': {
-        outputs.push({ kind: 'delete', count: block.count, channel: block.channel || ctx.channel });
-        entry.detail = `${block.count} message(s) supprimé(s)${block.channel ? ` dans ${block.channel}` : ''}`;
+        outputs.push({
+          kind: 'delete',
+          targetBlock: block.targetBlock || '',
+          count: block.count,
+          channel: block.channel || ctx.channel,
+        });
+        entry.detail = block.targetBlock
+          ? `supprime le message du bloc ${block.targetBlock}`
+          : `${block.count} message(s) supprimé(s)${block.channel ? ` dans ${block.channel}` : ''}`;
         break;
       }
       case 'setvar': {

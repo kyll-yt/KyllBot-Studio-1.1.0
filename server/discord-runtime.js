@@ -2486,7 +2486,9 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
     }
   };
 
+  const sentByBlock = new Map();
   for (const rawOutput of result.outputs) {
+    const messageBefore = lastMessage;
     const liveService = serviceVarsNow();
     const outputVars = { ...liveService, ...result.variables };
     if (liveService.chrono !== undefined) {
@@ -2748,6 +2750,13 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           break;
         }
         case 'delete': {
+          const wanted = String(output.targetBlock || '').trim();
+          if (wanted) {
+            const sent = sentByBlock.get(wanted);
+            if (sent?.delete) await sent.delete().catch(() => {});
+            else log(runtime, 'warn', `Aucun message à supprimer pour le bloc ${wanted} (${flow.name || flow.id}).`);
+            break;
+          }
           const target = resolveChannel(guild, output.channel) || channel;
           const count = Math.min(Math.max(Number(output.count) || 1, 1), 100);
           if (count > 1 && target?.bulkDelete) {
@@ -4315,6 +4324,9 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           break;
         default:
           log(runtime, 'warn', `Bloc « ${output.kind} » non exécuté en mode réel.`);
+      }
+      if (lastMessage && lastMessage !== messageBefore && output.blockId) {
+        sentByBlock.set(output.blockId, lastMessage);
       }
     } catch (error) {
       log(runtime, 'error', `Bloc « ${output.kind} » : ${error.message}`);

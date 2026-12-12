@@ -430,14 +430,14 @@ function flowCategorySelect(bind, value, emptyLabel = 'Choisir une catégorie…
   return `<select class="select" ${bind}>${flowSelectOptions(flowDiscord().categories, value, emptyLabel)}</select>`;
 }
 
-function flowTargetSelect(bind, blockId, selected) {
+function flowTargetSelect(bind, blockId, selected, emptyLabel = 'Aucune sortie') {
   const blocks = (flowEditor.flow?.blocks || []).filter((block) => block.id !== blockId);
   const options = blocks.map((block) => {
     const meta = FLOW_BLOCKS[block.type] || FLOW_BLOCKS.message;
     const detail = block.text || block.title || block.name || block.role || block.reason || '';
     return `<option value="${esc(block.id)}" ${block.id === selected ? 'selected' : ''}>${esc(meta.label)}${detail ? ` · ${esc(flowText(detail, '', 42))}` : ''}</option>`;
   });
-  return `<select class="select" ${bind}><option value="">Aucune sortie</option>${options.join('')}</select>`;
+  return `<select class="select" ${bind}><option value="">${esc(emptyLabel)}</option>${options.join('')}</select>`;
 }
 
 const flowEditor = {
@@ -594,7 +594,7 @@ function flowNewBlock(type, x = 120, y = 120) {
     case 'pin':
       return { ...base, unpin: false };
     case 'delete':
-      return { ...base, channel: '', count: 1 };
+      return { ...base, channel: '', count: 1, targetBlock: '' };
     case 'setvar':
       return { ...base, name: 'compteur', value: '1' };
     case 'counter':
@@ -1623,8 +1623,13 @@ function flowBlockRows(block) {
       return flowSummaryRows([['Salon', `#${block.name || 'nouveau-salon'}`], ['Type', block.kind || 'text'], ['Catégorie', block.category]]);
     case 'pin':
       return flowSummaryRows([['Action', block.unpin ? 'désépingler' : 'épingler']]);
-    case 'delete':
+    case 'delete': {
+      const source = (flowEditor.flow?.blocks || []).find((entry) => entry.id === block.targetBlock);
+      if (block.targetBlock) {
+        return flowSummaryRows([['Bloc', source ? (FLOW_BLOCKS[source.type]?.label || source.type) : 'introuvable']]);
+      }
       return flowSummaryRows([['Messages', `${block.count || 1}`], ...(block.channel ? [['Salon', block.channel]] : [])]);
+    }
     case 'setvar':
       return flowSummaryRows([['Variable', block.name], ['Valeur', block.value]]);
     case 'counter': {
@@ -3455,7 +3460,9 @@ function renderNodeFieldsB(block) {
       return `<div class="fld-row">
           ${nodeField('Salon', flowChannelSelect(bind('channel'), block.channel, { emptyLabel: 'Salon du déclencheur' }), 'grow')}
           ${nodeField('Nombre de messages', `<input class="input" type="number" min="1" max="100" ${bind('count')} value="${block.count || 1}">`, 'shrink')}
-        </div>`;
+        </div>
+        ${nodeField('Message envoyé par le bloc', flowTargetSelect(bind('targetBlock'), block.id, block.targetBlock, 'Dernier message du flux'))}
+        <p class="hint">Choisis un bloc : le bot supprime <b>le message que ce bloc a envoyé</b> pendant le flux (le salon et le nombre de messages sont alors ignorés). Laisse vide pour supprimer les derniers messages du salon.</p>`;
     case 'setvar':
       return `<div class="fld-row">
           ${nodeField('Variable', `<input class="input" ${bind('name')} value="${esc(block.name || '')}" placeholder="score">`, 'shrink')}
