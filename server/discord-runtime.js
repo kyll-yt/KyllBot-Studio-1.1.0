@@ -178,6 +178,13 @@ export async function syncSignupPost(args) {
 
 async function syncSignupPostUnsafe({ guild, flow, signup, userId, userName, last = {} }) {
   const block = (flow?.blocks || []).find((entry) => entry.id === signup?.blockId);
+  if (!block && (signup?.forumChannel || signup?.blockId)) {
+    log(
+      ensureRuntime(signup?.botId || 'signup'),
+      'warn',
+      `Post forum ignoré : bloc « ${signup?.blockId || '?'} » introuvable dans le flux « ${flow?.id || '?'} » (flux renommé ou recréé ?).`,
+    );
+  }
   const wanted = block?.forumChannel || signup?.forumChannel;
   if (!wanted || !guild || !userId) return null;
   const target = resolveChannel(guild, wanted, 'forum')
@@ -466,6 +473,47 @@ export async function runChecklistBranch({ bot, ws, guildId, flowId, startBlock,
 }
 
 // Types réels des salons, lus dans le cache du bot connecté (un forum n'a pas `send`).
+// Test manuel depuis l'éditeur : crée un post puis le supprime, pour voir l'erreur exacte.
+export async function testForumPost(botId, flowId, blockId) {
+  const context = getBotContext(botId);
+  if (!context) return { ok: false, error: 'Bot introuvable.' };
+  const { bot } = context;
+  const client = runtimes.get(botId)?.client;
+  if (!client?.guilds?.cache?.size) return { ok: false, error: 'Le bot n’est pas connecté : démarre-le puis réessaie.' };
+  const guilds = [...client.guilds.cache.values()];
+  const wanted = String(bot.discord?.activeGuildId || bot.discord?.guildId || '');
+  const guild = guilds.find((entry) => entry.id === wanted) || guilds[0];
+  const flow = (bot.flows || []).find((entry) => entry.id === flowId);
+  return createForumTestPost({ guild, flow, blockId });
+}
+
+export async function createForumTestPost({ guild, flow, blockId }) {
+  if (!guild) return { ok: false, error: 'Serveur Discord introuvable.' };
+  const block = (flow?.blocks || []).find((entry) => entry.id === blockId);
+  if (!block) return { ok: false, error: 'Bloc inscription introuvable dans ce flux.' };
+  const forums = [...guild.channels.cache.values()]
+    .filter((channel) => channelKindOf(channel) === 'forum')
+    .map((channel) => channel.name);
+  const ref = block.forumChannel || '';
+  if (!ref) return { ok: false, error: 'Aucun salon forum enregistré dans le bloc : choisis-en un puis enregistre le flux.', forums };
+  const target = resolveChannel(guild, ref, 'forum');
+  if (!target) return { ok: false, error: `Salon forum « ${ref} » introuvable sur ${guild.name}.`, forums };
+  if (typeof target.threads?.create !== 'function') {
+    return { ok: false, error: `« ${target.name} » est un ${channelKindOf(target)}, pas un forum.`, forums };
+  }
+  try {
+    const thread = await target.threads.create({
+      name: 'Test KyllBot',
+      message: 'Test de création de post — ce message est supprimé tout de suite.',
+      reason: 'KyllBot Studio',
+    });
+    await thread.delete().catch(() => {});
+    return { ok: true, channel: target.name, forums };
+  } catch (error) {
+    return { ok: false, error: `Discord a refusé dans #${target.name} : ${error.message}`, forums };
+  }
+}
+
 export function liveGuildChannels(botId) {
   const runtime = runtimes.get(botId);
   const client = runtime?.client;

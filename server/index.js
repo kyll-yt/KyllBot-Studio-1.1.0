@@ -68,6 +68,7 @@ import {
   getBotRuntime,
   listBotGuilds,
   liveGuildChannels,
+  testForumPost,
   refreshBotSnapshots,
   runAutomationTrigger,
   runChecklistBranch,
@@ -1757,6 +1758,16 @@ app.get(
     const result = takeDiscordOAuthResult(String(req.query.state || ''), req.user.id);
     if (!result) throw Object.assign(new Error('Résultat d’autorisation expiré. Recommence depuis le bot.'), { status: 404 });
     res.json(result);
+  }),
+);
+
+app.post(
+  '/api/bots/:id/discord/test-forum-post',
+  requireAuth,
+  wrap(async (req, res) => {
+    const ws = getWorkspace(req.user.id);
+    const bot = findOr404(ws.bots, req.params.id, 'Bot');
+    res.json(await testForumPost(bot.id, str(req.body?.flowId, 60), str(req.body?.blockId, 60)));
   }),
 );
 

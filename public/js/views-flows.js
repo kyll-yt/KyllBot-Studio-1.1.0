@@ -3350,9 +3350,10 @@ function renderNodeFieldsDirect(block) {
           ${nodeField('Sortie « fin des résultats »', flowTargetSelect(bind('closeNext'), block.id, block.closeNext), 'grow')}
         </div>
         ${nodeField('Sortie « quand un membre répond »', flowTargetSelect(bind('answerNext'), block.id, block.answerNext || block.noteNext))}
-        ${nodeField('Salon forum (un post par membre)', flowChannelSelect(bind('forumChannel'), block.forumChannel, { types: ['forum'], useId: true, emptyLabel: 'Aucun post forum' }))}
+        ${nodeField('Salon forum (un post par membre)', `${flowChannelSelect(bind('forumChannel'), block.forumChannel, { types: ['forum'], useId: true, emptyLabel: 'Aucun post forum' })}<button type="button" class="btn btn-ghost btn-sm" data-action="flow-test-forum" data-id="${block.id}">🧪 Tester le post</button>`)}
         ${nodeField('Titre du post forum', `<input class="input" data-node="${block.id}" data-field="forumTitle" value="${esc(block.forumTitle || '')}" placeholder="{{membre}} · {{titre}}" maxlength="100">`)}
         <p class="hint">Message envoyé : le ping et le texte principal, puis un menu déroulant par option, puis les boutons <b>📋 Info</b> (affiche le texte « Informations » + les variantes et leurs résultats, en lecture seule), <b>✍️ Écrire</b> (texte libre sauvegardé) et <b>🔒 Fin des résultats</b> (réservé au staff : ferme les menus et emprunte la sortie « fin des résultats »). La durée « Ouvert il y a … » se met à jour toute seule, et chaque personne a son encadré dans les résultats.</p>
+        <p class="hint">Le bouton <b>🧪 Tester le post</b> crée un post d’essai puis le supprime : le message affiché dit exactement ce que Discord répond (salon introuvable, permission manquante, mauvais salon…).</p>
         <p class="hint">Renseigne un <b>salon forum</b> pour que le bot crée automatiquement un post par membre : il y écrit toutes ses réponses et le texte libre, et y ajoute les boutons ✍️ Écrire et 📋 Info. Le post est mis à jour à chaque nouvelle réponse.</p>
         <p class="hint">Discord limite un message à <b>5 rangées</b> : la 1ʳᵉ page affiche <b>4 options + les boutons</b>, les pages suivantes <b>5 options</b> et arrivent en réponse au premier message. Jusqu’à 4 options = un seul message.</p>
         <p class="hint">Deux salons bien distincts : <b>Salon d’envoi</b> = salons texte seulement, <b>Salon forum</b> = forums seulement. Les blocs reliés à l’inscription (messages, boutons, embeds…) écrivent dans <b>le post forum du membre</b> s’il existe, sinon dans le <b>salon d’envoi</b>.</p>
@@ -4418,6 +4419,29 @@ async function flowSave({ exit = false } = {}) {
 }
 
 onAction('flow-save', () => flowSave({ exit: true }));
+
+onAction('flow-test-forum', async (el) => {
+  const botId = flowEditor.botId;
+  const flowId = flowEditor.flow?.id;
+  if (!botId || !flowId) return;
+  el.disabled = true;
+  try {
+    const result = await api(`/api/bots/${botId}/discord/test-forum-post`, {
+      method: 'POST',
+      body: JSON.stringify({ flowId, blockId: el.dataset.id }),
+    });
+    if (result?.ok) {
+      toast(`Post forum OK dans #${result.channel} (test supprimé aussitôt).`, 'success');
+    } else {
+      const forums = Array.isArray(result?.forums) && result.forums.length ? ` Forums vus par le bot : ${result.forums.join(', ')}.` : ' Aucun forum visible par le bot.';
+      toast(`${result?.error || 'Test impossible.'}${forums}`, 'error');
+    }
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    el.disabled = false;
+  }
+});
 
 onAction('flow-sync', async (el) => {
   if (el.dataset.id) flowEditor.botId = el.dataset.id;
