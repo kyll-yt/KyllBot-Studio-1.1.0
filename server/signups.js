@@ -333,18 +333,24 @@ export function signupVars(signup, userId, userName, last = {}) {
       return variant ? `${label} : ${variant}` : null;
     })
     .filter(Boolean);
+  const note = String(answer?.note || '');
+  const picked = options
+    .map((label, index) => ({ option: label, variant: variants[Number(picks[index])] }))
+    .filter((entry) => entry.variant);
   const pick = last.variant
     ? { option: last.option || '', variant: last.variant }
-    : signupFreeTextPick(signup, userId);
-  const note = String(answer?.note || '');
+    : picked[picked.length - 1] || signupFreeTextPick(signup, userId);
+  const many = picked.length > 1;
   return {
     texte_libre: note,
     note,
     membre: String(userName || answer?.name || ''),
     membre_id: String(userId || ''),
     mention: userId ? `<@${userId}>` : '',
-    option: pick?.option || '',
-    variante: pick?.variant || '',
+    option: many ? picked.map((entry) => entry.option).join('\n') : (pick?.option || ''),
+    variante: many ? picked.map((entry) => entry.variant).join('\n') : (pick?.variant || ''),
+    derniere_option: pick?.option || '',
+    derniere_variante: pick?.variant || '',
     reponses: lines.join('\n'),
     reponse: lines.join('\n'),
     premiere_reponse: lines[0] || '',

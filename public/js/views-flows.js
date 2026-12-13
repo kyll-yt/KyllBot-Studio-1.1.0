@@ -2113,8 +2113,10 @@ function flowVariableGroups(block) {
   const signups = (flow.blocks || []).filter((entry) => entry.type === 'signup');
   if (signups.length) {
     add('Réponse d’inscription', [
-      { label: 'Variante choisie', token: '{{variante}}', hint: 'ex. ✅ Oui' },
-      { label: 'Option répondue', token: '{{option}}', hint: 'ex. Samedi 20h' },
+      { label: 'Variantes choisies', token: '{{variante}}', hint: 'une par ligne' },
+      { label: 'Options répondues', token: '{{option}}', hint: 'une par ligne' },
+      { label: 'Dernière variante', token: '{{derniere_variante}}', hint: 'ex. ✅ Oui' },
+      { label: 'Dernière option', token: '{{derniere_option}}', hint: 'ex. Samedi 20h' },
       { label: 'Texte libre', token: '{{texte_libre}}' },
       { label: 'Toutes les réponses', token: '{{reponses}}' },
       { label: 'Première réponse', token: '{{reponse}}' },

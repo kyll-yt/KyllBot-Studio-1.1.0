@@ -2686,7 +2686,10 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
       ? await ensureMemberPost({ bot, flow, guild, member, interaction, channel })
       : null);
   // @post : seulement le bloc qui le demande. Flux d'inscription : tout part dans le post du membre.
+  // En message privé (pas de serveur), tout reste dans la conversation privée.
+  const dmContext = dmOnly || !guild;
   const channelOf = (ref) => {
+    if (dmContext) return channel || null;
     const raw = String(ref || '').trim();
     if (raw === POST_CHANNEL) return postChannel;
     const resolved = resolveChannel(guild, raw);
@@ -2802,7 +2805,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
       switch (output.kind) {
         case 'message':
         case 'reply': {
-          const target = dmOnly ? runChannel : channelOf(output.channel) || runChannel;
+          const target = dmContext ? channel || runChannel : channelOf(output.channel) || runChannel;
           const content = String(output.text || '').trim();
           const messageButtons = Array.isArray(output.buttons) ? output.buttons.slice(0, 5) : [];
           if (!content && !messageButtons.length) {
