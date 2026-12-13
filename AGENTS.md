@@ -30,6 +30,9 @@
 ## Variables d'inscription
 `{{reponses}}` **et** `{{reponse}}` renvoient le récapitulatif complet, une option par ligne (`Samedi : Oui\nDimanche : Non`). `{{premiere_reponse}}` donne seulement la première. Dans un champ mono-ligne (titre de post, libellé de bouton) les retours à la ligne deviennent ` · ` (`signupPostTitle`).
 
+## Sortie du menu déroulant (MP)
+Le bloc `dm` a `selectNext` (champ « Sortie du menu déroulant ») affiché seulement si `selectOptions` est rempli. `kfsel` reprend le flux sur `pending.next` = `selectNext` (repli `block.next`) et expose `{{choix}}` / `{{selection}}` = libellé choisi (les valeurs du menu sont les libellés, dédupliqués).
+
 ## Messages privés interactifs
 Le bloc `dm` accepte `buttons` (même éditeur que le bloc Boutons, `kf:`/`flowButtonRow`) et `selectOptions` + `selectPlaceholder` (`kfsel:`/`flowSelectRow`). Chaque destinataire reçoit son propre MP avec les composants ; un contexte est mémorisé par membre (`pendingButtons`/`pendingSelects`) pour reprendre le flux au clic. `waitsForClick` renvoie true si le MP a un bouton avec sortie ou un menu, sinon le flux continue.
 

@@ -2915,7 +2915,9 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
                       vars: result.variables,
                       options: output.selectOptions,
                       optionTargets: [],
-                      next: (flow.blocks || []).find((entry) => entry.id === output.blockId)?.next || null,
+                      next: output.selectNext
+                        || (flow.blocks || []).find((entry) => entry.id === output.blockId)?.next
+                        || null,
                     },
                     3600,
                   );
@@ -5103,6 +5105,7 @@ async function handleInteraction(botId, interaction) {
       ...(pending?.vars || {}),
       selection: values.join(', '),
       select: values[0] || '',
+      choix: values[0] || '',
       interaction: 'select',
     };
     const fallbackActive = block ? activeSelectOptions(block) : [];
@@ -5934,10 +5937,17 @@ function flowSelectRow(flow, blockId, options = [], placeholder = '') {
     .setPlaceholder(String(placeholder || 'Choisis une option…').slice(0, 150))
     .setMinValues(1)
     .setMaxValues(1)
-    .addOptions(options.slice(0, 25).map((label, index) => ({
-      label: String(label).slice(0, 100),
-      value: String(index),
-    })));
+    .addOptions((() => {
+      const used = new Set();
+      return options.slice(0, 25).map((label) => {
+        const text = String(label).slice(0, 100);
+        let value = text;
+        let suffix = 2;
+        while (used.has(value)) value = `${text.slice(0, 95)} (${suffix++})`;
+        used.add(value);
+        return { label: text, value };
+      });
+    })());
   return new ActionRowBuilder().addComponents(select);
 }
 

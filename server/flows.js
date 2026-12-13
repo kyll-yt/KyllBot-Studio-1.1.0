@@ -531,6 +531,7 @@ function normalizeBlock(block) {
         buttons: Array.isArray(block?.buttons) ? block.buttons.slice(0, MAX_BUTTONS).map(normalizeButton) : [],
         selectOptions: str(block?.selectOptions, 800),
         selectPlaceholder: str(block?.selectPlaceholder, 80),
+        selectNext: str(block?.selectNext, 40) || null,
       };
     case 'button': {
       const source = Array.isArray(block?.buttons) && block.buttons.length
@@ -2107,6 +2108,7 @@ export async function runFlow(flow, input = {}) {
           buttons: dmButtons,
           selectOptions: dmSelectOptions,
           selectPlaceholder: interpolate(block.selectPlaceholder, ctx, vars) || 'Choisis une option…',
+          selectNext: block.selectNext || null,
         });
         const dmLabel = /^(everyone|@everyone|all|tous|tout le monde|tlm)$/i.test(target) ? 'tout le monde' : target || ctx.user.name;
         entry.detail = `message privé à ${dmLabel} · ${text.slice(0, 80)}`;
