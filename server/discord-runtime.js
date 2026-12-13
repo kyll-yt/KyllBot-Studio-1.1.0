@@ -2678,6 +2678,19 @@ async function resolveDmRecipients(guild, member, rawTarget) {
   return dmRoleMembers(guild, dmRoleByName(guild, raw));
 }
 
+async function resolveRunContext({ bot, guild, member, interaction, context }) {
+  if (guild) return { guild, member };
+  const client = runtimes.get(bot?.id)?.client;
+  const wanted = String(context?.guildId || bot?.discord?.activeGuildId || bot?.discord?.guildId || '');
+  const target = client?.guilds?.cache?.get?.(wanted) || client?.guilds?.cache?.first?.() || null;
+  if (!target) return { guild: null, member };
+  const id = interaction?.user?.id || member?.id || '';
+  const found = id
+    ? target.members?.cache?.get?.(id) || (await target.members?.fetch?.(id).catch(() => null))
+    : null;
+  return { guild: target, member: found || member };
+}
+
 async function executeFlow({ bot, ws, flow, guild, member, channel, message, interaction, startBlock, vars = {}, dmOnly = false, postChannel: forcedPost = null, depth = 0 }) {
   const runtime = ensureRuntime(bot.id);
   const user = member?.user || interaction?.user || message?.author;
@@ -2688,7 +2701,9 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
   // @post : seulement le bloc qui le demande. Flux d'inscription : tout part dans le post du membre.
   // En message privé (pas de serveur), tout reste dans la conversation privée.
   const dmContext = dmOnly || !guild;
+  let privateTarget = null;
   const channelOf = (ref) => {
+    if (privateTarget) return privateTarget;
     if (dmContext) return channel || null;
     const raw = String(ref || '').trim();
     if (raw === POST_CHANNEL) return postChannel;
@@ -2805,7 +2820,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
       switch (output.kind) {
         case 'message':
         case 'reply': {
-          const target = dmContext ? channel || runChannel : channelOf(output.channel) || runChannel;
+          const target = channelOf(output.channel) || runChannel;
           const content = String(output.text || '').trim();
           const messageButtons = Array.isArray(output.buttons) ? output.buttons.slice(0, 5) : [];
           if (!content && !messageButtons.length) {
@@ -2854,7 +2869,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           }
           sent = delivered.sent;
           if (messageButtons.some((entry) => !entry.url) && output.blockId) {
-            rememberPending(pendingButtons, pendingKey(flow.id, output.blockId, user?.id), { vars: result.variables }, 3600);
+            rememberPending(pendingButtons, pendingKey(flow.id, output.blockId, user?.id), { vars: result.variables, dmOnly: false }, 3600);
           }
           if (output.deleteAfter > 0 && delivered.message) {
             setTimeout(() => delivered.message.delete().catch(() => {}), Math.min(Number(output.deleteAfter) * 1000, 300000)).unref?.();
@@ -2909,13 +2924,18 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
             if (result) {
               delivered += 1;
               if (components.length) {
-                rememberPending(pendingButtons, pendingKey(flow.id, output.blockId, person.id), { vars: result.variables }, 3600);
+                const dmContextInfo = {
+                  vars: result.variables,
+                  dmOnly: output.keepPrivate !== false,
+                  guildId: guild?.id || '',
+                };
+                rememberPending(pendingButtons, pendingKey(flow.id, output.blockId, person.id), dmContextInfo, 3600);
                 if (Array.isArray(output.selectOptions) && output.selectOptions.length) {
                   rememberPending(
                     pendingSelects,
                     pendingKey(flow.id, output.blockId, person.id),
                     {
-                      vars: result.variables,
+                      ...dmContextInfo,
                       options: output.selectOptions,
                       optionTargets: [],
                       next: output.selectNext
@@ -2930,6 +2950,10 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
             if ((index + 1) % 5 === 0 && index + 1 < recipients.length) {
               await new Promise((resolve) => setTimeout(resolve, 700));
             }
+          }
+          if (output.keepPrivate !== false && delivered && recipients.length === 1) {
+            const person = recipients[0];
+            privateTarget = (await (person?.createDM?.() || person?.user?.createDM?.())?.catch?.(() => null)) || null;
           }
           if (!delivered) log(runtime, 'warn', 'Message privé : aucun envoi réussi (MP fermés ?).');
           else if (recipients.length > 1) log(runtime, 'info', `Message privé envoyé à ${delivered}/${recipients.length} membre(s).`);
@@ -2964,7 +2988,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
           rememberPending(
             pendingButtons,
             pendingKey(flow.id, output.blockId, user?.id),
-            { vars: result.variables },
+            { vars: result.variables, dmOnly: false },
             3600,
           );
           sent = true;
@@ -5133,17 +5157,20 @@ async function handleInteraction(botId, interaction) {
       await interaction.reply({ content: `Choix enregistré : **${values.join(', ')}**`, ephemeral: true }).catch(() => {});
       return;
     }
+    const privateRun = Boolean(pending?.dmOnly);
+    const runContext = privateRun ? { guild, member } : await resolveRunContext({ bot, guild, member, interaction, context: pending });
     const result = await executeFlow({
       bot,
       ws,
       flow,
-      guild,
-      member,
+      guild: runContext.guild,
+      member: runContext.member,
       channel,
       message: null,
       interaction,
       startBlock: nextBlock,
       vars,
+      dmOnly: privateRun,
     });
     bumpFlow(ws, bot, flow, 'discord:select', interaction.user);
     if (!result.interactionUsed && !interaction.replied && !interaction.deferred) {
@@ -5886,6 +5913,8 @@ async function handleInteraction(botId, interaction) {
     const executedFlow = targetFlow || flow;
     const clicker = member?.displayName || interaction.user?.globalName || interaction.user?.username || '';
     const buttonContext = peekPending(pendingButtons, pendingKey(flowId, blockId, interaction.user?.id));
+    const privateRun = Boolean(buttonContext?.dmOnly);
+    const runContext = privateRun ? { guild, member } : await resolveRunContext({ bot, guild, member, interaction, context: buttonContext });
     const buttonVars = {
       ...(buttonContext?.vars || {}),
       button: button.label || '',
@@ -5906,13 +5935,14 @@ async function handleInteraction(botId, interaction) {
       bot,
       ws,
       flow: executedFlow,
-      guild,
-      member,
+      guild: runContext.guild,
+      member: runContext.member,
       channel,
       message: null,
       interaction,
       startBlock: targetFlow ? undefined : nextBlock,
       vars: buttonVars,
+      dmOnly: privateRun,
     });
     bumpFlow(ws, bot, executedFlow, targetFlow ? 'discord:button-flow' : 'discord:button', interaction.user);
     if (!result.interactionUsed && !interaction.replied && !interaction.deferred) {

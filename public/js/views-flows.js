@@ -3125,7 +3125,9 @@ function renderNodeFieldsDirect(block) {
         ${dmMode === 'trigger' ? '<p class="hint">Le message part en privé à la personne qui a déclenché le flux.</p>' : ''}
         <div class="fld-row">
           ${nodeField('Envoyer en embed', `<button class="switch ${block.embed ? 'on' : ''}" data-action="flow-node-toggle" data-id="${block.id}" data-field="embed"></button>`, 'shrink')}
+          ${nodeField('La suite en message privé', `<button class="switch ${block.keepPrivate !== false ? 'on' : ''}" data-action="flow-node-toggle" data-id="${block.id}" data-field="keepPrivate"></button>`, 'shrink')}
         </div>
+        <p class="hint">Activé : les blocs suivants (bouton, menu, message) répondent en privé à la personne. Désactivé : ils utilisent le salon choisi dans chaque bloc.</p>
         ${block.embed ? `<div class="fld-row">
           ${nodeField('Titre', `<input class="input" ${bind('title')} value="${esc(block.title || '')}" placeholder="Message privé">`, 'grow')}
           ${nodeField('Couleur', `<input class="input color-mini" type="color" ${bind('color')} value="${esc(block.color || '#7c5cff')}">`, 'shrink')}

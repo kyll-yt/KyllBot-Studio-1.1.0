@@ -532,6 +532,7 @@ function normalizeBlock(block) {
         selectOptions: str(block?.selectOptions, 800),
         selectPlaceholder: str(block?.selectPlaceholder, 80),
         selectNext: str(block?.selectNext, 40) || null,
+        keepPrivate: block?.keepPrivate !== false,
       };
     case 'button': {
       const source = Array.isArray(block?.buttons) && block.buttons.length
@@ -2109,6 +2110,7 @@ export async function runFlow(flow, input = {}) {
           selectOptions: dmSelectOptions,
           selectPlaceholder: interpolate(block.selectPlaceholder, ctx, vars) || 'Choisis une option…',
           selectNext: block.selectNext || null,
+          keepPrivate: block.keepPrivate !== false,
         });
         const dmLabel = /^(everyone|@everyone|all|tous|tout le monde|tlm)$/i.test(target) ? 'tout le monde' : target || ctx.user.name;
         entry.detail = `message privé à ${dmLabel} · ${text.slice(0, 80)}`;
