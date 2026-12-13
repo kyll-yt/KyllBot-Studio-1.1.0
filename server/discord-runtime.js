@@ -5105,15 +5105,16 @@ async function handleInteraction(botId, interaction) {
     const pending = takePending(pendingSelects, pendingKey(flowId, blockId, interaction.user.id));
     const values = Array.isArray(interaction.values) ? interaction.values : [];
     const chosen = values[0] || '';
+    const chosenAll = values.join('\n');
     const vars = {
       ...(pending?.vars || {}),
-      selection: values.join('\n'),
+      selection: chosenAll,
       select: chosen,
-      choix: chosen,
-      option: chosen,
-      variante: chosen,
-      reponse: chosen,
-      reponses: chosen,
+      choix: chosenAll,
+      option: chosenAll,
+      variante: chosenAll,
+      reponse: chosenAll,
+      reponses: chosenAll,
       interaction: 'select',
     };
     const fallbackActive = block ? activeSelectOptions(block) : [];
