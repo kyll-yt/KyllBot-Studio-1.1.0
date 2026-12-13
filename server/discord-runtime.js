@@ -2889,14 +2889,39 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
             log(runtime, 'warn', 'Message privé : aucun destinataire trouvé.');
             break;
           }
+          const components = [];
+          if (Array.isArray(output.buttons) && output.buttons.length) {
+            components.push(flowButtonRow(flow, output.blockId, output.buttons));
+          }
+          if (Array.isArray(output.selectOptions) && output.selectOptions.length) {
+            components.push(flowSelectRow(flow, output.blockId, output.selectOptions, output.selectPlaceholder));
+          }
           const payload = output.embed
-            ? { embeds: [toEmbed(output.embed)] }
-            : { content: String(output.text || '') };
+            ? { embeds: [toEmbed(output.embed)], ...(components.length ? { components } : {}) }
+            : { content: String(output.text || ''), ...(components.length ? { components } : {}) };
           let delivered = 0;
           for (let index = 0; index < recipients.length; index += 1) {
             const person = recipients[index];
             const result = await sendInChunks((chunk) => person.send(chunk).catch(() => null), payload).catch(() => null);
-            if (result) delivered += 1;
+            if (result) {
+              delivered += 1;
+              if (components.length) {
+                rememberPending(pendingButtons, pendingKey(flow.id, output.blockId, person.id), { vars: result.variables }, 3600);
+                if (Array.isArray(output.selectOptions) && output.selectOptions.length) {
+                  rememberPending(
+                    pendingSelects,
+                    pendingKey(flow.id, output.blockId, person.id),
+                    {
+                      vars: result.variables,
+                      options: output.selectOptions,
+                      optionTargets: [],
+                      next: (flow.blocks || []).find((entry) => entry.id === output.blockId)?.next || null,
+                    },
+                    3600,
+                  );
+                }
+              }
+            }
             if ((index + 1) % 5 === 0 && index + 1 < recipients.length) {
               await new Promise((resolve) => setTimeout(resolve, 700));
             }
@@ -5877,6 +5902,43 @@ async function handleInteraction(botId, interaction) {
       await interaction.reply({ content: 'Action exécutée ✅', ephemeral: true }).catch(() => {});
     }
   }
+}
+
+function flowButtonRow(flow, blockId, buttons = []) {
+  const row = new ActionRowBuilder();
+  buttons.slice(0, 5).forEach((entry, index) => {
+    const button = new ButtonBuilder().setLabel(String(entry.label || 'Bouton').slice(0, 80));
+    if (entry.emoji) button.setEmoji(entry.emoji);
+    if (entry.disabled) button.setDisabled(true);
+    if (entry.url) {
+      button.setStyle(ButtonStyle.Link).setURL(entry.url);
+    } else {
+      const style =
+        entry.style === 'success'
+          ? ButtonStyle.Success
+          : entry.style === 'danger'
+            ? ButtonStyle.Danger
+            : entry.style === 'secondary'
+              ? ButtonStyle.Secondary
+              : ButtonStyle.Primary;
+      button.setStyle(style).setCustomId(`kf:${flow.id}:${blockId}:${index}`.slice(0, 100));
+    }
+    row.addComponents(button);
+  });
+  return row;
+}
+
+function flowSelectRow(flow, blockId, options = [], placeholder = '') {
+  const select = new StringSelectMenuBuilder()
+    .setCustomId(`kfsel:${flow.id}:${blockId}`.slice(0, 100))
+    .setPlaceholder(String(placeholder || 'Choisis une option…').slice(0, 150))
+    .setMinValues(1)
+    .setMaxValues(1)
+    .addOptions(options.slice(0, 25).map((label, index) => ({
+      label: String(label).slice(0, 100),
+      value: String(index),
+    })));
+  return new ActionRowBuilder().addComponents(select);
 }
 
 async function sendLog(guild, bot, text, channelName = '') {

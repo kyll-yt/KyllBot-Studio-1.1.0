@@ -1644,7 +1644,13 @@ function flowBlockRows(block) {
         : /^(everyone|@everyone|all|tous|tout le monde|tlm)$/i.test(target)
           ? 'tout le monde'
           : target.replace(/^role\s*:\s*/i, 'rôle : @');
-      return flowSummaryRows([['Message privé', block.text], ['Destinataire', label], ['Embed', block.embed ? 'oui' : 'non']]);
+      return flowSummaryRows([
+        ['Message privé', block.text],
+        ['Destinataire', label],
+        ['Embed', block.embed ? 'oui' : 'non'],
+        ['Boutons', `${blockButtons(block).length}`],
+        ['Menu', block.selectOptions ? `${String(block.selectOptions).split(/\r?\n/).filter(Boolean).length} option(s)` : 'non'],
+      ]);
     }
     case 'button': {
       const buttons = blockButtons(block);
@@ -3107,7 +3113,42 @@ function renderNodeFieldsDirect(block) {
           ${nodeField('Couleur', `<input class="input color-mini" type="color" ${bind('color')} value="${esc(block.color || '#7c5cff')}">`, 'shrink')}
         </div>
         ${nodeField('Description', `<textarea class="textarea" rows="3" ${bind('description')} placeholder="Salut {{user.name}} !">${esc(block.description || '')}</textarea>`)}` : nodeField('Message privé', `<textarea class="textarea" rows="3" ${bind('text')} placeholder="Salut {{user.name}} !">${esc(block.text)}</textarea>`)}
-        <p class="hint">Le message privé n’est visible que par la personne concernée. Pour écrire à un groupe, choisis « Tout le monde » ou un rôle : chaque membre reçoit son propre MP.</p>`;
+        <div class="fld-row">
+          ${nodeField('Menu déroulant (une option par ligne)', `<textarea class="textarea" rows="3" ${bind('selectOptions')} placeholder="Samedi 20h\nDimanche 18h">${esc(block.selectOptions || '')}</textarea>`, 'grow')}
+          ${nodeField('Texte du menu', `<input class="input" ${bind('selectPlaceholder')} value="${esc(block.selectPlaceholder || '')}" placeholder="Choisis une option…">`, 'shrink')}
+        </div>
+        <div class="button-editor-head">
+          <b>${blockButtons(block).length} bouton(s)</b>
+          <span>Maximum 5 · 1 sortie par bouton</span>
+        </div>
+        <div class="button-editor">
+          ${blockButtons(block).map((button, index) => `<div class="button-editor-row">
+            <div class="be-row-head">
+              <span class="variant-badge">B${index + 1}</span>
+              <b>Bouton ${index + 1}</b>
+              <button class="mini-btn danger" data-action="flow-del-button" data-id="${block.id}" data-index="${index}" title="Supprimer">${icon('x')}</button>
+            </div>
+            <div class="fld-row button-main-fields">
+              ${nodeField('Libellé', `<input class="input" data-node="${block.id}" data-button="${index}" data-button-field="label" value="${esc(button.label || '')}" placeholder="Cliquez ici">`, 'grow button-field-wide')}
+              ${nodeField('Valeur', `<input class="input" data-node="${block.id}" data-button="${index}" data-button-field="value" value="${esc(button.value || '')}" placeholder="option_1">`, 'grow button-field-wide')}
+            </div>
+            <div class="fld-row">
+              ${nodeField('Style', `<select class="select" data-node="${block.id}" data-button="${index}" data-button-field="style">
+                <option value="primary" ${button.style === 'primary' ? 'selected' : ''}>Primaire</option>
+                <option value="secondary" ${button.style === 'secondary' ? 'selected' : ''}>Secondaire</option>
+                <option value="success" ${button.style === 'success' ? 'selected' : ''}>Succès</option>
+                <option value="danger" ${button.style === 'danger' ? 'selected' : ''}>Danger</option>
+                <option value="link" ${button.style === 'link' ? 'selected' : ''}>Lien</option>
+              </select>`, 'shrink')}
+              ${nodeField('Emoji', `<input class="input" data-node="${block.id}" data-button="${index}" data-button-field="emoji" value="${esc(button.emoji || '')}" placeholder="✅">`, 'shrink')}
+              ${nodeField('URL', `<input class="input" data-node="${block.id}" data-button="${index}" data-button-field="url" value="${esc(button.url || '')}" placeholder="https://…">`, 'grow')}
+            </div>
+            ${nodeField('Flux déclenché', `<input class="input" data-node="${block.id}" data-button="${index}" data-button-field="target" value="${esc(button.target || '')}" placeholder="nom du flux (optionnel)">`)}
+            ${nodeField('Sortie du bouton', flowTargetSelect(`data-node="${block.id}" data-button="${index}" data-button-field="next"`, block.id, button.next))}
+          </div>`).join('')}
+        </div>
+        <button class="link-btn" data-action="flow-add-button" data-id="${block.id}">${icon('plus')} Ajouter un bouton</button>
+        <p class="hint">Les boutons et le menu arrivent dans le message privé. Le flux reprend quand la personne clique ou choisit une option. « Tout le monde » ou un rôle = chaque membre reçoit son propre MP.</p>`;
     }
     case 'button': {
       const buttons = blockButtons(block);

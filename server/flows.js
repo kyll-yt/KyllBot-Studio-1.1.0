@@ -528,6 +528,9 @@ function normalizeBlock(block) {
         title: str(block?.title, 120),
         description: str(block?.description, 1800),
         color: /^#[0-9a-f]{6}$/i.test(String(block?.color || '')) ? block.color : '#7c5cff',
+        buttons: Array.isArray(block?.buttons) ? block.buttons.slice(0, MAX_BUTTONS).map(normalizeButton) : [],
+        selectOptions: str(block?.selectOptions, 800),
+        selectPlaceholder: str(block?.selectPlaceholder, 80),
       };
     case 'button': {
       const source = Array.isArray(block?.buttons) && block.buttons.length
@@ -1942,6 +1945,10 @@ function matchesCurrentUser(ref, user) {
 export function waitsForClick(block) {
   if (!block) return false;
   if (['button', 'select', 'modal', 'await', 'giveaway'].includes(block.type)) return true;
+  if (block.type === 'dm') {
+    return (Array.isArray(block.buttons) && block.buttons.some((button) => button && !button.url && (button.next || button.target)))
+      || Boolean(String(block.selectOptions || '').trim());
+  }
   if (['message', 'embed', 'reply', 'edit', 'dm'].includes(block.type)) {
     return (Array.isArray(block.buttons) ? block.buttons : []).some(
       (button) => button && !button.url && (button.next || button.target || button.modal || button.form),
@@ -2079,7 +2086,28 @@ export async function runFlow(flow, input = {}) {
               color: block.color,
             }
           : null;
-        outputs.push({ kind: 'dm', to: target || ctx.user.name, text, embed, target });
+        const dmButtons = (Array.isArray(block.buttons) ? block.buttons : []).map((button) => ({
+          ...button,
+          label: interpolate(button.label, ctx, vars),
+          value: interpolate(button.value, ctx, vars),
+          url: interpolate(button.url, ctx, vars),
+        }));
+        const dmSelectOptions = String(block.selectOptions || '')
+          .split(/\r?\n/)
+          .map((item) => interpolate(item, ctx, vars).trim())
+          .filter(Boolean)
+          .slice(0, 25);
+        outputs.push({
+          kind: 'dm',
+          to: target || ctx.user.name,
+          text,
+          embed,
+          target,
+          blockId: block.id,
+          buttons: dmButtons,
+          selectOptions: dmSelectOptions,
+          selectPlaceholder: interpolate(block.selectPlaceholder, ctx, vars) || 'Choisis une option…',
+        });
         const dmLabel = /^(everyone|@everyone|all|tous|tout le monde|tlm)$/i.test(target) ? 'tout le monde' : target || ctx.user.name;
         entry.detail = `message privé à ${dmLabel} · ${text.slice(0, 80)}`;
         break;

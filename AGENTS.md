@@ -27,6 +27,9 @@
 
 ## Inscription : 25 options + résumé des sorties
 `SIGNUP_MAX_OPTIONS = 25` (serveur `signups.js` + `parseSignupOptions(..., 25)` dans `flows.js` + `SIGNUP_LISTS.options.max` côté éditeur). Le panneau Inscription affiche « Vers : continuer → … · fin → … · réponse → … · post créé → … » et un ⚠️ si deux sorties pointent le même bloc. `🧪 Tester le post` renvoie aussi `signupReport()` (inscriptions en mémoire, posts créés, dernière erreur).
+## Messages privés interactifs
+Le bloc `dm` accepte `buttons` (même éditeur que le bloc Boutons, `kf:`/`flowButtonRow`) et `selectOptions` + `selectPlaceholder` (`kfsel:`/`flowSelectRow`). Chaque destinataire reçoit son propre MP avec les composants ; un contexte est mémorisé par membre (`pendingButtons`/`pendingSelects`) pour reprendre le flux au clic. `waitsForClick` renvoie true si le MP a un bouton avec sortie ou un menu, sinon le flux continue.
+
 ## Pages et formulaires
 `findSignup` reconnaît aussi les messages des pages 2+ (`entry.messages.includes(messageId)`) et retombe sur l'inscription **la plus récente**.
 La création du post est différée en fin de run (`pendingPostSyncs`) et **sautée** si un formulaire a été affiché (`formShown`) : le post arrive après le formulaire, ou à la première réponse.
