@@ -97,6 +97,7 @@ export function signupPostTitle(signup, userName, template = '', extra = {}) {
   const raw = String(template || '').trim() || '{{membre}} · {{titre}}';
   const filled = raw
     .replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (_, key) => String(vars[key] ?? vars[key.toLowerCase()] ?? ''))
+    .replace(/\s*\r?\n\s*/g, ' · ')
     .replace(/\s+/g, ' ')
     .trim();
   return (filled || 'Nouveau post').slice(0, 100);
@@ -345,7 +346,8 @@ export function signupVars(signup, userId, userName, last = {}) {
     option: pick?.option || '',
     variante: pick?.variant || '',
     reponses: lines.join('\n'),
-    reponse: lines[0] || '',
+    reponse: lines.join('\n'),
+    premiere_reponse: lines[0] || '',
   };
 }
 
