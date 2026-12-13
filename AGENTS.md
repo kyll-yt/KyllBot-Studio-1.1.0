@@ -39,6 +39,11 @@ Au clic d'un bouton MP ou au choix d'une option de menu, `{{choix}}`, `{{variant
 ## Sortie du menu déroulant (MP)
 Le bloc `dm` a `selectNext` (champ « Sortie du menu déroulant ») affiché seulement si `selectOptions` est rempli. `kfsel` reprend le flux sur `pending.next` = `selectNext` (repli `block.next`) et expose `{{choix}}` / `{{selection}}` = libellé choisi (les valeurs du menu sont les libellés, dédupliqués).
 
+## Modération : désexclure + cible + déclenchement
+- Action `untimeout` (« Désexclure ») : `member.timeout(null)`.
+- Bloc modération : sélecteur de membre (`GET /api/bots/:id/discord/members`, cache `flowEditor.members`) + champ texte libre.
+- Bouton « ▶ Déclencher maintenant » : `POST /api/bots/:id/flows/:flowId/blocks/:blockId/run` → `runFlowBlockNow` (save silencieux puis `executeFlow({ startBlock, onlyBlock: true })`).
+
 ## Changement de serveur actif
 `POST /api/bots/:id/discord/server` répond tout de suite : `syncDiscordMetadata` tourne en arrière-plan (sinon le proxy Render renvoie 502 et le front affiche « site déconnecté »). Le front refait un `refresh()` silencieux 3 s plus tard.
 

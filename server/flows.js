@@ -984,7 +984,7 @@ function normalizeBlock(block) {
       };
     case 'moderation': {
       const actions = [
-        'warn', 'timeout', 'kick', 'ban', 'softban', 'unban', 'purge', 'slowmode',
+        'warn', 'timeout', 'untimeout', 'kick', 'ban', 'softban', 'unban', 'purge', 'slowmode',
         'lock', 'unlock', 'roleAdd', 'roleRemove', 'nickname', 'voiceMute', 'voiceUnmute',
         'voiceDeafen', 'voiceUndeafen', 'voiceMove', 'dm', 'log',
       ];

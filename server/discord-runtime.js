@@ -581,6 +581,65 @@ export async function resolveChecklistTarget(client, guildId, memberId) {
   return { guild, member, channel };
 }
 
+export async function listBotMembers(botId, guildId = '') {
+  const runtime = runtimes.get(botId);
+  const client = runtime?.client;
+  if (!client || !client.isReady?.()) return { ok: false, reason: 'Le bot doit être en ligne pour lister les membres.' };
+  const bot = getBotContext(botId)?.bot;
+  const wanted = String(guildId || bot?.discord?.activeGuildId || bot?.discord?.guildId || '').trim();
+  const guild = (wanted && client.guilds.cache.get(wanted)) || client.guilds.cache.first();
+  if (!guild) return { ok: false, reason: 'Serveur introuvable.' };
+  const fetched = await guild.members.fetch({ limit: 1000 }).catch(() => guild.members.cache);
+  const members = [...fetched.values()]
+    .filter((entry) => !entry.user?.bot)
+    .sort((a, b) => String(a.displayName || '').localeCompare(String(b.displayName || ''), 'fr'))
+    .map((entry) => ({
+      id: entry.id,
+      name: entry.displayName || entry.user?.username || entry.id,
+      username: entry.user?.username || '',
+    }));
+  return { ok: true, members, guildId: guild.id, guildName: guild.name };
+}
+
+export async function runFlowBlockNow({ bot, ws, flowId, blockId, memberId, guildId = '' }) {
+  const runtime = runtimes.get(bot?.id);
+  const client = runtime?.client;
+  if (!client || !client.isReady?.()) return { ok: false, reason: 'Le bot doit être en ligne pour déclencher un bloc.' };
+  const flow = (bot.flows || []).find((entry) => entry.id === flowId);
+  if (!flow) return { ok: false, reason: 'Flux introuvable.' };
+  const block = (flow.blocks || []).find((entry) => entry.id === blockId);
+  if (!block) return { ok: false, reason: 'Bloc introuvable.' };
+  const wanted = String(guildId || bot.discord?.activeGuildId || bot.discord?.guildId || '').trim();
+  const guild = (wanted && client.guilds.cache.get(wanted)) || client.guilds.cache.first();
+  if (!guild) return { ok: false, reason: 'Serveur introuvable.' };
+  const member = await resolveMember(guild, memberId).catch(() => null);
+  if (!member) return { ok: false, reason: 'Choisis un membre du serveur.' };
+  const channel =
+    resolveChannel(guild, block.channel) ||
+    guild.channels.cache.find(
+      (entry) => entry.type === ChannelType.GuildText && entry.permissionsFor?.(guild.members.me)?.has('SendMessages'),
+    ) ||
+    null;
+  try {
+    const result = await executeFlow({
+      bot,
+      ws,
+      flow,
+      guild,
+      member,
+      channel,
+      message: null,
+      interaction: null,
+      startBlock: blockId,
+      onlyBlock: true,
+    });
+    bumpFlow(ws, bot, flow, 'web:trigger', member.user);
+    return { ok: true, sent: Boolean(result.sent), outputs: (result.outputs || []).length };
+  } catch (error) {
+    return { ok: false, reason: String(error?.message || 'Déclenchement impossible.').slice(0, 200) };
+  }
+}
+
 export async function runChecklistBranch({ bot, ws, guildId, flowId, startBlock, memberId, vars = {} }) {
   const runtime = runtimes.get(bot?.id);
   const client = runtime?.client;
@@ -2691,7 +2750,7 @@ async function resolveRunContext({ bot, guild, member, interaction, context }) {
   return { guild: target, member: found || member };
 }
 
-async function executeFlow({ bot, ws, flow, guild, member, channel, message, interaction, startBlock, vars = {}, dmOnly = false, postChannel: forcedPost = null, depth = 0 }) {
+async function executeFlow({ bot, ws, flow, guild, member, channel, message, interaction, startBlock, vars = {}, dmOnly = false, postChannel: forcedPost = null, depth = 0, onlyBlock = false }) {
   const runtime = ensureRuntime(bot.id);
   const user = member?.user || interaction?.user || message?.author;
   let postChannel = forcedPost
@@ -2805,7 +2864,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
   };
 
   const sentByBlock = new Map();
-  for (const rawOutput of result.outputs) {
+  for (const rawOutput of (onlyBlock ? result.outputs.slice(0, 1) : result.outputs)) {
     const messageBefore = lastMessage;
     const liveService = serviceVarsNow();
     const outputVars = { ...liveService, ...result.variables };
@@ -4576,6 +4635,11 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
                 if (!targetMember) throw new Error('membre introuvable');
                 await targetMember.timeout(durationMs, reason);
                 detail = `exclusion de ${formatDuration(durationMs)}`;
+                break;
+              case 'untimeout':
+                if (!targetMember) throw new Error('membre introuvable');
+                await targetMember.timeout(null, reason);
+                detail = 'exclusion retirée';
                 break;
               case 'kick':
                 if (!targetMember) throw new Error('membre introuvable');

@@ -447,6 +447,46 @@ function flowMemberInput(bind, value, placeholder = 'Membre, ID, @mention ou {{p
   return `<input class="input" ${bind} value="${esc(value || '')}" placeholder="${esc(placeholder)}">`;
 }
 
+async function loadFlowMembers() {
+  const botId = flowEditor.botId;
+  if (!botId || flowEditor.membersLoading) return;
+  if (flowEditor.membersBotId === botId && flowEditor.members.length) return;
+  flowEditor.membersLoading = true;
+  try {
+    const data = await api(`/api/bots/${botId}/discord/members`, { quiet: true });
+    if (flowEditor.botId !== botId) return;
+    flowEditor.members = Array.isArray(data.members) ? data.members : [];
+    flowEditor.membersBotId = data.ok === false ? null : botId;
+    flowEditor.membersError = data.ok === false ? String(data.reason || '') : '';
+  } catch (error) {
+    flowEditor.members = [];
+    flowEditor.membersBotId = null;
+    flowEditor.membersError = error.message || 'Membres indisponibles.';
+  } finally {
+    flowEditor.membersLoading = false;
+    if (flowEditor.editBlockId) refreshBlockEditor(flowEditor.editBlockId);
+  }
+}
+
+function flowMemberPicker(bind, block, key, label, emptyLabel = 'Vide = membre déclencheur') {
+  const list = Array.isArray(flowEditor.members) ? flowEditor.members : [];
+  const current = String(block[key] || '');
+  const known = list.some((member) => member.name === current || member.id === current);
+  const options = [
+    `<option value="">${esc(emptyLabel)}</option>`,
+    ...list.map(
+      (member) =>
+        `<option value="${esc(member.name)}" ${member.name === current ? 'selected' : ''}>${esc(member.name)}${member.username ? ` (@${esc(member.username)})` : ''}</option>`,
+    ),
+    current && !known ? `<option value="${esc(current)}" selected>${esc(current)}</option>` : '',
+  ].join('');
+  return `<div class="fld-row">
+      ${nodeField(`${label} — choisir dans le serveur`, `<select class="select" data-flow-member-pick data-node="${esc(block.id)}" data-field="${esc(key)}" ${list.length ? '' : 'disabled'}>${options}</select>`, 'grow')}
+      ${nodeField(`${label} — texte libre`, flowMemberInput(bind, current, 'ID, @mention, {{variable}}'), 'grow')}
+    </div>
+    <p class="hint">${flowEditor.membersLoading ? 'Chargement des membres…' : list.length ? `${list.length} membre(s) du serveur dans la liste.` : esc(flowEditor.membersError || 'Liste indisponible : le bot doit être en ligne. Le texte libre marche toujours.')}</p>`;
+}
+
 function flowRoleSelect(bind, value) {
   return `<select class="select" ${bind}>${flowSelectOptions(flowDiscord().roles.map((role) => role.name), value, 'Choisir un rôle…')}</select>`;
 }
@@ -473,6 +513,10 @@ const flowEditor = {
   sideOpen: true,
   editBlockId: null,
   messageEditorBlockId: null,
+  members: [],
+  membersBotId: null,
+  membersLoading: false,
+  membersError: '',
 };
 
 let flowLastField = null;
@@ -3862,6 +3906,7 @@ function renderNodeFieldsB(block) {
         ${nodeField('Salon du message', flowChannelSelect(bind('channel'), block.channel, { emptyLabel: 'Salon du déclencheur' }), 'grow')}
         <p class="hint">Vérifie l’âge du compte, l’avatar et les comptes bots. Le résultat est aussi disponible dans <code>{{account_ok}}</code> et <code>{{account_reasons}}</code>.</p>`;
     case 'moderation': {
+      void loadFlowMembers();
       const action = block.action || 'warn';
       const needsDuration = ['timeout', 'ban', 'softban'].includes(action);
       const needsDeleteDays = ['ban', 'softban'].includes(action);
@@ -3874,7 +3919,7 @@ function renderNodeFieldsB(block) {
       return `<div class="fld-row">
           ${nodeField('Action', `<select class="select" ${bind('action')}>
             ${[
-              ['warn', 'Avertir'], ['timeout', 'Exclure temporairement'], ['kick', 'Expulser'], ['ban', 'Bannir'],
+              ['warn', 'Avertir'], ['timeout', 'Exclure temporairement'], ['untimeout', 'Désexclure (retirer le timeout)'], ['kick', 'Expulser'], ['ban', 'Bannir'],
               ['softban', 'Softban (ban + unban)'], ['unban', 'Débannir'], ['purge', 'Purger des messages'],
               ['slowmode', 'Ralentir le salon'], ['lock', 'Verrouiller le salon'], ['unlock', 'Déverrouiller le salon'],
               ['roleAdd', 'Ajouter un rôle'], ['roleRemove', 'Retirer un rôle'], ['nickname', 'Changer le pseudo'],
@@ -3883,7 +3928,11 @@ function renderNodeFieldsB(block) {
               ['log', 'Journal de modération'],
             ].map(([value, label]) => `<option value="${value}" ${action === value ? 'selected' : ''}>${label}</option>`).join('')}
           </select>`, 'grow')}
-          ${nodeField('Cible', `<input class="input" ${bind('target')} value="${esc(block.target || '')}" placeholder="Vide = membre déclencheur">`, 'grow')}
+        </div>
+        ${flowMemberPicker(bind, block, 'target', 'Cible')}
+        <div class="fld-row">
+          <button type="button" class="btn btn-ghost btn-sm" data-action="flow-trigger-block" data-id="${block.id}">▶ Déclencher maintenant</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-action="flow-load-members" data-id="${block.id}">🔄 Recharger les membres</button>
         </div>
         <div class="fld-row">
           ${nodeField('Raison', `<input class="input" ${bind('reason')} value="${esc(block.reason || '')}" placeholder="Règles du serveur">`, 'grow')}
@@ -4510,7 +4559,7 @@ function onCanvasWheel(event) {
 /* actions                                                             */
 /* ------------------------------------------------------------------ */
 
-async function flowSave({ exit = false } = {}) {
+async function flowSave({ exit = false, silent = false } = {}) {
   const flow = flowEditor.flow;
   try {
     const { flow: saved } = await api(`/api/bots/${flowEditor.botId}/flows/${flow.id}`, {
@@ -4529,6 +4578,7 @@ async function flowSave({ exit = false } = {}) {
     if (index >= 0) bot.flows[index] = saved;
     flowEditor.flow = flowClone(saved);
     flowEditor.dirty = false;
+    if (silent) return saved;
     toast('Flux enregistré.');
     if (exit) {
       location.hash = `#/bots/${flowEditor.botId}`;
@@ -4541,6 +4591,46 @@ async function flowSave({ exit = false } = {}) {
 }
 
 onAction('flow-save', () => flowSave({ exit: true }));
+
+onAction('flow-load-members', async (el) => {
+  flowEditor.members = [];
+  flowEditor.membersBotId = null;
+  el.disabled = true;
+  await loadFlowMembers();
+  if (flowEditor.members.length) toast(`${flowEditor.members.length} membre(s) chargés depuis Discord.`, 'success');
+  else toast(flowEditor.membersError || 'Liste des membres indisponible : le bot doit être en ligne.', 'error');
+});
+
+onAction('flow-trigger-block', async (el) => {
+  const botId = flowEditor.botId;
+  const flow = flowEditor.flow;
+  if (!botId || !flow?.id) return;
+  const block = (flow.blocks || []).find((entry) => entry.id === el.dataset.id);
+  if (!block) return;
+  const member = String(block.target || '').trim();
+  if (!member) {
+    toast('Choisis d’abord une personne dans « Cible ».', 'error');
+    return;
+  }
+  el.disabled = true;
+  try {
+    if (flowEditor.dirty) await flowSave({ silent: true });
+    const result = await api(`/api/bots/${botId}/flows/${flow.id}/blocks/${block.id}/run`, {
+      method: 'POST',
+      body: JSON.stringify({ memberId: member }),
+    });
+    toast(
+      result?.ok
+        ? `Bloc déclenché sur ${member}${result.sent ? ' — message envoyé.' : '.'}`
+        : `⛔ ${result?.reason || 'Déclenchement impossible.'}`,
+      result?.ok ? 'success' : 'error',
+    );
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    el.disabled = false;
+  }
+});
 
 onAction('flow-test-forum', async (el) => {
   const botId = flowEditor.botId;
@@ -5555,6 +5645,16 @@ onAction('delete-flow', (el) => {
 document.addEventListener('dblclick', (event) => {
   const head = event.target.closest('.node-head[data-drag]');
   if (head) openBlockEditor(head.dataset.drag);
+});
+
+document.addEventListener('change', (event) => {
+  const el = event.target.closest?.('[data-flow-member-pick]');
+  if (!el) return;
+  const block = (flowEditor.flow?.blocks || []).find((entry) => entry.id === el.dataset.node);
+  if (!block) return;
+  block[el.dataset.field] = el.value;
+  flowEditor.dirty = true;
+  refreshBlockEditor(block.id);
 });
 
 document.addEventListener('focusin', (event) => {

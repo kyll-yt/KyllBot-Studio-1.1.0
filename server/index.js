@@ -72,6 +72,8 @@ import {
   refreshBotSnapshots,
   runAutomationTrigger,
   runChecklistBranch,
+  listBotMembers,
+  runFlowBlockNow,
   sendBotDirectMessage,
   sendSavedMessageNow,
   sendScheduledMessageNow,
@@ -1816,6 +1818,34 @@ app.post(
       );
     }
     res.json({ bot: publicBot(bot), metadata: null, runtime: getBotRuntime(bot.id) });
+  }),
+);
+
+app.get(
+  '/api/bots/:id/discord/members',
+  requireAuth,
+  wrap(async (req, res) => {
+    const ws = getWorkspace(req.user.id);
+    const bot = findOr404(ws.bots, req.params.id, 'Bot');
+    res.json(await listBotMembers(bot.id, str(req.query.guildId, 30)));
+  }),
+);
+
+app.post(
+  '/api/bots/:id/flows/:flowId/blocks/:blockId/run',
+  requireAuth,
+  wrap(async (req, res) => {
+    const ws = getWorkspace(req.user.id);
+    const bot = findOr404(ws.bots, req.params.id, 'Bot');
+    const result = await runFlowBlockNow({
+      bot,
+      ws,
+      flowId: req.params.flowId,
+      blockId: req.params.blockId,
+      memberId: str(req.body?.memberId, 30),
+      guildId: str(req.body?.guildId, 30),
+    });
+    res.status(result.ok ? 200 : 400).json(result);
   }),
 );
 
