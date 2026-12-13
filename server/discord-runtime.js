@@ -5107,7 +5107,7 @@ async function handleInteraction(botId, interaction) {
     const chosen = values[0] || '';
     const vars = {
       ...(pending?.vars || {}),
-      selection: values.join(', '),
+      selection: values.join('\n'),
       select: chosen,
       choix: chosen,
       option: chosen,
@@ -5171,9 +5171,9 @@ async function handleInteraction(botId, interaction) {
       let idValue = '';
       let nameValue = '';
       if (field.type === 'select') {
-        value = (interaction.fields.getStringSelectValues(field.customId) || []).join(', ');
+        value = (interaction.fields.getStringSelectValues(field.customId) || []).join('\n');
       } else if (field.type === 'multi') {
-        value = (interaction.fields.getCheckboxGroup(field.customId) || []).join(', ');
+        value = (interaction.fields.getCheckboxGroup(field.customId) || []).join('\n');
       } else if (field.type === 'checkbox') {
         value = (interaction.fields.getCheckboxGroup(field.customId) || []).length ? 'Oui' : 'Non';
       } else if (field.type === 'role') {
