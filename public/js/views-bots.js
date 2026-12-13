@@ -3139,6 +3139,7 @@ onAction('bot-select-server', async (el) => {
     await api(`/api/bots/${bot.id}/discord/server`, { method: 'POST', body: JSON.stringify({ guildId: el.dataset.guild }) });
     await refresh();
     toast('Serveur actif changé. Les salons et rôles affichés sont ceux de ce serveur.', 'info');
+    setTimeout(() => api('/api/workspace', { quiet: true }).then(() => refresh()).catch(() => {}), 3000);
   } catch (error) {
     toast(error.message, 'error');
   }
@@ -3152,6 +3153,7 @@ onAction('bot-command-server', async (el) => {
   try {
     await api(`/api/bots/${bot.id}/discord/server`, { method: 'POST', body: JSON.stringify({ guildId: el.dataset.guild }) });
     await refresh();
+    setTimeout(() => api('/api/workspace', { quiet: true }).then(() => refresh()).catch(() => {}), 3000);
     toast(
       bot.hasToken
         ? `Serveur actif : ${serverName}. Les nouvelles commandes iront sur ce serveur.`

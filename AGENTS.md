@@ -39,6 +39,9 @@ Au clic d'un bouton MP ou au choix d'une option de menu, `{{choix}}`, `{{variant
 ## Sortie du menu déroulant (MP)
 Le bloc `dm` a `selectNext` (champ « Sortie du menu déroulant ») affiché seulement si `selectOptions` est rempli. `kfsel` reprend le flux sur `pending.next` = `selectNext` (repli `block.next`) et expose `{{choix}}` / `{{selection}}` = libellé choisi (les valeurs du menu sont les libellés, dédupliqués).
 
+## Changement de serveur actif
+`POST /api/bots/:id/discord/server` répond tout de suite : `syncDiscordMetadata` tourne en arrière-plan (sinon le proxy Render renvoie 502 et le front affiche « site déconnecté »). Le front refait un `refresh()` silencieux 3 s plus tard.
+
 ## Flux en message privé
 Bloc `dm` : champ `keepPrivate` (défaut `true`) = « La suite en message privé ». Activé, les blocs suivants (bouton, menu, message) répondent en privé (`pendingButtons`/`pendingSelects` mémorisent `dmOnly`, `privateTarget` dans le run). Désactivé, `resolveRunContext` retrouve le serveur et chaque bloc utilise son salon.
 

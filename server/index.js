@@ -1809,8 +1809,13 @@ app.post(
     if (!target) throw bad('Serveur introuvable dans ce bot.');
     bot.discord = selectDiscordServer(bot.discord, target.id, bot);
     persist();
-    const metadata = bot.tokenEnc && target.guildId ? await syncDiscordMetadata(bot.id, target.guildId).catch((error) => ({ ok: false, error: error.message })) : null;
-    res.json({ bot: publicBot(bot), metadata, runtime: getBotRuntime(bot.id) });
+    // La synchro Discord peut dépasser le délai du proxy : elle tourne en arrière-plan.
+    if (bot.tokenEnc && target.guildId) {
+      syncDiscordMetadata(bot.id, target.guildId).catch((error) =>
+        console.warn('[discord] synchro après changement de serveur :', error?.message || error),
+      );
+    }
+    res.json({ bot: publicBot(bot), metadata: null, runtime: getBotRuntime(bot.id) });
   }),
 );
 
