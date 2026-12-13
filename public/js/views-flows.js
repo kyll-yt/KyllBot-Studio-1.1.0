@@ -3118,10 +3118,10 @@ function renderNodeFieldsDirect(block) {
           ${nodeField('Menu déroulant (une option par ligne)', `<textarea class="textarea" rows="3" ${bind('selectOptions')} placeholder="Samedi 20h\nDimanche 18h">${esc(block.selectOptions || '')}</textarea>`, 'grow')}
           ${nodeField('Texte du menu', `<input class="input" ${bind('selectPlaceholder')} value="${esc(block.selectPlaceholder || '')}" placeholder="Choisis une option…">`, 'shrink')}
         </div>
-        ${String(block.selectOptions || '').trim() ? `<div class="fld-row">
+        <div class="fld-row">
           ${nodeField('Sortie du menu déroulant (après le choix)', flowTargetSelect(bind('selectNext'), block.id, block.selectNext), 'grow')}
         </div>
-        <p class="hint">Le flux s’arrête après l’envoi du MP et reprend sur ce bloc quand la personne choisit une option. Variables disponibles : <code>{{choix}}</code>, <code>{{variante}}</code>, <code>{{option}}</code>, <code>{{reponse}}</code> (même valeur = l’option choisie).</p>` : ''}
+        <p class="hint">Le flux s’arrête après l’envoi du MP et reprend sur ce bloc quand la personne choisit une option. Son choix est dans <code>{{choix}}</code>, <code>{{variante}}</code>, <code>{{option}}</code> et <code>{{reponse}}</code> (même valeur).</p>
         <div class="button-editor-head">
           <b>${blockButtons(block).length} bouton(s)</b>
           <span>Maximum 5 · 1 sortie par bouton</span>
