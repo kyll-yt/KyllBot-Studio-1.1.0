@@ -5154,7 +5154,7 @@ async function handleInteraction(botId, interaction) {
     const optionTarget = selectedIndex >= 0 ? pendingTargets[selectedIndex] : null;
     const nextBlock = optionTarget || pending?.next || block?.next;
     if (!nextBlock) {
-      await interaction.reply({ content: `Choix enregistré : **${values.join(', ')}**`, ephemeral: true }).catch(() => {});
+      await interaction.reply({ content: `Choix enregistré :\n**${values.join('\n')}**`, ephemeral: true }).catch(() => {});
       return;
     }
     const privateRun = Boolean(pending?.dmOnly);
@@ -5174,7 +5174,7 @@ async function handleInteraction(botId, interaction) {
     });
     bumpFlow(ws, bot, flow, 'discord:select', interaction.user);
     if (!result.interactionUsed && !interaction.replied && !interaction.deferred) {
-      await interaction.reply({ content: `Choix enregistré : **${values.join(', ')}**`, ephemeral: true }).catch(() => {});
+      await interaction.reply({ content: `Choix enregistré :\n**${values.join('\n')}**`, ephemeral: true }).catch(() => {});
     }
     return;
   }
