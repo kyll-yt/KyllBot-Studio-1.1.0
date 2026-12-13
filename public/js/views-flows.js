@@ -2124,6 +2124,21 @@ function flowVariableGroups(block) {
     ]);
   }
 
+  const dmBlocks = (flow.blocks || []).filter(
+    (entry) => entry.type === 'dm' && (String(entry.selectOptions || '').trim() || (entry.buttons || []).length),
+  );
+  if (dmBlocks.length) {
+    add('Choix en message privé', [
+      { label: 'Option choisie', token: '{{choix}}', hint: 'ex. Samedi' },
+      { label: 'Variante choisie', token: '{{variante}}', hint: 'ex. Samedi' },
+      { label: 'Option choisie (bis)', token: '{{option}}' },
+      { label: 'Réponse', token: '{{reponse}}' },
+      { label: 'Tous les choix', token: '{{selection}}' },
+      { label: 'Libellé du bouton', token: '{{button_label}}' },
+      { label: 'Valeur du bouton', token: '{{button_value}}' },
+    ]);
+  }
+
   return groups;
 }
 
