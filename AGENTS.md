@@ -30,6 +30,9 @@
 ## Variables d'inscription
 `{{reponses}}` **et** `{{reponse}}` renvoient le récapitulatif complet, une option par ligne (`Samedi : Oui\nDimanche : Non`). `{{premiere_reponse}}` donne seulement la première. Dans un champ mono-ligne (titre de post, libellé de bouton) les retours à la ligne deviennent ` · ` (`signupPostTitle`).
 
+## Variables du choix (MP)
+Au clic d'un bouton MP ou au choix d'une option de menu, `{{choix}}`, `{{variante}}`, `{{option}}`, `{{reponse}}`, `{{reponses}}` contiennent la valeur choisie (libellé / `button.value`). `{{selection}}` et `{{select}}` existent aussi pour les menus.
+
 ## Sortie du menu déroulant (MP)
 Le bloc `dm` a `selectNext` (champ « Sortie du menu déroulant ») affiché seulement si `selectOptions` est rempli. `kfsel` reprend le flux sur `pending.next` = `selectNext` (repli `block.next`) et expose `{{choix}}` / `{{selection}}` = libellé choisi (les valeurs du menu sont les libellés, dédupliqués).
 

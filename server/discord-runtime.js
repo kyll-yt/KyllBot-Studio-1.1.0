@@ -5101,11 +5101,16 @@ async function handleInteraction(botId, interaction) {
     const block = (flow.blocks || []).find((entry) => entry.id === blockId);
     const pending = takePending(pendingSelects, pendingKey(flowId, blockId, interaction.user.id));
     const values = Array.isArray(interaction.values) ? interaction.values : [];
+    const chosen = values[0] || '';
     const vars = {
       ...(pending?.vars || {}),
       selection: values.join(', '),
-      select: values[0] || '',
-      choix: values[0] || '',
+      select: chosen,
+      choix: chosen,
+      option: chosen,
+      variante: chosen,
+      reponse: chosen,
+      reponses: chosen,
       interaction: 'select',
     };
     const fallbackActive = block ? activeSelectOptions(block) : [];
@@ -5883,6 +5888,11 @@ async function handleInteraction(botId, interaction) {
       button_label: button.label || '',
       button_value: button.value || button.label || '',
       button_index: String(Number(rawIndex) + 1),
+      choix: button.value || button.label || '',
+      option: button.value || button.label || '',
+      variante: button.value || button.label || '',
+      reponse: button.value || button.label || '',
+      reponses: button.value || button.label || '',
       interaction: 'button',
       clicker,
       clicker_id: interaction.user?.id || '',

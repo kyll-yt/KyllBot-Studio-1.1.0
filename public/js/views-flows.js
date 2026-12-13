@@ -3121,7 +3121,7 @@ function renderNodeFieldsDirect(block) {
         ${String(block.selectOptions || '').trim() ? `<div class="fld-row">
           ${nodeField('Sortie du menu déroulant (après le choix)', flowTargetSelect(bind('selectNext'), block.id, block.selectNext), 'grow')}
         </div>
-        <p class="hint">Le flux s’arrête après l’envoi du MP et reprend sur ce bloc quand la personne choisit une option. Variables disponibles : <code>{{choix}}</code> (option choisie), <code>{{selection}}</code>.</p>` : ''}
+        <p class="hint">Le flux s’arrête après l’envoi du MP et reprend sur ce bloc quand la personne choisit une option. Variables disponibles : <code>{{choix}}</code>, <code>{{variante}}</code>, <code>{{option}}</code>, <code>{{reponse}}</code> (même valeur = l’option choisie).</p>` : ''}
         <div class="button-editor-head">
           <b>${blockButtons(block).length} bouton(s)</b>
           <span>Maximum 5 · 1 sortie par bouton</span>
@@ -3153,7 +3153,7 @@ function renderNodeFieldsDirect(block) {
           </div>`).join('')}
         </div>
         <button class="link-btn" data-action="flow-add-button" data-id="${block.id}">${icon('plus')} Ajouter un bouton</button>
-        <p class="hint">Les boutons et le menu arrivent dans le message privé. Le flux reprend quand la personne clique ou choisit une option. « Tout le monde » ou un rôle = chaque membre reçoit son propre MP.</p>`;
+        <p class="hint">Les boutons et le menu arrivent dans le message privé. Le flux reprend quand la personne clique ou choisit une option : <code>{{choix}}</code>, <code>{{variante}}</code>, <code>{{option}}</code>, <code>{{reponse}}</code> contiennent son choix. « Tout le monde » ou un rôle = chaque membre reçoit son propre MP.</p>`;
     }
     case 'button': {
       const buttons = blockButtons(block);
