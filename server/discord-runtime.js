@@ -2971,7 +2971,12 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
             components.push(flowButtonRow(flow, output.blockId, output.buttons));
           }
           if (Array.isArray(output.selectOptions) && output.selectOptions.length) {
-            components.push(flowSelectRow(flow, output.blockId, output.selectOptions, output.selectPlaceholder));
+            components.push(
+              flowSelectRow(flow, output.blockId, output.selectOptions, output.selectPlaceholder, {
+                min: output.selectMin,
+                max: output.selectMax,
+              }),
+            );
           }
           const payload = output.embed
             ? { embeds: [toEmbed(output.embed)], ...(components.length ? { components } : {}) }
@@ -6039,12 +6044,12 @@ function flowButtonRow(flow, blockId, buttons = []) {
   return row;
 }
 
-function flowSelectRow(flow, blockId, options = [], placeholder = '') {
+function flowSelectRow(flow, blockId, options = [], placeholder = '', { min = 1, max = 1 } = {}) {
   const select = new StringSelectMenuBuilder()
     .setCustomId(`kfsel:${flow.id}:${blockId}`.slice(0, 100))
     .setPlaceholder(String(placeholder || 'Choisis une option…').slice(0, 150))
-    .setMinValues(1)
-    .setMaxValues(1)
+    .setMinValues(Math.min(25, Math.max(1, Number(min) || 1)))
+    .setMaxValues(Math.min(25, Math.max(Number(min) || 1, Number(max) || 1)))
     .addOptions((() => {
       const used = new Set();
       return options.slice(0, 25).map((label) => {

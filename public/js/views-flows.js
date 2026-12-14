@@ -650,7 +650,7 @@ function flowNewBlock(type, x = 120, y = 120) {
     case 'embed':
       return { ...base, channel: '', title: 'Titre', url: '', description: '', color: '#7c5cff', footer: '', footerIcon: '', author: '', authorIcon: '', image: '', thumbnail: '', timestamp: false, ephemeral: false, dm: false, deleteAfter: 0, silent: false, fields: [] };
     case 'dm':
-      return { ...base, text: '', target: '', embed: false, title: '', description: '', color: '#7c5cff' };
+      return { ...base, text: '', target: '', embed: false, title: '', description: '', color: '#7c5cff', selectMin: 1, selectMax: 1 };
     case 'button':
       return {
         ...base,
@@ -3182,8 +3182,11 @@ function renderNodeFieldsDirect(block) {
           ${nodeField('Texte du menu', `<input class="input" ${bind('selectPlaceholder')} value="${esc(block.selectPlaceholder || '')}" placeholder="Choisis une option…">`, 'shrink')}
         </div>
         <div class="fld-row">
+          ${nodeField('Choix minimum', `<input class="input" type="number" min="1" max="25" ${bind('selectMin')} value="${block.selectMin || 1}">`, 'shrink')}
+          ${nodeField('Choix maximum', `<input class="input" type="number" min="1" max="25" ${bind('selectMax')} value="${Math.max(block.selectMin || 1, block.selectMax || 1)}">`, 'shrink')}
           ${nodeField('Sortie du menu déroulant (après le choix)', flowTargetSelect(bind('selectNext'), block.id, block.selectNext), 'grow')}
         </div>
+        <p class="hint">Maximum 2 ou plus = la personne peut cocher plusieurs options d’un coup. Chaque choix arrive alors sur sa propre ligne dans <code>{{choix}}</code>, <code>{{variante}}</code>, <code>{{option}}</code> et <code>{{reponse}}</code>.</p>
         <p class="hint">Le flux s’arrête après l’envoi du MP et reprend sur ce bloc quand la personne choisit une option. Son choix est dans <code>{{choix}}</code>, <code>{{variante}}</code>, <code>{{option}}</code> et <code>{{reponse}}</code> (même valeur).</p>
         <div class="button-editor-head">
           <b>${blockButtons(block).length} bouton(s)</b>
