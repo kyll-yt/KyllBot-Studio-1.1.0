@@ -253,7 +253,7 @@ export function signupInfoPayload(signup, userId) {
         if (variant) counts.set(variant, (counts.get(variant) || 0) + 1);
       }
       const parts = [...counts.entries()].map(([variant, count]) => `${variant} : ${count}`);
-      return `**${label}** — ${parts.length ? parts.join(' · ') : 'aucune réponse'}`;
+      return `**${label}**\n${parts.length ? parts.join('\n') : 'aucune réponse'}`;
     })
     .join('\n');
   const embed = new EmbedBuilder()
