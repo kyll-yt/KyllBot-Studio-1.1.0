@@ -6045,22 +6045,23 @@ function flowButtonRow(flow, blockId, buttons = []) {
 }
 
 function flowSelectRow(flow, blockId, options = [], placeholder = '', { min = 1, max = 1 } = {}) {
+  const used = new Set();
+  const items = options.slice(0, 25).map((label) => {
+    const text = String(label).slice(0, 100);
+    let value = text;
+    let suffix = 2;
+    while (used.has(value)) value = `${text.slice(0, 95)} (${suffix++})`;
+    used.add(value);
+    return { label: text, value };
+  });
+  const limit = Math.max(1, items.length);
+  const lowest = Math.min(limit, Math.max(1, Number(min) || 1));
   const select = new StringSelectMenuBuilder()
     .setCustomId(`kfsel:${flow.id}:${blockId}`.slice(0, 100))
     .setPlaceholder(String(placeholder || 'Choisis une option…').slice(0, 150))
-    .setMinValues(Math.min(25, Math.max(1, Number(min) || 1)))
-    .setMaxValues(Math.min(25, Math.max(Number(min) || 1, Number(max) || 1)))
-    .addOptions((() => {
-      const used = new Set();
-      return options.slice(0, 25).map((label) => {
-        const text = String(label).slice(0, 100);
-        let value = text;
-        let suffix = 2;
-        while (used.has(value)) value = `${text.slice(0, 95)} (${suffix++})`;
-        used.add(value);
-        return { label: text, value };
-      });
-    })());
+    .setMinValues(lowest)
+    .setMaxValues(Math.min(limit, Math.max(lowest, Number(max) || 1)))
+    .addOptions(items);
   return new ActionRowBuilder().addComponents(select);
 }
 

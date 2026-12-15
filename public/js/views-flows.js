@@ -3182,11 +3182,12 @@ function renderNodeFieldsDirect(block) {
           ${nodeField('Texte du menu', `<input class="input" ${bind('selectPlaceholder')} value="${esc(block.selectPlaceholder || '')}" placeholder="Choisis une option…">`, 'shrink')}
         </div>
         <div class="fld-row">
+          ${nodeField('Cocher plusieurs options', `<button class="switch ${Number(block.selectMax) > 1 ? 'on' : ''}" data-action="flow-dm-multi" data-id="${block.id}"></button>`, 'shrink')}
           ${nodeField('Choix minimum', `<input class="input" type="number" min="1" max="25" ${bind('selectMin')} value="${block.selectMin || 1}">`, 'shrink')}
           ${nodeField('Choix maximum', `<input class="input" type="number" min="1" max="25" ${bind('selectMax')} value="${Math.max(block.selectMin || 1, block.selectMax || 1)}">`, 'shrink')}
           ${nodeField('Sortie du menu déroulant (après le choix)', flowTargetSelect(bind('selectNext'), block.id, block.selectNext), 'grow')}
         </div>
-        <p class="hint">Maximum 2 ou plus = la personne peut cocher plusieurs options d’un coup. Chaque choix arrive alors sur sa propre ligne dans <code>{{choix}}</code>, <code>{{variante}}</code>, <code>{{option}}</code> et <code>{{reponse}}</code>.</p>
+        <p class="hint">Interrupteur <b>Cocher plusieurs options</b> activé : la personne peut cocher jusqu’à « Choix maximum » options d’un coup (mets 5 pour 5 choix). Chaque choix arrive sur sa propre ligne dans <code>{{choix}}</code>, <code>{{variante}}</code>, <code>{{option}}</code> et <code>{{reponse}}</code>.</p>
         <p class="hint">Le flux s’arrête après l’envoi du MP et reprend sur ce bloc quand la personne choisit une option. Son choix est dans <code>{{choix}}</code>, <code>{{variante}}</code>, <code>{{option}}</code> et <code>{{reponse}}</code> (même valeur).</p>
         <div class="button-editor-head">
           <b>${blockButtons(block).length} bouton(s)</b>
@@ -4956,6 +4957,16 @@ onAction('flow-node-toggle', (el) => {
     return;
   }
   render();
+});
+
+onAction('flow-dm-multi', (el) => {
+  const block = flowNode(el.dataset.id);
+  if (!block) return;
+  const many = Number(block.selectMax) > 1;
+  block.selectMax = many ? 1 : 25;
+  block.selectMin = 1;
+  flowEditor.dirty = true;
+  refreshBlockEditor(block.id);
 });
 
 onAction('flow-db-key-member', (el) => {
