@@ -3187,6 +3187,12 @@ function renderNodeFieldsDirect(block) {
           ${nodeField('Choix maximum', `<input class="input" type="number" min="1" max="25" ${bind('selectMax')} value="${Math.max(block.selectMin || 1, block.selectMax || 1)}">`, 'shrink')}
           ${nodeField('Sortie du menu déroulant (après le choix)', flowTargetSelect(bind('selectNext'), block.id, block.selectNext), 'grow')}
         </div>
+        ${(() => {
+          const total = String(block.selectOptions || '').split(/\r?\n/).map((item) => item.trim()).filter(Boolean).length;
+          const low = Math.min(Math.max(Number(block.selectMin) || 1, 1), Math.max(total, 1));
+          const high = Math.min(Math.max(low, Number(block.selectMax) || 1), Math.max(total, 1));
+          return `<p class="hint">Aperçu du menu : <b>${total} option(s)</b> · autorise <b>${low} à ${high} choix</b>${high > 1 ? ' (cases à cocher)' : ' (une seule case)'}.</p>`;
+        })()}
         <p class="hint">Interrupteur <b>Cocher plusieurs options</b> activé : la personne peut cocher jusqu’à « Choix maximum » options d’un coup (mets 5 pour 5 choix). Chaque choix arrive sur sa propre ligne dans <code>{{choix}}</code>, <code>{{variante}}</code>, <code>{{option}}</code> et <code>{{reponse}}</code>.</p>
         <p class="hint">Le flux s’arrête après l’envoi du MP et reprend sur ce bloc quand la personne choisit une option. Son choix est dans <code>{{choix}}</code>, <code>{{variante}}</code>, <code>{{option}}</code> et <code>{{reponse}}</code> (même valeur).</p>
         <div class="button-editor-head">
