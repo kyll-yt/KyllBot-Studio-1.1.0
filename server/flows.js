@@ -535,8 +535,9 @@ function normalizeBlock(block) {
         selectMin: num(block?.selectMin, 1, 25, 1),
         selectMax: Math.max(
           num(block?.selectMin, 1, 25, 1),
-          num(block?.selectMax, 1, 25, 1),
+          num(block?.selectMax, 2, 25, 25),
         ),
+        selectSingle: Boolean(block?.selectSingle),
         keepPrivate: block?.keepPrivate !== false,
       };
     case 'button': {
@@ -2116,7 +2117,7 @@ export async function runFlow(flow, input = {}) {
           selectPlaceholder: interpolate(block.selectPlaceholder, ctx, vars) || 'Choisis une option…',
           selectNext: block.selectNext || null,
           selectMin: block.selectMin || 1,
-          selectMax: Math.max(block.selectMin || 1, block.selectMax || 1),
+          selectMax: block.selectSingle ? 1 : Math.max(block.selectMin || 1, block.selectMax || 25),
           keepPrivate: block.keepPrivate !== false,
         });
         const dmLabel = /^(everyone|@everyone|all|tous|tout le monde|tlm)$/i.test(target) ? 'tout le monde' : target || ctx.user.name;

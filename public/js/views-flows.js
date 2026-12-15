@@ -3182,18 +3182,20 @@ function renderNodeFieldsDirect(block) {
           ${nodeField('Texte du menu', `<input class="input" ${bind('selectPlaceholder')} value="${esc(block.selectPlaceholder || '')}" placeholder="Choisis une option…">`, 'shrink')}
         </div>
         <div class="fld-row">
-          ${nodeField('Cocher plusieurs options', `<button class="switch ${Number(block.selectMax) > 1 ? 'on' : ''}" data-action="flow-dm-multi" data-id="${block.id}"></button>`, 'shrink')}
+          ${nodeField('Cocher plusieurs options', `<button class="switch ${block.selectSingle ? '' : 'on'}" data-action="flow-dm-multi" data-id="${block.id}"></button>`, 'shrink')}
           ${nodeField('Choix minimum', `<input class="input" type="number" min="1" max="25" ${bind('selectMin')} value="${block.selectMin || 1}">`, 'shrink')}
-          ${nodeField('Choix maximum', `<input class="input" type="number" min="1" max="25" ${bind('selectMax')} value="${Math.max(block.selectMin || 1, block.selectMax || 1)}">`, 'shrink')}
+          ${nodeField('Choix maximum', `<input class="input" type="number" min="1" max="25" ${bind('selectMax')} value="${Math.max(block.selectMin || 1, block.selectMax || 25)}">`, 'shrink')}
           ${nodeField('Sortie du menu déroulant (après le choix)', flowTargetSelect(bind('selectNext'), block.id, block.selectNext), 'grow')}
         </div>
         ${(() => {
           const total = String(block.selectOptions || '').split(/\r?\n/).map((item) => item.trim()).filter(Boolean).length;
           const low = Math.min(Math.max(Number(block.selectMin) || 1, 1), Math.max(total, 1));
-          const high = Math.min(Math.max(low, Number(block.selectMax) || 1), Math.max(total, 1));
+          const high = block.selectSingle
+            ? low
+            : Math.min(Math.max(low, Number(block.selectMax) || 25), Math.max(total, 1));
           return `<p class="hint">Aperçu du menu : <b>${total} option(s)</b> · autorise <b>${low} à ${high} choix</b>${high > 1 ? ' (cases à cocher)' : ' (une seule case)'}.</p>`;
         })()}
-        <p class="hint">Interrupteur <b>Cocher plusieurs options</b> activé : la personne peut cocher jusqu’à « Choix maximum » options d’un coup (mets 5 pour 5 choix). Chaque choix arrive sur sa propre ligne dans <code>{{choix}}</code>, <code>{{variante}}</code>, <code>{{option}}</code> et <code>{{reponse}}</code>.</p>
+        <p class="hint"><b>Cocher plusieurs options</b> est activé par défaut : la personne peut cocher plusieurs lignes du menu (limité par « Choix maximum »). Chaque choix arrive sur sa propre ligne dans <code>{{choix}}</code>, <code>{{variante}}</code>, <code>{{option}}</code> et <code>{{reponse}}</code>. Désactive l’interrupteur pour revenir à un seul choix.</p>
         <p class="hint">Le flux s’arrête après l’envoi du MP et reprend sur ce bloc quand la personne choisit une option. Son choix est dans <code>{{choix}}</code>, <code>{{variante}}</code>, <code>{{option}}</code> et <code>{{reponse}}</code> (même valeur).</p>
         <div class="button-editor-head">
           <b>${blockButtons(block).length} bouton(s)</b>
@@ -4968,8 +4970,9 @@ onAction('flow-node-toggle', (el) => {
 onAction('flow-dm-multi', (el) => {
   const block = flowNode(el.dataset.id);
   if (!block) return;
-  const many = Number(block.selectMax) > 1;
-  block.selectMax = many ? 1 : 25;
+  block.selectSingle = !block.selectSingle;
+  if (block.selectSingle) block.selectMax = 1;
+  else block.selectMax = 25;
   block.selectMin = 1;
   flowEditor.dirty = true;
   refreshBlockEditor(block.id);

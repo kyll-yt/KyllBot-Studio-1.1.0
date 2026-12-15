@@ -40,7 +40,8 @@ Au clic d'un bouton MP ou au choix d'une option de menu, `{{choix}}`, `{{variant
 Le bloc `dm` a `selectNext` (champ « Sortie du menu déroulant ») affiché seulement si `selectOptions` est rempli. `kfsel` reprend le flux sur `pending.next` = `selectNext` (repli `block.next`) et expose `{{choix}}` / `{{selection}}` = libellé choisi (les valeurs du menu sont les libellés, dédupliqués).
 
 ## Menu déroulant du bloc « message privé »
-- `selectMin` / `selectMax` (1–25) sur le bloc `dm` : `max` ≥ 2 = choix multiple.
+- Choix multiple **par défaut** : `selectSingle` (absent = plusieurs), `selectMin` 1, `selectMax` 25 ramené au nombre d'options.
+- `selectSingle: true` = une seule case (comportement ancien).
 - Chaque valeur cochée arrive sur sa propre ligne dans `{{choix}}`, `{{variante}}`, `{{option}}`, `{{reponse}}`.
 - La sortie « après le choix » utilise la 1ʳᵉ option cochée pour choisir le bloc suivant.
 
