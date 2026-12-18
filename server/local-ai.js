@@ -310,7 +310,9 @@ function capitalize(value) {
 
 export function cleanAIPrompt(value) {
   let text = String(value || '')
-    .replace(/\s+/g, ' ')
+    .replace(/\r\n?/g, '\n')
+    .replace(/[ \t\f\v]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
     .trim();
   text = text.replace(
     /^(?:r[ée]ponds?|r[ée]pond|answer|say)\s+(?:[àa]\s+)?(?:la question|le message|ce message)?\s*[:\-–—]?\s*/i,
@@ -380,10 +382,14 @@ function capitalAnswer(message) {
 }
 
 function trimText(value, max = 520) {
-  const text = String(value || '').replace(/\s+/g, ' ').trim();
+  const text = String(value || '')
+    .replace(/\r\n?/g, '\n')
+    .replace(/[ \t\f\v]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
   if (text.length <= max) return text;
   const cut = text.slice(0, max);
-  const lastStop = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '));
+  const lastStop = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '), cut.lastIndexOf('\n'));
   return lastStop > max * 0.45 ? cut.slice(0, lastStop + 1) : `${cut.trim()}…`;
 }
 
