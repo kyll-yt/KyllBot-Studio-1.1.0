@@ -873,7 +873,7 @@ function bootOverlay() {
   const slow = window.setTimeout(() => {
     const text = document.getElementById('bootOverlayText');
     if (text) text.textContent = 'Le serveur se réveille (jusqu’à 60 s la première fois)…';
-  }, 6000);
+  }, 5000);
   return {
     remove() {
       window.clearTimeout(slow);
@@ -894,7 +894,8 @@ function bootOverlay() {
 }
 
 async function loadWorkspace() {
-  const delays = [0, 2500, 5000, 9000];
+  // Le plan gratuit Render endort l'instance : un réveil peut prendre 60 s.
+  const delays = [0, 2000, 3000, 5000, 7000, 9000, 11000, 13000, 13000, 13000];
   let lastError = null;
   for (const delay of delays) {
     if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
