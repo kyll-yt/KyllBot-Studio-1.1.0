@@ -480,7 +480,9 @@ async function api(path, { quiet = false, ...options } = {}) {
     });
   } catch (error) {
     if (!quiet) showServerDown();
-    throw new Error('Le site/application est déconnecté.');
+    const failure = new Error('Le site/application est déconnecté.');
+    failure.status = 0;
+    throw failure;
   }
   if (response.status === 401) {
     window.location.href = '/login';
@@ -493,7 +495,11 @@ async function api(path, { quiet = false, ...options } = {}) {
   } catch {
     /* réponse vide */
   }
-  if (!response.ok) throw new Error(data.error || 'Une erreur est survenue.');
+  if (!response.ok) {
+    const failure = new Error(data.error || `Erreur ${response.status}.`);
+    failure.status = response.status;
+    throw failure;
+  }
   return data;
 }
 
@@ -563,6 +569,7 @@ function applyAppearance() {
       version.dataset.buildLoaded = '1';
       fetch('/api/build').then((response) => response.json()).then((data) => {
         if (data?.build) {
+          window.KB_BUILD = data.build;
           version.textContent = `v${APP_VERSION} · ${data.build.replace('kyllbot-studio-', '')}`;
           version.title = data.build;
         }

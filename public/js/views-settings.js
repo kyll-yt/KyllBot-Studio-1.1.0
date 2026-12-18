@@ -879,16 +879,40 @@ function bootOverlay() {
       window.clearTimeout(slow);
       overlay.remove();
     },
-    fail() {
+    fail(error) {
       window.clearTimeout(slow);
+      const reason = error?.status === 0
+        ? 'Le serveur ne répond pas (réseau ou redémarrage Render).'
+        : error?.message || 'Le serveur ne répond pas encore.';
+      const detail = `version ${APP_VERSION} · build ${window.KB_BUILD || 'inconnu'} · ${reason}`;
       overlay.innerHTML = `
         <div style="max-width:420px">
           <h2 style="margin:0 0 8px;font-size:18px">Impossible de charger ton studio</h2>
-          <p style="margin:0 0 16px;color:#a9a9c4">Le serveur ne répond pas encore. Tes données sont intactes : réessaie dans quelques secondes.</p>
-          <button type="button" id="bootRetry" style="padding:10px 18px;border-radius:10px;border:0;background:#7c5cff;color:#fff;font-weight:600;cursor:pointer">Réessayer</button>
+          <p style="margin:0 0 10px;color:#a9a9c4">Le serveur ne répond pas encore. Tes données sont intactes : réessaie dans quelques secondes.</p>
+          <p data-boot-detail style="margin:0 0 16px;color:#7c7c9a;font-size:12px;word-break:break-word">${esc(detail)}</p>
+          <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+            <button type="button" id="bootRetry" style="padding:10px 18px;border-radius:10px;border:0;background:#7c5cff;color:#fff;font-weight:600;cursor:pointer">Réessayer</button>
+            <button type="button" id="bootCopy" style="padding:10px 18px;border-radius:10px;border:1px solid #35355a;background:transparent;color:#e7e7f2;font-weight:600;cursor:pointer">Copier le diagnostic</button>
+          </div>
         </div>
       `;
+      if (!window.KB_BUILD) {
+        fetch('/api/build').then((response) => response.json()).then((data) => {
+          if (!data?.build) return;
+          window.KB_BUILD = data.build;
+          const line = overlay.querySelector('[data-boot-detail]');
+          if (line) line.textContent = `version ${APP_VERSION} · build ${data.build} · ${reason}`;
+        }).catch(() => {});
+      }
       overlay.querySelector('#bootRetry')?.addEventListener('click', () => window.location.reload());
+      overlay.querySelector('#bootCopy')?.addEventListener('click', async (event) => {
+        try {
+          await navigator.clipboard.writeText(detail);
+          event.currentTarget.textContent = 'Copié ✅';
+        } catch {
+          event.currentTarget.textContent = detail;
+        }
+      });
     },
   };
 }
@@ -914,8 +938,8 @@ async function bootstrap() {
   let data;
   try {
     data = await loadWorkspace();
-  } catch {
-    if (overlay) overlay.fail();
+  } catch (error) {
+    if (overlay) overlay.fail(error);
     else window.location.href = '/login';
     return;
   }

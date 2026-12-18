@@ -1474,7 +1474,44 @@ app.post(
 app.get('/api/me', (req, res) => {
   const user = userFromRequest(req);
   if (!user) return res.status(401).json({ error: 'Non authentifié.' });
-  res.json(workspacePayload(user, req));
+  const started = Date.now();
+  try {
+    const payload = workspacePayload(user, req);
+    const body = JSON.stringify(payload);
+    const elapsed = Date.now() - started;
+    if (elapsed > 3000) console.warn(`[perf] /api/me ${elapsed} ms · ${(body.length / 1024).toFixed(0)} Ko`);
+    res.type('json').send(body);
+  } catch (error) {
+    console.error('[api/me]', error);
+    res.status(500).json({ error: `Chargement impossible : ${error.message}` });
+  }
+});
+
+app.get('/api/diag', (req, res) => {
+  const user = userFromRequest(req);
+  if (!user) return res.status(401).json({ error: 'Non authentifié.' });
+  const started = Date.now();
+  try {
+    const payload = workspacePayload(user, req);
+    const body = JSON.stringify(payload);
+    const ws = payload.workspace || {};
+    res.json({
+      ok: true,
+      build: BUILD_TAG,
+      elapsedMs: Date.now() - started,
+      sizeKo: Math.round(body.length / 1024),
+      bots: (ws.bots || []).length,
+      flows: (ws.bots || []).reduce((total, bot) => total + (bot.flows || []).length, 0),
+      commands: (ws.bots || []).reduce((total, bot) => total + (bot.commands || []).length, 0),
+      courses: (ws.courses || []).length,
+      learners: (ws.learners || []).length,
+      keepAlive: keepAliveStatus(),
+      memoryMb: Math.round(process.memoryUsage().rss / 1024 / 1024),
+      uptimeSec: Math.round(process.uptime()),
+    });
+  } catch (error) {
+    res.status(500).json({ ok: false, error: error.message, stack: String(error.stack || '').slice(0, 600) });
+  }
 });
 
 app.patch(

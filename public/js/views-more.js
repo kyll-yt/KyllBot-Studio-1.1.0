@@ -11,6 +11,7 @@ function viewNews() {
         <span class="pill violet">Version ${esc(APP_VERSION)}</span>
         <h1 style="margin-top:10px">Nouveautés</h1>
         <p class="sub">Tout ce qui vient d’arriver dans KyllBot Studio.</p>
+        <p class="sub" style="margin-top:6px">Version installée : <b>v${esc(APP_VERSION)}</b> · build <b>${esc((window.KB_BUILD || 'chargement…').replace('kyllbot-studio-', ''))}</b></p>
       </div>
     </div>
 

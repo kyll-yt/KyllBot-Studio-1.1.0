@@ -2670,6 +2670,15 @@ body.pwa-standalone .sidebar-install { display: none; }
   letter-spacing: 0.02em;
 }
 
+@media (max-width: 860px) {
+  .app-version {
+    font-size: 11px;
+    opacity: 0.8;
+    bottom: 14px;
+    right: 14px;
+  }
+}
+
 .app-version {
   position: fixed;
   right: 12px;
