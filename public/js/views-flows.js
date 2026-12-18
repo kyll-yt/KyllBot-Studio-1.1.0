@@ -3184,7 +3184,7 @@ function renderNodeFieldsDirect(block) {
         <div class="fld-row">
           ${nodeField('Cocher plusieurs options', `<button class="switch ${block.selectSingle ? '' : 'on'}" data-action="flow-dm-multi" data-id="${block.id}"></button>`, 'shrink')}
           ${nodeField('Choix minimum', `<input class="input" type="number" min="1" max="25" ${bind('selectMin')} value="${block.selectMin || 1}">`, 'shrink')}
-          ${nodeField('Choix maximum', `<input class="input" type="number" min="1" max="25" ${bind('selectMax')} value="${Math.max(block.selectMin || 1, block.selectMax || 25)}">`, 'shrink')}
+          ${nodeField('Choix maximum', `<input class="input" type="number" min="1" max="25" ${bind('selectMax')} value="${block.selectSingle ? 1 : Math.max(block.selectMin || 1, Number(block.selectMax) > 1 ? Number(block.selectMax) : 25)}">`, 'shrink')}
           ${nodeField('Sortie du menu déroulant (après le choix)', flowTargetSelect(bind('selectNext'), block.id, block.selectNext), 'grow')}
         </div>
         ${(() => {
@@ -3192,7 +3192,7 @@ function renderNodeFieldsDirect(block) {
           const low = Math.min(Math.max(Number(block.selectMin) || 1, 1), Math.max(total, 1));
           const high = block.selectSingle
             ? low
-            : Math.min(Math.max(low, Number(block.selectMax) || 25), Math.max(total, 1));
+            : Math.min(Math.max(low, Number(block.selectMax) > 1 ? Number(block.selectMax) : 25), Math.max(total, 1));
           return `<p class="hint">Aperçu du menu : <b>${total} option(s)</b> · autorise <b>${low} à ${high} choix</b>${high > 1 ? ' (cases à cocher)' : ' (une seule case)'}.</p>`;
         })()}
         <p class="hint"><b>Cocher plusieurs options</b> est activé par défaut : la personne peut cocher plusieurs lignes du menu (limité par « Choix maximum »). Chaque choix arrive sur sa propre ligne dans <code>{{choix}}</code>, <code>{{variante}}</code>, <code>{{option}}</code> et <code>{{reponse}}</code>. Désactive l’interrupteur pour revenir à un seul choix.</p>
