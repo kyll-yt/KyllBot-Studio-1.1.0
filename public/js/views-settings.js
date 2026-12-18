@@ -881,17 +881,22 @@ function bootOverlay() {
     },
     fail(error) {
       window.clearTimeout(slow);
-      const reason = error?.status === 0
-        ? 'Le serveur ne répond pas (réseau ou redémarrage Render).'
-        : error?.message || 'Le serveur ne répond pas encore.';
+      const offline = navigator.onLine === false;
+      const reason = offline
+        ? 'Ton appareil est hors ligne (pas de connexion internet).'
+        : error?.status === 0
+          ? 'Le serveur ne répond pas (réseau ou redémarrage Render).'
+          : error?.message || 'Le serveur ne répond pas encore.';
       const detail = `version ${APP_VERSION} · build ${window.KB_BUILD || 'inconnu'} · ${reason}`;
       overlay.innerHTML = `
         <div style="max-width:420px">
           <h2 style="margin:0 0 8px;font-size:18px">Impossible de charger ton studio</h2>
           <p style="margin:0 0 10px;color:#a9a9c4">Le serveur ne répond pas encore. Tes données sont intactes : réessaie dans quelques secondes.</p>
           <p data-boot-detail style="margin:0 0 16px;color:#7c7c9a;font-size:12px;word-break:break-word">${esc(detail)}</p>
+          <p id="bootAuto" style="margin:0 0 14px;color:#8a8aa8;font-size:12px">${offline ? 'Vérifie ta connexion puis réessaie.' : 'Nouvelle tentative automatique dans 10 s…'}</p>
           <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
             <button type="button" id="bootRetry" style="padding:10px 18px;border-radius:10px;border:0;background:#7c5cff;color:#fff;font-weight:600;cursor:pointer">Réessayer</button>
+            <button type="button" id="bootRepair" style="padding:10px 18px;border-radius:10px;border:1px solid #35355a;background:transparent;color:#e7e7f2;font-weight:600;cursor:pointer">Réparer le cache</button>
             <button type="button" id="bootCopy" style="padding:10px 18px;border-radius:10px;border:1px solid #35355a;background:transparent;color:#e7e7f2;font-weight:600;cursor:pointer">Copier le diagnostic</button>
           </div>
         </div>
@@ -904,7 +909,33 @@ function bootOverlay() {
           if (line) line.textContent = `version ${APP_VERSION} · build ${data.build} · ${reason}`;
         }).catch(() => {});
       }
+      if (!offline) {
+        let left = 10;
+        const timer = setInterval(() => {
+          left -= 1;
+          const line = overlay.querySelector('#bootAuto');
+          if (line) line.textContent = `Nouvelle tentative automatique dans ${left} s…`;
+          if (left <= 0) {
+            clearInterval(timer);
+            window.location.reload();
+          }
+        }, 1000);
+      }
       overlay.querySelector('#bootRetry')?.addEventListener('click', () => window.location.reload());
+      overlay.querySelector('#bootRepair')?.addEventListener('click', async (event) => {
+        event.currentTarget.textContent = 'Réparation…';
+        try {
+          const registrations = await navigator.serviceWorker?.getRegistrations?.() || [];
+          await Promise.all(registrations.map((registration) => registration.unregister()));
+          if (window.caches) {
+            const keys = await caches.keys();
+            await Promise.all(keys.map((key) => caches.delete(key)));
+          }
+        } catch {
+          /* on recharge quand même */
+        }
+        window.location.href = `/?r=${Date.now()}`;
+      });
       overlay.querySelector('#bootCopy')?.addEventListener('click', async (event) => {
         try {
           await navigator.clipboard.writeText(detail);
