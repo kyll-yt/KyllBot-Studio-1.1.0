@@ -40,6 +40,7 @@ Au clic d'un bouton MP ou au choix d'une option de menu, `{{choix}}`, `{{variant
 Le bloc `dm` a `selectNext` (champ « Sortie du menu déroulant ») affiché seulement si `selectOptions` est rempli. `kfsel` reprend le flux sur `pending.next` = `selectNext` (repli `block.next`) et expose `{{choix}}` / `{{selection}}` = libellé choisi (les valeurs du menu sont les libellés, dédupliqués).
 
 ## Menu déroulant du bloc « message privé »
+- Suivi du temps de connexion : `bot.uptime = { since, days: { 'YYYY-MM-DD': ms } }`, résumé via `botUptimeSummary()` exposé dans `publicBot().uptime` (aujourd'hui / ce mois).
 - Formulaires > 5 champs : pages de 5, enchaînées automatiquement (`advanceModalPage` → `showModal`, puis repli REST type 9, puis bouton « Continuer »).
 - En MP, les champs rôle/salon/audience deviennent des saisies texte (Discord refuse ces sélecteurs en DM).
 - Choix multiple **par défaut** : `selectSingle` (absent = plusieurs), `selectMin` 1, `selectMax` 25 ramené au nombre d'options.

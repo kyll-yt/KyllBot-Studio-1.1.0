@@ -331,6 +331,15 @@ function avatarHtml(user, size = 34, radius = 10) {
   return `<span class="avatar" style="width:${size}px;height:${size}px;border-radius:${radius}px;font-size:${Math.round(size * 0.38)}px">${esc(initials(user?.name))}</span>`;
 }
 
+function durationLabel(ms) {
+  const total = Math.max(0, Math.round((Number(ms) || 0) / 60000));
+  if (total < 1) return 'moins d’1 min';
+  const hours = Math.floor(total / 60);
+  const minutes = total % 60;
+  if (!hours) return `${minutes} min`;
+  return minutes ? `${hours} h ${String(minutes).padStart(2, '0')}` : `${hours} h`;
+}
+
 function timeAgo(iso) {
   const diff = (Date.now() - new Date(iso).getTime()) / 1000;
   if (!Number.isFinite(diff)) return '';

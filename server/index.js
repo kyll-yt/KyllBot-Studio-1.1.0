@@ -79,6 +79,7 @@ import {
   sendScheduledMessageNow,
   sendTestMessage,
   shutdownBots,
+  botUptimeSummary,
   startBot,
   startBotWatchdog,
   startHierarchyRefresher,
@@ -612,6 +613,7 @@ function publicBot(bot) {
     hasToken: Boolean(tokenEnc),
     tokenNeedsReconnect: Boolean(bot.tokenNeedsReconnect),
     runtime: getBotRuntime(bot.id),
+    uptime: botUptimeSummary(bot),
   };
 }
 

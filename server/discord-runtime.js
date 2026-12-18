@@ -504,6 +504,53 @@ async function deleteRememberedMessage(guild, ref) {
   return true;
 }
 
+function uptimeDayKey(ts = Date.now()) {
+  const date = new Date(ts);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function uptimeAdd(bot, ms) {
+  if (!bot || !(ms > 0)) return;
+  if (!bot.uptime || typeof bot.uptime !== 'object') bot.uptime = { days: {} };
+  if (!bot.uptime.days || typeof bot.uptime.days !== 'object') bot.uptime.days = {};
+  const key = uptimeDayKey();
+  bot.uptime.days[key] = (Number(bot.uptime.days[key]) || 0) + ms;
+  const keys = Object.keys(bot.uptime.days).sort();
+  while (keys.length > 400) delete bot.uptime.days[keys.shift()];
+}
+
+function uptimeStart(bot) {
+  if (!bot) return;
+  uptimeFlush(bot);
+  if (!bot.uptime || typeof bot.uptime !== 'object') bot.uptime = { days: {} };
+  bot.uptime.since = Date.now();
+}
+
+function uptimeFlush(bot) {
+  const since = Number(bot?.uptime?.since);
+  if (!since) return;
+  bot.uptime.since = null;
+  uptimeAdd(bot, Date.now() - since);
+}
+
+export function botUptimeSummary(bot) {
+  const days = bot?.uptime?.days && typeof bot.uptime.days === 'object' ? bot.uptime.days : {};
+  const since = Number(bot?.uptime?.since) || 0;
+  const today = uptimeDayKey();
+  const month = today.slice(0, 7);
+  let todayMs = Number(days[today]) || 0;
+  let monthMs = 0;
+  for (const [key, value] of Object.entries(days)) {
+    if (key.startsWith(month)) monthMs += Number(value) || 0;
+  }
+  if (since) {
+    const elapsed = Math.max(0, Date.now() - since);
+    todayMs += elapsed;
+    monthMs += elapsed;
+  }
+  return { todayMs, monthMs, onlineSince: since || null };
+}
+
 function ensureRuntime(botId) {
   let runtime = runtimes.get(botId);
   if (!runtime) {
@@ -524,6 +571,7 @@ function ensureRuntime(botId) {
       lastMetadataSyncAt: null,
       metadata: null,
       startedAt: null,
+      uptimeTimer: null,
       logs: [],
       snapshots: new Map(),
       deletions: new Map(),
@@ -2123,12 +2171,14 @@ function formSlug(title) {
 // Clés écrites pour un champ : nom brut, `form.<champ>` (compatibilité) et
 // `form.<formulaire>.<champ>` (une variable par formulaire).
 async function advanceModalPage({ interaction, flow, block, nextPage, pages, guild = null, onWarn = null }) {
+  let failure = '';
   if (typeof interaction?.showModal === 'function') {
     try {
       const { modal } = buildModal(flow, block, nextPage, guild);
       await interaction.showModal(modal);
       return true;
     } catch (error) {
+      failure = error.message;
       if (onWarn) onWarn(`Formulaire page ${nextPage + 1} : ${error.message}`);
     }
   }
@@ -2144,6 +2194,7 @@ async function advanceModalPage({ interaction, flow, block, nextPage, pages, gui
       interaction.replied = true;
       return true;
     } catch (error) {
+      failure = error.message;
       if (onWarn) onWarn(`Formulaire page ${nextPage + 1} (ouverture auto) : ${error.message}`);
     }
   }
@@ -2152,7 +2203,7 @@ async function advanceModalPage({ interaction, flow, block, nextPage, pages, gui
     .setLabel(`Continuer (${nextPage + 1}/${pages})`)
     .setStyle(ButtonStyle.Primary);
   await interaction.reply({
-    content: `Formulaire page ${nextPage}/${pages} enregistrée ✅ Clique sur « Continuer » pour la page ${nextPage + 1}/${pages}.`,
+    content: `Formulaire page ${nextPage}/${pages} enregistrée ✅ Clique sur « Continuer » pour la page ${nextPage + 1}/${pages}.${failure ? `\n⚠️ ${failure}` : ''}`,
     components: [new ActionRowBuilder().addComponents(button)],
     ephemeral: true,
   });
@@ -6963,6 +7014,16 @@ function attachHandlers(client, botId) {
     runtime.tag = client.user.tag;
     runtime.userId = client.user.id;
     runtime.startedAt = new Date().toISOString();
+    uptimeStart(context.bot);
+    if (runtime.uptimeTimer) clearInterval(runtime.uptimeTimer);
+    runtime.uptimeTimer = setInterval(() => {
+      const live = getBotContext(botId);
+      if (!live) return;
+      uptimeFlush(live.bot);
+      uptimeStart(live.bot);
+      persist();
+    }, 60000);
+    runtime.uptimeTimer.unref?.();
     runtime.lastError = null;
     runtime.guilds = client.guilds.cache.map((guild) => ({ id: guild.id, name: guild.name }));
     runtime.warning = null;
@@ -7018,6 +7079,13 @@ function attachHandlers(client, botId) {
     runtime.status = 'error';
     runtime.lastErrorAt = Date.now();
     runtime.lastError = `Déconnecté de Discord (code ${event?.code || 'inconnu'}).`;
+    const live = getBotContext(botId);
+    if (live) uptimeFlush(live.bot);
+    if (runtime.uptimeTimer) {
+      clearInterval(runtime.uptimeTimer);
+      runtime.uptimeTimer = null;
+    }
+    persist();
     log(runtime, 'warn', runtime.lastError);
   });
   client.on(Events.ShardReconnecting, () => {
@@ -7050,6 +7118,15 @@ export async function stopBot(botId) {
   const runtime = runtimes.get(botId);
   if (!runtime) return;
   runtime.status = 'stopping';
+  if (runtime.uptimeTimer) {
+    clearInterval(runtime.uptimeTimer);
+    runtime.uptimeTimer = null;
+  }
+  const context = getBotContext(botId);
+  if (context) {
+    uptimeFlush(context.bot);
+    persist();
+  }
   if (runtime.client) {
     runtime.client.removeAllListeners();
     await runtime.client.destroy().catch(() => {});
