@@ -16,6 +16,7 @@ import {
   Partials,
   PermissionsBitField,
   RoleSelectMenuBuilder,
+  Routes,
   StringSelectMenuBuilder,
   StringSelectMenuOptionBuilder,
   TextInputBuilder,
@@ -2131,6 +2132,21 @@ async function advanceModalPage({ interaction, flow, block, nextPage, pages, gui
       if (onWarn) onWarn(`Formulaire page ${nextPage + 1} : ${error.message}`);
     }
   }
+  // discord.js n'expose pas showModal() sur un envoi de formulaire, mais l'API
+  // Discord accepte une réponse de type 9 (MODAL) : on la poste directement.
+  if (interaction?.isModalSubmit?.() && interaction?.client?.rest && !interaction.replied && !interaction.deferred) {
+    try {
+      const { modal } = buildModal(flow, block, nextPage, guild);
+      await interaction.client.rest.post(Routes.interactionCallback(interaction.id, interaction.token), {
+        body: { type: 9, data: modal.toJSON() },
+        auth: false,
+      });
+      interaction.replied = true;
+      return true;
+    } catch (error) {
+      if (onWarn) onWarn(`Formulaire page ${nextPage + 1} (ouverture auto) : ${error.message}`);
+    }
+  }
   const button = new ButtonBuilder()
     .setCustomId(`kfmodalnext:${flow.id}:${block.id}:${nextPage}`)
     .setLabel(`Continuer (${nextPage + 1}/${pages})`)
@@ -2141,6 +2157,35 @@ async function advanceModalPage({ interaction, flow, block, nextPage, pages, gui
     ephemeral: true,
   });
   return false;
+}
+
+function readValues(interaction, customId) {
+  try {
+    return interaction.fields.getStringSelectValues(customId) || [];
+  } catch {
+    return [];
+  }
+}
+
+function readText(interaction, customId) {
+  try {
+    return interaction.fields.getTextInputValue(customId) || '';
+  } catch {
+    return '';
+  }
+}
+
+function readSelected(interaction, kind, customId) {
+  try {
+    if (kind === 'role') {
+      const selected = interaction.fields.getSelectedRoles(customId);
+      return selected ? [...selected.values()] : [];
+    }
+    const selected = interaction.fields.getSelectedChannels(customId);
+    return selected ? [...selected.values()] : [];
+  } catch {
+    return [];
+  }
 }
 
 function modalVariableKeys(block, field) {
@@ -2201,6 +2246,9 @@ function modalPage(block, page = 0) {
 
 function buildModal(flow, block, page = 0, guild = null) {
   const { fields, page: current, pages } = modalPage(block, page);
+  // Les sélecteurs de rôle / salon / audience n'existent pas en message privé :
+  // Discord refuse le formulaire entier. En DM on les remplace par une saisie.
+  const dmMode = !guild;
   const suffix = pages > 1 ? ` (${current + 1}/${pages})` : '';
   const modal = new ModalBuilder()
     .setCustomId(`kfmodalsubmit:${flow.id}:${block.id}:${current}`)
@@ -2210,7 +2258,15 @@ function buildModal(flow, block, page = 0, guild = null) {
     const label = new LabelBuilder().setLabel(rawLabel.slice(0, 45));
     const extra = [rawLabel.slice(45), field.placeholder].filter(Boolean).join(' · ');
     if (extra) label.setDescription(extra.slice(0, 100));
-    if (field.type === 'role') {
+    if (dmMode && ['role', 'channel', 'audience'].includes(field.type)) {
+      const input = new TextInputBuilder()
+        .setCustomId(field.customId)
+        .setStyle(TextInputStyle.Short)
+        .setRequired(false)
+        .setPlaceholder('Nom, identifiant ou lien (facultatif)'.slice(0, 100));
+      if (field.placeholder) input.setPlaceholder(String(field.placeholder).slice(0, 100));
+      label.setTextInputComponent(input);
+    } else if (field.type === 'role') {
       const select = new RoleSelectMenuBuilder()
         .setCustomId(field.customId)
         .setPlaceholder(field.placeholder || 'Choisissez un rôle…')
@@ -5274,19 +5330,17 @@ async function handleInteraction(botId, interaction) {
       } else if (field.type === 'checkbox') {
         value = (interaction.fields.getCheckboxGroup(field.customId) || []).length ? 'Oui' : 'Non';
       } else if (field.type === 'role') {
-        const selected = interaction.fields.getSelectedRoles(field.customId);
-        const roles = selected ? [...selected.values()] : [];
-        value = roles.map((role) => `<@&${role.id}>`).join(', ');
+        const roles = readSelected(interaction, 'role', field.customId);
+        value = roles.length ? roles.map((role) => `<@&${role.id}>`).join(', ') : readText(interaction, field.customId);
         idValue = roles.map((role) => role.id).join(', ');
         nameValue = roles.map((role) => role.name).join(', ');
       } else if (field.type === 'channel') {
-        const selected = interaction.fields.getSelectedChannels(field.customId);
-        const channels = selected ? [...selected.values()] : [];
-        value = channels.map((channel) => `<#${channel.id}>`).join(', ');
+        const channels = readSelected(interaction, 'channel', field.customId);
+        value = channels.length ? channels.map((channel) => `<#${channel.id}>`).join(', ') : readText(interaction, field.customId);
         idValue = channels.map((channel) => channel.id).join(', ');
         nameValue = channels.map((channel) => channel.name).join(', ');
       } else if (field.type === 'audience') {
-        const [picked] = interaction.fields.getStringSelectValues(field.customId) || [];
+        const [picked] = readValues(interaction, field.customId);
         if (picked === 'everyone') {
           value = '@everyone';
           idValue = 'everyone';
