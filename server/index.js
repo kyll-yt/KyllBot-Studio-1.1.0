@@ -1179,6 +1179,17 @@ function workspacePayload(user, req) {
 /* authentication                                                      */
 /* ------------------------------------------------------------------ */
 
+const BUILD_TAG = (() => {
+  try {
+    const sw = fs.readFileSync(path.join(process.cwd(), 'public', 'sw.js'), 'utf8');
+    return sw.match(/kyllbot-studio-[^']+/)?.[0] || '';
+  } catch {
+    return '';
+  }
+})();
+
+app.get('/api/build', (req, res) => res.json({ ok: true, build: BUILD_TAG }));
+
 app.get('/api/auth/config', (req, res) => {
   res.json({
     google: googleConfigured,
@@ -1846,6 +1857,28 @@ app.post(
       guildId: str(req.body?.guildId, 30),
     });
     res.status(result.ok ? 200 : 400).json(result);
+  }),
+);
+
+app.post(
+  '/api/bots/:id/flows/:flowId/blocks/:blockId/check-menu',
+  requireAuth,
+  wrap(async (req, res) => {
+    const ws = getWorkspace(req.user.id);
+    const bot = findOr404(ws.bots, req.params.id, 'Bot');
+    const flow = (bot.flows || []).find((entry) => entry.id === req.params.flowId);
+    const block = flow?.blocks?.find((entry) => entry.id === req.params.blockId);
+    if (!flow || !block) throw Object.assign(new Error('Bloc introuvable.'), { status: 404 });
+    const options = String(block.selectOptions || '')
+      .split(/\r?\n/)
+      .map((item) => item.trim())
+      .filter(Boolean)
+      .slice(0, 25);
+    const single = Boolean(block.selectSingle);
+    const min = Math.max(1, Number(block.selectMin) || 1);
+    const rawMax = Number(block.selectMax);
+    const max = single ? 1 : Math.min(Math.max(min, rawMax > 1 ? rawMax : 25), Math.max(1, options.length));
+    res.json({ ok: true, options, min, max, single, selectMax: block.selectMax ?? null, selectMin: block.selectMin ?? null });
   }),
 );
 

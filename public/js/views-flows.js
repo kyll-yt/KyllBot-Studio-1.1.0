@@ -3195,6 +3195,10 @@ function renderNodeFieldsDirect(block) {
             : Math.min(Math.max(low, Number(block.selectMax) > 1 ? Number(block.selectMax) : 25), Math.max(total, 1));
           return `<p class="hint">Aperçu du menu : <b>${total} option(s)</b> · autorise <b>${low} à ${high} choix</b>${high > 1 ? ' (cases à cocher)' : ' (une seule case)'}.</p>`;
         })()}
+        <div class="fld-row">
+          <button class="btn btn-ghost btn-sm" type="button" data-action="flow-check-menu" data-id="${block.id}">🔍 Vérifier le menu enregistré</button>
+          <span class="hint" data-menu-check="${block.id}"></span>
+        </div>
         <p class="hint"><b>Cocher plusieurs options</b> est activé par défaut : la personne peut cocher plusieurs lignes du menu (limité par « Choix maximum »). Chaque choix arrive sur sa propre ligne dans <code>{{choix}}</code>, <code>{{variante}}</code>, <code>{{option}}</code> et <code>{{reponse}}</code>. Désactive l’interrupteur pour revenir à un seul choix.</p>
         <p class="hint">Le flux s’arrête après l’envoi du MP et reprend sur ce bloc quand la personne choisit une option. Son choix est dans <code>{{choix}}</code>, <code>{{variante}}</code>, <code>{{option}}</code> et <code>{{reponse}}</code> (même valeur).</p>
         <div class="button-editor-head">
@@ -4639,6 +4643,28 @@ onAction('flow-trigger-block', async (el) => {
     );
   } catch (error) {
     toast(error.message, 'error');
+  } finally {
+    el.disabled = false;
+  }
+});
+
+onAction('flow-check-menu', async (el) => {
+  const botId = flowEditor.botId;
+  const flowId = flowEditor.flow?.id;
+  const out = document.querySelector(`[data-menu-check="${el.dataset.id}"]`);
+  if (!botId || !flowId || !out) return;
+  el.disabled = true;
+  out.textContent = 'Vérification…';
+  try {
+    if (flowEditor.dirty) await flowSave({ silent: true });
+    const result = await api(`/api/bots/${botId}/flows/${flowId}/blocks/${el.dataset.id}/check-menu`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+    const options = result.options || [];
+    out.textContent = `${options.length} option(s) enregistrée(s) · ${result.min} à ${result.max} choix${result.single ? ' (un seul)' : ''} → ${options.join(' | ') || 'aucune option'}`;
+  } catch (error) {
+    out.textContent = `⚠️ ${error.message}`;
   } finally {
     el.disabled = false;
   }

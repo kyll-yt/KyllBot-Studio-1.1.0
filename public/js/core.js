@@ -547,7 +547,18 @@ function applyAppearance() {
     if (key !== 'theme' && key !== 'custom') root.classList.toggle(`ui-${key}`, Boolean(enabled));
   }
   const version = document.getElementById('appVersion');
-  if (version) version.textContent = `v${APP_VERSION}`;
+  if (version) {
+    version.textContent = `v${APP_VERSION}`;
+    if (!version.dataset.buildLoaded) {
+      version.dataset.buildLoaded = '1';
+      fetch('/api/build').then((response) => response.json()).then((data) => {
+        if (data?.build) {
+          version.textContent = `v${APP_VERSION} · ${data.build.replace('kyllbot-studio-', '')}`;
+          version.title = data.build;
+        }
+      }).catch(() => {});
+    }
+  }
   syncDemoBanner();
 }
 
