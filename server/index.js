@@ -1144,6 +1144,7 @@ function workspacePayload(user, req) {
     ...learner,
     hasAccount: Boolean(findUserByEmail(learner.email)),
   }));
+  workspace.server = { keepAlive: keepAliveStatus(), build: BUILD_TAG };
   workspace.credits = Number(ws.credits) || 0;
   workspace.addons = ensureAddons(ws);
   workspace.dailyReward = ws.dailyReward;
@@ -1190,7 +1191,7 @@ const BUILD_TAG = (() => {
   }
 })();
 
-app.get('/api/build', (req, res) => res.json({ ok: true, build: BUILD_TAG }));
+app.get('/api/build', (req, res) => res.json({ ok: true, build: BUILD_TAG, keepAlive: keepAliveStatus() }));
 
 app.get('/api/auth/config', (req, res) => {
   res.json({
@@ -3628,14 +3629,43 @@ for (const workspace of Object.values(db.workspaces || {})) {
 }
 if (migratedAtBoot) persist();
 
+const keepAlive = {
+  enabled: false,
+  url: '',
+  intervalMs: 0,
+  pings: 0,
+  failures: 0,
+  lastAt: null,
+  lastOk: null,
+  lastLatencyMs: null,
+};
+
+function keepAliveStatus() {
+  return { ...keepAlive };
+}
+
 function startKeepAlive() {
   if (process.env.KEEPALIVE === '0') return;
   const base = String(process.env.KEEPALIVE_URL || process.env.RENDER_EXTERNAL_URL || '').trim();
   if (!base) return;
   const url = /\/healthz$/.test(base) ? base : `${base.replace(/\/+$/, '')}/healthz`;
-  const interval = Math.max(60000, Number(process.env.KEEPALIVE_MS || 10 * 60 * 1000));
-  const ping = () => {
-    fetch(url, { signal: AbortSignal.timeout(15000) }).catch(() => {});
+  const interval = Math.max(60000, Number(process.env.KEEPALIVE_MS || 5 * 60 * 1000));
+  Object.assign(keepAlive, { enabled: true, url, intervalMs: interval });
+  const ping = async () => {
+    const started = Date.now();
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
+      keepAlive.pings += 1;
+      keepAlive.lastOk = response.ok;
+      keepAlive.lastAt = new Date().toISOString();
+      keepAlive.lastLatencyMs = Date.now() - started;
+      if (!response.ok) keepAlive.failures += 1;
+    } catch {
+      keepAlive.pings += 1;
+      keepAlive.failures += 1;
+      keepAlive.lastOk = false;
+      keepAlive.lastAt = new Date().toISOString();
+    }
   };
   setTimeout(ping, 30000).unref?.();
   setInterval(ping, interval).unref?.();

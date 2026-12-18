@@ -503,6 +503,7 @@ async function refresh() {
   state.ws = data.workspace;
   state.stats = data.stats;
   state.billing = data.billing;
+  state.server = data.workspace?.server || null;
   state.storage = data.storage || null;
   applyAppearance();
   updateChrome();

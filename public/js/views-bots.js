@@ -1994,6 +1994,9 @@ function viewBotDetail(id) {
         <h1 style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">${esc(bot.name)} ${statusPill(bot.runtime?.status || bot.status)}</h1>
         <p class="sub">${esc(bot.description || 'Aucune description.')} · préfixe <b>${esc(bot.prefix)}</b> · créé ${esc(timeAgo(bot.createdAt))}</p>
         <p class="sub">⏱️ En ligne aujourd’hui : <b>${esc(durationLabel(bot.uptime?.todayMs))}</b> · ce mois : <b>${esc(durationLabel(bot.uptime?.monthMs))}</b></p>
+        ${state.server?.keepAlive?.enabled
+          ? `<p class="sub">🛰️ Serveur maintenu éveillé : ping toutes les ${esc(Math.round((state.server.keepAlive.intervalMs || 300000) / 60000))} min${state.server.keepAlive.lastLatencyMs ? ` · dernière réponse ${esc(state.server.keepAlive.lastLatencyMs)} ms` : ''}</p>`
+          : `<p class="sub">😴 Veille automatique inactive : le serveur s’endort après 15 min sans visite.</p>`}
       </div>
       <div class="page-actions">
         <button class="btn btn-ghost" data-action="test-bot" data-id="${esc(bot.id)}">${icon('play')} Simuler</button>

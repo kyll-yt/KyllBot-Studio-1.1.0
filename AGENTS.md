@@ -40,6 +40,7 @@ Au clic d'un bouton MP ou au choix d'une option de menu, `{{choix}}`, `{{variant
 Le bloc `dm` a `selectNext` (champ « Sortie du menu déroulant ») affiché seulement si `selectOptions` est rempli. `kfsel` reprend le flux sur `pending.next` = `selectNext` (repli `block.next`) et expose `{{choix}}` / `{{selection}}` = libellé choisi (les valeurs du menu sont les libellés, dédupliqués).
 
 ## Menu déroulant du bloc « message privé »
+- Veille serveur : `startKeepAlive()` (server/index.js) ping `${RENDER_EXTERNAL_URL}/healthz` toutes les 5 min (env `KEEPALIVE=0` pour couper, `KEEPALIVE_MS` pour l'intervalle). Statut exposé dans `/api/build` et `workspace.server.keepAlive`. Sans ping, Render endort l'instance après 15 min → le bot se déconnecte.
 - Suivi du temps de connexion : `bot.uptime = { since, days: { 'YYYY-MM-DD': ms } }`, résumé via `botUptimeSummary()` exposé dans `publicBot().uptime` (aujourd'hui / ce mois).
 - Formulaires > 5 champs : pages de 5, enchaînées automatiquement (`advanceModalPage` → `showModal`, puis repli REST type 9, puis bouton « Continuer »).
 - En MP, les champs rôle/salon/audience deviennent des saisies texte (Discord refuse ces sélecteurs en DM).
