@@ -433,3 +433,10 @@ Champ `postNext` du bloc inscription (`sanitizeFlow`, `runFlow`, éditeur, résu
 
 ## Runtime bot et JSON
 - `getBotRuntime()` construit une **liste blanche** de champs : ne jamais y remettre un spread de `runtime` (contient `client` et `uptimeTimer`, circulaires → `JSON.stringify` casse `/api/me`).
+
+## Scripts du Codage exécutés par le bot
+- `server/scripts-runtime.js` charge le module du script dans un contexte `node:vm` limité (`module.exports`, `console` muet, `setTimeout`/`clearTimeout` plafonnés à 24 h) puis appelle `execute({ client, guild, channel, config, log, ... })`. Pas de `require`, `process`, ni fichiers. `scriptMeta()` lit `data.name`/`data.description`/`options`, `match`, `event`, `every` avec un cache par `updatedAt`.
+- Branchements dans `server/discord-runtime.js` : `commandList()` ajoute les commandes slash des scripts, `handleInteraction` appelle `runSlashScript`, `handleMessage` appelle `runMessageScripts` (mot entier, insensible à la casse), `attachHandlers` écoute `guildMemberAdd/Remove/Update`, `messageDelete/Update`, `voiceStateUpdate`, et `startScriptTasks` relance les tâches `every` à la connexion (`stopScriptTasks` les coupe dans `stopBot`).
+- `refreshScripts(botId)` (appelé par les routes `/api/bots/:id/scripts` POST/PATCH/DELETE) republie les commandes et relance les tâches sans redémarrer le bot ; il ne fait rien si le bot est hors ligne.
+- Un script « message surveillé » exige l'intent privilégié **Message Content** (`fullIntents()`), sinon `message.content` est vide : l'éditeur et les logs du runtime le signalent.
+- Le générateur local (`server/coding.js`) extrait la réponse avec `pickReplyText` (coupe aux mots de liaison) et les mots-clés avec `(?:^|[\s,;:])` : `\b` ne fonctionne pas devant une lettre accentuée (« écrit »).
