@@ -61,7 +61,7 @@ const THEMES = [
     emoji: '🎭',
     accent: '#b45cff',
     tagline: 'Un univers immersif avec des espaces pour le lore, les personnages et les scènes.',
-    keywords: ['roleplay', 'role play', 'jeu de role', 'jdr', 'lore', 'personnage', 'personnages', 'donjon', 'mj', 'univers', 'rp'],
+    keywords: ['roleplay', 'role play', 'jeu de role', 'jdr', 'lore', 'personnage', 'personnages', 'donjon', 'mj', 'univers', 'rp', 'medieval', 'fantasy', 'heroic fantasy', 'surnaturel'],
     member: '🎭 Joueur RP',
     extraRoles: [
       { name: '🎭 Maître du jeu', style: 'gm' },
@@ -1154,22 +1154,46 @@ function extractList(prompt, pattern, { stripArticles = false } = {}) {
     );
 }
 
+// « serveur » et « communauté » sont trop génériques : ils ne doivent pas
+// voler le thème à un mot précis comme « gaming » ou « anime ».
+const GENERIC_THEME_WORDS = new Set(['serveur', 'serveurs', 'communaute', 'community', 'discord', 'salon', 'salons']);
+
+// Un mot-clé doit être un mot entier : « ia » ne doit pas matcher « ambiance ».
+function keywordIndex(text, keyword) {
+  const normalized = normalize(keyword);
+  if (!normalized) return -1;
+  const escaped = normalized.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const match = new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}(?=$|[^\\p{L}\\p{N}])`, 'u').exec(text);
+  if (!match) return -1;
+  return match.index + match[1].length;
+}
+
 function pickTheme(prompt) {
   const text = normalize(prompt);
   let best = THEMES[THEMES.length - 1];
   let bestScore = 0;
+  let bestPosition = Infinity;
   for (const theme of THEMES) {
     let score = 0;
+    let position = Infinity;
     const seen = new Set();
     for (const keyword of theme.keywords) {
       const normalized = normalize(keyword);
       if (seen.has(normalized)) continue;
       seen.add(normalized);
-      if (text.includes(normalized)) score += keyword.includes(' ') ? 2 : 1;
+      const at = keywordIndex(text, normalized);
+      if (at < 0) continue;
+      position = Math.min(position, at);
+      if (keyword.includes(' ')) score += 3;
+      else if (GENERIC_THEME_WORDS.has(normalized)) score += 1;
+      else score += 3;
     }
-    if (score > bestScore) {
+    // À score égal, le thème nommé le plus tôt l'emporte : la dernière
+    // consigne du chat (« thème anime ») passe donc devant le prompt initial.
+    if (score > bestScore || (score === bestScore && score > 0 && position < bestPosition)) {
       best = theme;
       bestScore = score;
+      bestPosition = position;
     }
   }
   return best;
@@ -1250,7 +1274,9 @@ const EXTRA_ROLE_NAMES = [
 const EXTRA_CHANNEL_NAMES = [
   'discussions', 'entraide', 'coulisses', 'projets', 'idées', 'partage', 'défis', 'créations',
   'ressources', 'suggestions', 'memes', 'musique', 'cinéma', 'lecture', 'cuisine', 'voyages',
-  'sport', 'technologie', 'rétro', 'café',
+  'sport', 'technologie', 'rétro', 'café', 'photo', 'sorties', 'bons-plans', 'quiz',
+  'blagues', 'art', 'jeux', 'vlogs', 'podcasts', 'bien-être', 'motivation', 'collabs',
+  'anniversaires', 'découvertes',
 ];
 
 function detectRequestedCounts(prompt) {
@@ -1265,6 +1291,25 @@ function detectRequestedCounts(prompt) {
     voice: Math.min(40, grab(/(\d{1,2})\s*(?:vocaux?|vocales?|voice)\b/)),
     categories: Math.min(20, grab(/(\d{1,2})\s*(?:categories?)\b/)),
   };
+}
+
+const ESSENTIAL_ROLE_KEYS = new Set(['admin', 'mod', 'support', 'bot', 'member', 'owner']);
+
+function trimRoles(roles, target) {
+  if (!target || roles.length <= target) return roles;
+  const out = [...roles];
+  for (let guard = 0; out.length > target && guard < 80; guard += 1) {
+    let index = -1;
+    for (let position = out.length - 1; position >= 0; position -= 1) {
+      const key = roleKey(out[position].name);
+      if (key && ESSENTIAL_ROLE_KEYS.has(key)) continue;
+      index = position;
+      break;
+    }
+    if (index < 0) break;
+    out.splice(index, 1);
+  }
+  return out;
 }
 
 function padRoles(roles, target, theme) {
@@ -1282,37 +1327,9 @@ function padRoles(roles, target, theme) {
   return padded;
 }
 
-function padPlanChannels(categories, counts, limits) {
-  const total = () => categories.reduce((sum, category) => sum + (category.channels || []).length, 0);
-  const voiceTotal = () => categories.reduce(
-    (sum, category) => sum + (category.channels || []).filter((channel) => channel.type === 'voice').length,
-    0,
-  );
-  const out = categories.map((category) => ({ ...category, channels: [...(category.channels || [])] }));
-  const bucket = () => {
-    let extras = out.find((category) => category.key === 'extras');
-    if (!extras) {
-      extras = { key: 'extras', name: '✨ Extras', priority: 60, channels: [], custom: true };
-      out.push(extras);
-    }
-    return extras;
-  };
-  const channelTarget = Math.min(counts.channels || 0, limits.channels);
-  for (let index = 0; channelTarget && total() < channelTarget && index < 80; index += 1) {
-    const base = EXTRA_CHANNEL_NAMES[index % EXTRA_CHANNEL_NAMES.length];
-    const round = Math.floor(index / EXTRA_CHANNEL_NAMES.length);
-    bucket().channels.push({ name: round ? `${base}-${round + 1}` : base, type: 'text', topic: 'Salon ajouté pour compléter ton serveur.', custom: true });
-  }
-  const voiceTarget = Math.min(counts.voice || 0, limits.channels);
-  for (let index = 0; voiceTotal() < voiceTarget && index < 40; index += 1) {
-    bucket().channels.push({ name: `🔊 Salon vocal ${voiceTotal() + 1}`, type: 'voice', custom: true });
-  }
-  return out;
-}
-
-function topUpChannels(categories, counts, limits, styles) {
+function topUpChannels(categories, counts, limits, styles, wantsVoice = true) {
   const target = Math.min(counts.channels || 0, limits.channels);
-  const voiceTarget = Math.min(counts.voice || 0, limits.channels);
+  const voiceTarget = wantsVoice ? Math.min(counts.voice || 0, limits.channels) : 0;
   const out = categories.map((category) => ({ ...category, channels: [...(category.channels || [])] }));
   const total = () => out.reduce((sum, category) => sum + (category.channels || []).length, 0);
   const voiceTotal = () => out.reduce(
@@ -1323,7 +1340,13 @@ function topUpChannels(categories, counts, limits, styles) {
   const bucket = () => {
     let extras = out.find((category) => category.key === 'extras');
     if (!extras) {
-      extras = { key: 'extras', name: '✨ Extras', priority: 60, channels: [], custom: true };
+      extras = {
+        key: 'extras',
+        name: styles ? styleCategoryName('✨ Bonus', styles.categories, styles.custom, styles.recipes?.categories) : '✨ Bonus',
+        priority: 60,
+        channels: [],
+        custom: true,
+      };
       out.push(extras);
     }
     return extras;
@@ -1339,14 +1362,91 @@ function topUpChannels(categories, counts, limits, styles) {
     names.add(normalizePlanName(name));
     return name;
   };
-  for (let index = 0; target && total() < target && index < 200; index += 1) {
-    const base = EXTRA_CHANNEL_NAMES[index % EXTRA_CHANNEL_NAMES.length];
-    bucket().channels.push({ name: styled(base, 'text'), type: 'text', topic: 'Salon ajouté pour compléter ton serveur.', custom: true });
+  let cursor = 0;
+  for (let guard = 0; target && total() < target && guard < 400; guard += 1) {
+    const base = EXTRA_CHANNEL_NAMES[cursor % EXTRA_CHANNEL_NAMES.length];
+    const lap = Math.floor(cursor / EXTRA_CHANNEL_NAMES.length);
+    const emoji = CHANNEL_EMOJI_POOL[cursor % CHANNEL_EMOJI_POOL.length];
+    cursor += 1;
+    const label = lap ? `${base}-${lap + 1}` : base;
+    const name = styles
+      ? styleChannelName(`${emoji} ${label}`, styles.channels, '✨', styles.custom, styles.recipes?.channels, 'text')
+      : label;
+    const key = normalizePlanName(name);
+    if (!key || names.has(key)) continue;
+    names.add(key);
+    bucket().channels.push({ name, type: 'text', topic: 'Salon ajouté pour compléter ton serveur.', custom: true });
   }
+  // Les vocaux comptent dans le total demandé : on libère un salon texte
+  // facultatif avant d'en ajouter un de plus.
+  const freeTextSlot = () => {
+    for (let index = out.length - 1; index >= 0; index -= 1) {
+      const category = out[index];
+      for (let position = category.channels.length - 1; position >= 0; position -= 1) {
+        const channel = category.channels[position];
+        if (channel.type !== 'text') continue;
+        if (CORE_CHANNEL_KEYS.has(plainName(channel.name).replace(/\s+/g, '-'))) continue;
+        category.channels.splice(position, 1);
+        return true;
+      }
+    }
+    return false;
+  };
   for (let index = 0; voiceTarget && voiceTotal() < voiceTarget && index < 60; index += 1) {
-    bucket().channels.push({ name: styled(`vocal-${voiceTotal() + 1}`, 'voice'), type: 'voice', custom: true });
+    if (target && total() >= target && !freeTextSlot()) break;
+    bucket().channels.push({ name: styled(`🔊 vocal-${voiceTotal() + 1}`, 'voice'), type: 'voice', custom: true });
   }
   return out;
+}
+
+function shapeChannels(categories, requested, limits, styles, wantsVoice) {
+  const padded = topUpChannels(categories, requested, limits, styles, wantsVoice);
+  const trimmed = trimToRequest(padded, requested, wantsVoice);
+  return topUpChannels(trimmed, requested, limits, styles, wantsVoice);
+}
+
+const CORE_CHANNEL_KEYS = new Set(['annonces', 'regles', 'general', 'bienvenue', 'verification', 'support', 'logs', 'signalements', 'presentations']);
+
+// Le plan ne doit ni dépasser le nombre de salons demandé, ni garder plus de
+// vocaux que demandé : on retire d'abord les salons ajoutés, puis les salons
+// facultatifs, en gardant toujours les salons indispensables.
+function trimToRequest(categories, counts, wantsVoice = true) {
+  const out = categories.map((category) => ({ ...category, channels: [...(category.channels || [])] }));
+  const total = () => out.reduce((sum, category) => sum + category.channels.length, 0);
+  const voiceTotal = () => out.reduce(
+    (sum, category) => sum + category.channels.filter((channel) => channel.type === 'voice').length,
+    0,
+  );
+  const removeLast = (predicate) => {
+    for (let index = out.length - 1; index >= 0; index -= 1) {
+      const category = out[index];
+      for (let position = category.channels.length - 1; position >= 0; position -= 1) {
+        const channel = category.channels[position];
+        if (!predicate(channel, category)) continue;
+        category.channels.splice(position, 1);
+        return true;
+      }
+    }
+    return false;
+  };
+  const isCore = (channel) => CORE_CHANNEL_KEYS.has(plainName(channel.name).replace(/\s+/g, '-'));
+
+  const voiceTarget = wantsVoice ? Math.min(counts.voice || 0, 40) : 0;
+  for (let guard = 0; wantsVoice && voiceTarget && voiceTotal() > voiceTarget && guard < 60; guard += 1) {
+    if (!removeLast((channel, category) => channel.type === 'voice' && category.key === 'extras')) {
+      if (!removeLast((channel) => channel.type === 'voice' && !isCore(channel))) break;
+    }
+  }
+  const channelTarget = Math.min(counts.channels || 0, MAX_CHANNELS);
+  for (let guard = 0; channelTarget && total() > channelTarget && guard < 200; guard += 1) {
+    const removed = removeLast((channel, category) => category.key === 'extras')
+      || removeLast((channel, category) => ['progression', 'events', 'resources'].includes(category.key) && !isCore(channel))
+      || removeLast((channel, category) => channel.type === 'voice' && category.key === 'extras')
+      || removeLast((channel, category) => channel.type === 'voice' && category.key !== 'voice' && voiceTarget > 0 && voiceTotal() > voiceTarget)
+      || removeLast((channel) => !isCore(channel));
+    if (!removed) break;
+  }
+  return out.filter((category) => category.channels.length);
 }
 
 function normalizeExistingItems(existing) {
@@ -1711,10 +1811,12 @@ const CUSTOM_STYLE_DEFAULTS = {
   keepEmoji: false,
 };
 
-const ROLE_STYLE_FORMATS = ['emoji-name', 'emoji-name-suffix', 'name', 'lower', 'upper', 'name-emoji', 'brackets', 'spark', 'prefix', 'suffix'];
-const CATEGORY_STYLE_FORMATS = ['emoji-name', 'emoji-upper', 'name', 'upper', 'brackets', 'spark', 'prefix', 'suffix'];
-const CHANNEL_STYLE_FORMATS = ['emoji-slug', 'slug-emoji', 'double', 'brackets', 'arrow', 'dot', 'spark', 'dash', 'prefix', 'slug'];
-const SERVER_STYLE_FORMATS = ['name', 'emoji-name', 'name-emoji', 'name-suffix', 'brackets', 'upper', 'lower', 'theme'];
+// Les formats sobres sont répétés : un serveur « classe » reste lisible,
+// les variantes décoratives ne tombent qu'occasionnellement.
+const ROLE_STYLE_FORMATS = ['emoji-name', 'emoji-name', 'emoji-name', 'emoji-name', 'name', 'name', 'emoji-name-suffix', 'name-emoji', 'prefix', 'upper', 'brackets', 'spark', 'suffix'];
+const CATEGORY_STYLE_FORMATS = ['emoji-name', 'emoji-name', 'emoji-name', 'name', 'name', 'emoji-upper', 'prefix', 'upper', 'brackets', 'spark'];
+const CHANNEL_STYLE_FORMATS = ['emoji-slug', 'emoji-slug', 'emoji-slug', 'emoji-slug', 'emoji-slug', 'emoji-slug', 'prefix', 'prefix', 'slug-emoji', 'slug', 'brackets', 'dash', 'double', 'spark'];
+const SERVER_STYLE_FORMATS = ['name', 'name', 'name', 'emoji-name', 'emoji-name', 'name-emoji', 'name-suffix', 'brackets', 'theme'];
 
 const STYLE_FORMATS = {
   roles: new Set(ROLE_STYLE_FORMATS),
@@ -1901,11 +2003,13 @@ function chooseAutoStyles(theme, intent = {}, prompt = '', seed = '') {
   const categoryFormat = pickRng(rng, CATEGORY_STYLE_FORMATS);
   const channelFormat = pickRng(rng, CHANNEL_STYLE_FORMATS);
   const serverFormat = pickRng(rng, SERVER_STYLE_FORMATS);
-  const makeRecipe = (format) => ({
+  const makeRecipe = (format, allowCase = true) => ({
     emoji: palette.emoji,
     separator: palette.separator,
     suffix: palette.suffix,
-    case: pickRng(rng, [palette.case, 'normal', 'normal', 'lower', 'upper']),
+    case: allowCase
+      ? pickRng(rng, ['normal', 'normal', 'normal', palette.case === 'upper' ? 'lower' : palette.case, 'lower'])
+      : 'normal',
     format,
     palette: palette.key,
   });
@@ -1913,7 +2017,8 @@ function chooseAutoStyles(theme, intent = {}, prompt = '', seed = '') {
     roles: makeRecipe(roleFormat),
     categories: makeRecipe(categoryFormat),
     channels: makeRecipe(channelFormat),
-    serverName: makeRecipe(serverFormat),
+    // Un nom de serveur en minuscules ou en capitales casse l'identité du serveur.
+    serverName: makeRecipe(serverFormat, false),
   };
   return {
     roles: 'custom',
@@ -2100,9 +2205,35 @@ function suggestGuildName(botName, theme, style, custom = {}, recipe = null) {
   return `${base} • ${theme.label}`.slice(0, 100);
 }
 
+const ROLE_EMOJI_POOL = ['👑', '⚡', '🛡️', '🎫', '🤖', '✨', '🌟', '🎉', '🤝', '🎨', '📣', '🎓', '💎', '🔥', '🌿', '🪐', '🎵', '🧩', '💼', '🛠️', '📚', '🎮', '🌸', '🏆', '💜', '🎯', '🧠', '🛰️', '📌', '🔧'];
+const CATEGORY_EMOJI_POOL = ['🚀', '💬', '📌', '🎁', '🛠️', '🎫', '🔊', '📈', '🏆', '🌿', '🎨', '🪐', '🎧', '📚', '💼', '🧩', '🗂️', '🌙'];
+const CHANNEL_EMOJI_POOL = ['💬', '🌿', '🎯', '🧩', '📎', '🎨', '📚', '🎵', '🍿', '🧠', '☕', '🌍', '🔗', '📝', '🎲', '🪄', '📸', '🗺️', '💡', '🎬'];
+
+// Un même emoji ne doit pas se répéter d'un rôle à l'autre : on complète les
+// noms qui n'en ont pas avec une icône encore libre.
+function assignDistinctEmoji(items, pool) {
+  const used = new Set(items.map((item) => leadingNameEmoji(item.name)).filter(Boolean));
+  let cursor = 0;
+  return items.map((item) => {
+    if (leadingNameEmoji(item.name)) return item;
+    while (cursor < pool.length && used.has(pool[cursor])) cursor += 1;
+    const emoji = pool[cursor];
+    if (!emoji) return item;
+    used.add(emoji);
+    cursor += 1;
+    return { ...item, name: `${emoji} ${item.name}` };
+  });
+}
+
 function applyPlanStyles(plan, styles) {
   const cleanStyles = sanitizePlanStyles(styles);
   plan.styles = cleanStyles;
+  plan.roles = assignDistinctEmoji(plan.roles || [], ROLE_EMOJI_POOL);
+  plan.categories = assignDistinctEmoji(plan.categories || [], CATEGORY_EMOJI_POOL);
+  plan.categories = (plan.categories || []).map((category) => ({
+    ...category,
+    channels: assignDistinctEmoji(category.channels || [], CHANNEL_EMOJI_POOL),
+  }));
   plan.roles = (plan.roles || []).map((role) => ({
     ...role,
     name: styleRoleName(role.name, cleanStyles.roles, cleanStyles.custom, cleanStyles.recipes.roles),
@@ -2973,10 +3104,31 @@ function reconcileChannelRefs(plan) {
   };
 }
 
-export function buildServerPlan(prompt, { botName = 'KyllBot', serverName = '', styles = {}, styleSeed = '', existing = null } = {}) {
+export function findThemeByText(text) {
+  const value = normalize(text);
+  if (!value) return null;
+  let best = null;
+  let bestScore = 0;
+  for (const theme of THEMES) {
+    let score = 0;
+    for (const keyword of theme.keywords) {
+      const normalized = normalize(keyword);
+      if (!normalized || keywordIndex(value, normalized) < 0) continue;
+      score += GENERIC_THEME_WORDS.has(normalized) ? 1 : keyword.includes(' ') ? 3 : 2;
+    }
+    if (score > bestScore) {
+      best = theme;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+export function buildServerPlan(prompt, { botName = 'KyllBot', serverName = '', styles = {}, styleSeed = '', existing = null, theme: themeKey = '' } = {}) {
   const text = String(prompt || '').trim();
   const game = detectGame(text);
-  const theme = game ? THEMES.find((entry) => entry.key === 'gaming') || pickTheme(text) : pickTheme(text);
+  const forced = themeKey ? THEMES.find((entry) => entry.key === themeKey) : null;
+  const theme = forced || (game ? THEMES.find((entry) => entry.key === 'gaming') || pickTheme(text) : pickTheme(text));
   const explicitRoleNames = extractList(
     text,
     /(?:^|[\s,;:;])(?:r[ôo]les?|grades?)(?=\s|:|$)\s*(?::|=|sont|avec)?\s*([^.;\n]+?)(?=(?:,?\s*(?:et\s+)?(?:des\s+)?(?:salons?|vocaux?|cat[ée]gories?|commandes?|flux|automatisations?)\b)|[.;\n]|$)/i,
@@ -3097,31 +3249,34 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', serverName = '', 
     (name) => singularName(name),
   );
   const roleBudget = Math.min(40, Math.max(ROLE_LIMITS[scale] || ROLE_LIMITS.standard, requiredRoleNames.length + optionalRoles.length + 4));
-  const roles = padRoles(
-    dedupeBy(
-      [...essentialRoles, ...customRoles, ...catalogRoles, ...optionalRoles, ...themeRoles, ...gameRoles],
-      (role) => singularName(role.name),
-    ).slice(0, roleBudget),
+  const roles = trimRoles(
+    padRoles(
+      dedupeBy(
+        [...essentialRoles, ...customRoles, ...catalogRoles, ...optionalRoles, ...themeRoles, ...gameRoles],
+        (role) => singularName(role.name),
+      ).slice(0, roleBudget),
+      requested.roles,
+      theme,
+    ),
     requested.roles,
-    theme,
   );
   intent.requiredRoles = requiredRoleNames.slice(0, 40);
   intent.requested = requested;
 
   const variationRng = makeRng(hashString(`${styleSeed}|${text}|${theme.key}|${scale}|categories`));
-  const rawCategories = padPlanChannels(
-    limitPlanCategories(buildCategories(theme, game, explicitChannelNames, explicitCategories, variationRng), intent),
-    requested,
-    limits,
+  const rawCategories = limitPlanCategories(
+    buildCategories(theme, game, explicitChannelNames, explicitCategories, variationRng),
+    intent,
   );
   const styled = applyPlanStyles({ roles, categories: rawCategories }, autoStyles);
   const styledRoles = styled.roles;
   const cleanStyles = styled.styles || sanitizePlanStyles(autoStyles);
-  const categories = topUpChannels(
+  const categories = shapeChannels(
     trimCategoriesForRequest(styled.categories, plainText, wantsVoice),
     requested,
     limits,
     cleanStyles,
+    wantsVoice,
   );
   const memberRole = styledRoles.find((role) => plainName(role.name) === plainName(theme.member))?.name
     || styledRoles.find((role) => !(role.permissions || []).length)?.name

@@ -141,6 +141,8 @@ function builderDraft(botId) {
       deleteName: '',
       deleteError: '',
       deleteResult: null,
+      chat: [],
+      chatBusy: false,
     };
     BUILDER_DRAFTS.set(botId, draft);
   }
@@ -1327,35 +1329,88 @@ function builderActionLines(draft) {
   return lines;
 }
 
-function builderAiHtml(bot, plan, draft) {
-  const actions = builderActionLines(draft);
+function builderChatHistory(draft) {
+  return (draft.chat || [])
+    .filter((message) => message && message.text)
+    .slice(-12)
+    .map((message) => ({ role: message.role === 'ai' ? 'ai' : 'user', text: message.text }));
+}
+
+function builderChatSignature(draft) {
+  return (draft.chat || [])
+    .filter((message) => message.role === 'user')
+    .map((message) => message.text)
+    .join('|');
+}
+
+function builderPlanSummary(plan) {
+  if (!plan) return null;
+  return {
+    theme: plan.theme?.label || '',
+    roles: (plan.roles || []).map((role) => role.name),
+    channels: (plan.categories || []).flatMap((category) => (category.channels || []).map((channel) => channel.name)),
+  };
+}
+
+const BUILDER_CHAT_SUGGESTIONS = [
+  ['Plus de salons', 'Ajoute plus de salons'],
+  ['Moins de vocaux', 'Enlève des salons vocaux'],
+  ['Plus de rôles', 'Ajoute plus de rôles'],
+  ['Plus de commandes', 'Ajoute plus de commandes'],
+];
+
+function builderChatBubble(message) {
+  const isUser = message.role === 'user';
+  return `<div class="builder-chat-row ${isUser ? 'me' : 'ai'}">
+    ${isUser ? '' : '<span class="builder-chat-mini">🤖</span>'}
+    <div class="builder-chat-bubble">${builderAiText(message.text)}</div>
+  </div>`;
+}
+
+function builderChatHtml(bot, plan, draft) {
+  const messages = Array.isArray(draft.chat) ? draft.chat : [];
   const questions = Array.isArray(plan.questions) ? plan.questions : [];
-  return `<div class="builder-ai">
-    <div class="builder-ai-head">
-      <span class="builder-ai-avatar">🤖</span>
+  const suggestions = [
+    ...questions.map((question) => [question.label, question.add]),
+    ...BUILDER_CHAT_SUGGESTIONS,
+  ]
+    .filter(([label], index, list) => list.findIndex(([other]) => other === label) === index)
+    .slice(0, 6);
+  const announcement = plan.announcement
+    ? `<div class="builder-chat-card">
+        <small>📣 Message qui sera envoyé à tout le serveur</small>
+        <div class="builder-ai-bubble">${builderAiText(plan.announcement)}</div>
+      </div>`
+    : '';
+  return `<div class="builder-chat">
+    <div class="builder-chat-head">
+      <span class="builder-chat-avatar">🤖</span>
       <div>
-        <b>${esc(plan.botName || 'KyllBot')} · assistant de construction</b>
-        <small>Le message que le bot envoie à tout le serveur</small>
+        <b>${esc(plan.botName || 'KyllBot')} · on construit ton serveur ensemble</b>
+        <small>Parle normalement : l’assistant change les rôles, les salons et les commandes, puis te répond.</small>
       </div>
       <span class="pill green">IA</span>
     </div>
-    <div class="builder-ai-thread">
-      <div class="builder-ai-bubble">${builderAiText(plan.announcement)}</div>
+    <div class="builder-chat-thread" data-builder-chat-thread>
+      ${announcement}
+      ${messages.map(builderChatBubble).join('')}
       ${
-        actions.length
-          ? `<div class="builder-ai-bubble builder-ai-actions"><b>Actions réalisées</b><ul>${actions.map((line) => `<li>${esc(line)}</li>`).join('')}</ul></div>`
+        draft.chatBusy
+          ? `<div class="builder-chat-row ai"><span class="builder-chat-mini">🤖</span><div class="builder-chat-bubble typing"><i></i><i></i><i></i></div></div>`
           : ''
       }
-      <div class="builder-ai-bubble builder-ai-ask">${esc(plan.aiQuestion || 'Tu veux que j’ajuste quelque chose avant de construire ?')}</div>
     </div>
-    <div class="builder-ai-answers">
-      ${questions
+    <div class="builder-chat-chips">
+      ${suggestions
         .map(
-          (question) => `<button type="button" class="btn btn-ghost btn-sm" data-action="builder-ai-answer" data-id="${esc(bot.id)}" data-add="${esc(question.add)}">${esc(question.label)}</button>`,
+          ([label, text]) => `<button type="button" class="builder-chat-chip" data-action="builder-chat-chip" data-id="${esc(bot.id)}" data-text="${esc(text)}">${esc(label)}</button>`,
         )
         .join('')}
-      <button type="button" class="btn btn-ghost btn-sm" data-action="builder-ai-answer" data-id="${esc(bot.id)}" data-add="serveur complet">Version complète</button>
     </div>
+    <form class="builder-chat-form" data-form="builder-chat" data-bot="${esc(bot.id)}">
+      <input class="input" name="message" data-builder-chat-input maxlength="400" autocomplete="off" placeholder="Ex : ajoute des vocaux, moins de salons, thème anime…">
+      <button type="submit" class="btn btn-primary">Envoyer</button>
+    </form>
   </div>`;
 }
 
@@ -1503,6 +1558,8 @@ function builderPlanHtml(bot, plan, result, canBuild, syncError, content, conten
       </div>
     </div>
 
+    ${builderChatHtml(bot, plan, draft)}
+
     ${builderIntentHtml(plan.intent)}
     ${
       plan.existing && (plan.existing.channels || plan.existing.roles)
@@ -1551,7 +1608,7 @@ function builderPlanHtml(bot, plan, result, canBuild, syncError, content, conten
                   ? category.channels
                       .map(
                         (channel) => `<div class="builder-channel ${channel.type === 'voice' ? 'voice' : ''}" title="${esc(channel.topic || channel.name)}">
-                          <span class="builder-channel-ic">${channel.type === 'voice' ? '🔊' : '#'}</span>
+                          <span class="builder-channel-ic">${channel.type === 'voice' ? (/\p{Extended_Pictographic}/u.test(channel.name) ? '' : '🔊') : '#'}</span>
                           <span>${esc(channel.name)}</span>
                           ${channel.reused ? '<em class="builder-reuse" title="Déjà sur le serveur : sera réutilisé">♻</em>' : ''}
                           ${channel.access ? `<em>${esc(accessLabel[channel.access] || channel.access)}</em>` : ''}
@@ -1641,7 +1698,6 @@ function builderPlanHtml(bot, plan, result, canBuild, syncError, content, conten
       </div>
       <button class="btn btn-primary" data-action="builder-apply" data-id="${esc(bot.id)}" ${canBuild ? '' : 'disabled'}>${icon('zap')} Construire sur Discord</button>
     </div>
-    ${builderAiHtml(bot, plan, draft)}
     ${builderResultHtml(result, syncError, content, contentError, commandSyncError)}
     ${builderDeleteHtml(bot, draft, server)}
   </div>`;
@@ -3800,7 +3856,7 @@ async function runBuilderPreview(botId, { force = false } = {}) {
   if (values.prompt.length < 10) return false;
   const draft = builderDraft(botId);
   if (draft.previewing) return false;
-  const signature = builderPreviewSignature(values);
+  const signature = `${builderPreviewSignature(values)}::${builderChatSignature(draft)}`;
   if (!force && draft.plan && draft.previewSignature === signature) return false;
   const seq = ++BUILDER_PREVIEW_SEQ;
   draft.prompt = values.prompt;
@@ -3815,7 +3871,15 @@ async function runBuilderPreview(botId, { force = false } = {}) {
   try {
     const data = await api(`/api/bots/${botId}/server-builder/preview`, {
       method: 'POST',
-      body: JSON.stringify({ prompt: values.prompt, guildId: values.guildId, styles: values.styles, styleSeed: values.styleSeed, serverName: values.serverName, options: values.options }),
+      body: JSON.stringify({
+        prompt: values.prompt,
+        guildId: values.guildId,
+        styles: values.styles,
+        styleSeed: values.styleSeed,
+        serverName: values.serverName,
+        options: values.options,
+        history: builderChatHistory(draft),
+      }),
     });
     if (seq !== BUILDER_PREVIEW_SEQ) return false;
     draft.plan = data.plan;
@@ -3827,6 +3891,12 @@ async function runBuilderPreview(botId, { force = false } = {}) {
     draft.contentError = null;
     draft.commandSyncError = null;
     if (draft.serverNameAuto !== false && data.plan?.guildName) draft.serverName = data.plan.guildName;
+    const intro = data.plan?.chatIntro;
+    if (intro) {
+      const first = draft.chat[0];
+      if (first?.intro) first.text = intro;
+      else if (!draft.chat.length) draft.chat.push({ role: 'ai', text: intro, intro: true });
+    }
     saveBuilderStored(botId, draft);
     return true;
   } catch (error) {
@@ -3918,39 +3988,71 @@ onAction('builder-reroll-style', (el) => {
   toast('Nouveau style choisi : l’aperçu se régénère.', 'info');
 });
 
-function mergeBuilderPrompt(prompt, addition) {
-  let next = String(prompt || '');
-  if (/serveur|complet|petit/i.test(addition)) next = next.replace(/\b(?:serveur complet|petit serveur)\b/gi, '');
-  if (/salons?/i.test(addition)) {
-    next = next
-      .replace(/\d+\s*salons?\s*(?:dont|avec|et)?\s*\d+\s*vocaux?/gi, '')
-      .replace(/\d+\s*salons?/gi, '')
-      .replace(/\b(?:serveur complet|petit serveur)\b/gi, '');
-  }
-  if (/r[ôo]les?/i.test(addition)) next = next.replace(/\d+\s*r[ôo]les?/gi, '');
-  if (/vocaux?/i.test(addition)) next = next.replace(/\d+\s*vocaux?/gi, '');
-  const merged = `${next} ${addition}`
-    .replace(/\s{2,}/g, ' ')
-    .replace(/\b(?:et|avec|dont)(?:\s+(?:et|avec|dont))+\b/gi, 'et')
-    .replace(/\s+(?:et|avec|dont)\s*$/i, '')
-    .trim();
-  return merged.slice(0, 2000);
+function scrollBuilderChat() {
+  const thread = document.querySelector('[data-builder-chat-thread]');
+  if (thread) thread.scrollTop = thread.scrollHeight;
 }
 
-onAction('builder-ai-answer', (el) => {
-  const botId = el.dataset.id;
-  if (!botId) return;
+async function sendBuilderChat(botId, text) {
+  const message = String(text || '').trim();
+  if (!message) return;
+  const values = builderFormValues();
+  if (values.prompt.length < 10) {
+    toast('Décris d’abord ton serveur en quelques mots.', 'info');
+    document.querySelector('[data-builder-prompt]')?.focus();
+    return;
+  }
   const draft = builderDraft(botId);
-  const textarea = document.querySelector('[data-builder-prompt]');
-  const base = (textarea ? textarea.value : draft.prompt) || '';
-  const merged = mergeBuilderPrompt(base, el.dataset.add || '');
-  draft.prompt = merged;
-  draft.autoPreviewStarted = true;
-  if (textarea) textarea.value = merged;
-  const counter = document.querySelector('[data-builder-count]');
-  if (counter) counter.textContent = `${merged.length}/2000`;
-  saveBuilderStored(botId, draft);
-  scheduleBuilderPreview(botId, { immediate: true });
+  if (draft.chatBusy) return;
+  draft.prompt = values.prompt;
+  draft.serverName = values.serverName;
+  draft.guildId = values.guildId;
+  draft.chat.push({ role: 'user', text: message });
+  draft.chatBusy = true;
+  render();
+  scrollBuilderChat();
+  try {
+    const data = await api(`/api/bots/${botId}/server-builder/chat`, {
+      method: 'POST',
+      body: JSON.stringify({
+        prompt: values.prompt,
+        message,
+        history: builderChatHistory({ chat: draft.chat.slice(0, -1) }),
+        guildId: values.guildId,
+        styles: values.styles,
+        styleSeed: values.styleSeed || draft.styleSeed,
+        serverName: values.serverName,
+        options: values.options,
+        previous: builderPlanSummary(draft.plan),
+      }),
+    });
+    draft.plan = data.plan;
+    draft.previewSignature = `${builderPreviewSignature(values)}::${builderChatSignature(draft)}`;
+    if (draft.serverNameAuto !== false && data.plan?.guildName) draft.serverName = data.plan.guildName;
+    const intro = draft.chat[0];
+    if (intro?.intro && data.plan?.chatIntro) intro.text = data.plan.chatIntro;
+    draft.chat.push({ role: 'ai', text: data.reply });
+  } catch (error) {
+    draft.chat.push({ role: 'ai', text: `Je n’ai pas réussi : ${error.message}` });
+    toast(error.message, 'error');
+  } finally {
+    draft.chatBusy = false;
+    saveBuilderStored(botId, draft);
+    render();
+    scrollBuilderChat();
+  }
+}
+
+onAction('builder-chat-chip', (el) => {
+  void sendBuilderChat(el.dataset.id, el.dataset.text || '');
+});
+
+onForm('builder-chat', async (form, formData) => {
+  const text = String(formData.get('message') || '').trim();
+  if (!text) return;
+  const input = form.querySelector('[data-builder-chat-input]');
+  if (input) input.value = '';
+  await sendBuilderChat(form.dataset.bot, text);
 });
 
 onAction('builder-apply', (el) => {
@@ -3998,6 +4100,13 @@ onAction('builder-apply', (el) => {
       draft.content = data.content;
       draft.contentError = data.contentError;
       draft.commandSyncError = data.commandSyncError;
+      const report = builderActionLines(draft);
+      if (report.length) {
+        draft.chat.push({
+          role: 'ai',
+          text: `C’est construit sur Discord !\n\n${report.map((line) => `• ${line}`).join('\n')}`,
+        });
+      }
       await refresh();
       const contentCount = data.content
         ? ` ${data.content.commands.created} commande(s), ${data.content.flows.created} flux, ${data.content.automations.created} automatisation(s) et ${data.content.panels?.created || 0} panneau(x) ajoutés.`

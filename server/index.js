@@ -116,6 +116,7 @@ import {
 import { sanitizeScheduledMessage, scheduledMessageLabel } from './scheduled.js';
 import { generateServerPlan } from './ai-plan.js';
 import { filterServerPlan } from './server-builder.js';
+import { buildChatIntro, buildChatReply, composeChatPrompt, detectThemeChange } from './builder-chat.js';
 import {
   sanitizeSavedMessage,
   savedMessageHasEmbed,
@@ -2003,6 +2004,16 @@ app.delete(
   }),
 );
 
+function builderChatHistory(body) {
+  const raw = Array.isArray(body?.history) ? body.history.slice(-12) : [];
+  return raw
+    .map((entry) => ({
+      role: entry?.role === 'ai' ? 'ai' : 'user',
+      text: str(entry?.text, 600),
+    }))
+    .filter((entry) => entry.text);
+}
+
 function builderExistingFromBot(bot, guildId) {
   const discord = bot.discord || {};
   const servers = Array.isArray(discord.servers) && discord.servers.length ? discord.servers : discord.guildId ? [discord] : [];
@@ -2030,8 +2041,9 @@ app.post(
     const serverName = str(req.body?.serverName, 100);
     const options = builderOptionsFromBody(req.body);
     const existing = builderExistingFromBot(bot, guildId);
+    const history = builderChatHistory(req.body);
     const plan = filterServerPlan(
-      await generateServerPlan(prompt, {
+      await generateServerPlan(composeChatPrompt(prompt, history), {
         botName: bot.name,
         styles,
         serverName,
@@ -2042,8 +2054,52 @@ app.post(
       }),
       options,
     );
+    plan.chatIntro = buildChatIntro(plan);
     delete plan.existingKeys;
     res.json({ plan, guildId, existing });
+  }),
+);
+
+app.post(
+  '/api/bots/:id/server-builder/chat',
+  requireAuth,
+  wrap(async (req, res) => {
+    const ws = getWorkspace(req.user.id);
+    const bot = findOr404(ws.bots, req.params.id, 'Bot');
+    const prompt = str(req.body?.prompt, 2000);
+    if (prompt.length < 10) throw bad('Décris ton serveur en quelques mots avant de discuter avec l’assistant.');
+    const message = str(req.body?.message, 600).trim();
+    if (message.length < 2) throw bad('Écris un message pour l’assistant.');
+    const guildId = str(req.body?.guildId, 30);
+    if (guildId && !/^\d{17,20}$/.test(guildId)) throw bad('Choisis un serveur Discord valide.');
+    const styles = req.body?.styles && typeof req.body.styles === 'object' ? req.body.styles : {};
+    const styleSeed = str(req.body?.styleSeed, 80);
+    const serverName = str(req.body?.serverName, 100);
+    const options = builderOptionsFromBody(req.body);
+    const existing = builderExistingFromBot(bot, guildId);
+    const history = builderChatHistory(req.body);
+    const effectivePrompt = composeChatPrompt(prompt, [...history, { role: 'user', text: message }]);
+    const plan = filterServerPlan(
+      await generateServerPlan(effectivePrompt, {
+        botName: bot.name,
+        styles,
+        serverName,
+        styleSeed,
+        existing,
+        theme: detectThemeChange(message),
+        cacheKey: `${req.user.id}:${bot.id}:chat:${aiCacheTag(ws)}`,
+        ai: workspaceAIConfig(ws),
+      }),
+      options,
+    );
+    plan.chatIntro = buildChatIntro(plan);
+    const reply = buildChatReply({
+      message,
+      plan,
+      previous: req.body?.previous && typeof req.body.previous === 'object' ? req.body.previous : null,
+    });
+    delete plan.existingKeys;
+    res.json({ reply, plan, guildId, existing });
   }),
 );
 
