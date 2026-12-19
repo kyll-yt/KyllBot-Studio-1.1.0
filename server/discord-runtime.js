@@ -33,6 +33,17 @@ import { aiHistoryKey, appendAIConversation, readAIHistory, rememberAIMessage } 
 import { decryptSecret } from './secrets.js';
 import { safeFetch } from './url-safety.js';
 import { activeDiscordServer, itemMatchesGuild, resolveDiscordServer, scopedServerId, upsertDiscordServer } from './discord.js';
+import {
+  SCRIPT_EVENT_NAMES,
+  clearScriptTimers,
+  findEventScripts,
+  findMessageScripts,
+  findScriptForCommand,
+  findTaskScripts,
+  runScript,
+  scriptCommands,
+  scriptMeta,
+} from './scripts-runtime.js';
 import { savedMessageHasEmbed } from './messages.js';
 import { POLL_MAX_OPTIONS, castPollVote, pollExpired, pollPayload, prunePolls } from './polls.js';
 import { SIGNUP_MAX_OPTIONS, closeSignup, findSignup, isFreeTextVariant, pruneSignups, setSignupAnswer, setSignupNote, signupFreeTextPick, signupInfoPayload, signupPageOf, signupPages, signupPayload, signupPostOwner, signupPostPayload, signupPostTitle, signupVars } from './signups.js';
@@ -577,6 +588,7 @@ function ensureRuntime(botId) {
       deletions: new Map(),
       joins: new Map(),
       ticketPanelsSent: new Set(),
+      scriptTasks: [],
       raidLockUntil: 0,
       lastRepairAt: null,
     };
@@ -5104,6 +5116,11 @@ async function handleInteraction(botId, interaction) {
         normalizeCommandName(flow.trigger?.command) === commandName &&
         itemMatchesGuild(bot, flow, interaction.guildId),
     );
+    const slashScript = findScriptForCommand(bot, commandName);
+    if (slashScript) {
+      await runSlashScript(botId, bot, slashScript, interaction, { guild, channel, member });
+      return;
+    }
     if (!command && !slashFlows.length) {
       await interaction.reply({ content: 'Cette commande n’est pas active sur ce serveur.', ephemeral: true });
       return;
@@ -6887,6 +6904,8 @@ async function handleMessage(botId, message) {
     }
   }
 
+  await runMessageScripts(botId, bot, message, { guild, channel, member });
+
   await runTriggeredFlows({ bot, ws, type: 'keyword', guild, member, channel, message, interaction: null });
 }
 
@@ -7012,6 +7031,173 @@ async function handleReaction(botId, reaction, user) {
   });
 }
 
+/* Codage : exécution des scripts enregistrés dans le studio               */
+/* ------------------------------------------------------------------ */
+
+function scriptLog(runtime, name) {
+  return (message) => log(runtime, 'info', `Script « ${name} » : ${message}`);
+}
+
+async function runSlashScript(botId, bot, script, interaction, { guild, channel, member }) {
+  const runtime = ensureRuntime(botId);
+  const label = script.name || 'script';
+  try {
+    await runScript({
+      botId,
+      bot,
+      script,
+      client: runtime.client,
+      guild,
+      channel,
+      extra: { interaction, member },
+      log: scriptLog(runtime, label),
+    });
+    if (!interaction.replied && !interaction.deferred) {
+      await interaction.reply({ content: 'Script exécuté.', ephemeral: true }).catch(() => {});
+    }
+  } catch (error) {
+    log(runtime, 'error', `Script « ${label} » : ${error.message}`);
+    const payload = { content: `Erreur du script « ${label} » : ${error.message}`, ephemeral: true };
+    if (interaction.deferred && !interaction.replied) await interaction.editReply(payload).catch(() => {});
+    else if (!interaction.replied) await interaction.reply(payload).catch(() => {});
+  }
+}
+
+async function runMessageScripts(botId, bot, message, { guild, channel, member }) {
+  const scripts = findMessageScripts(bot, message.content);
+  if (!scripts.length) return;
+  const runtime = ensureRuntime(botId);
+  for (const script of scripts) {
+    const label = script.name || 'script';
+    try {
+      await runScript({
+        botId,
+        bot,
+        script,
+        client: runtime.client,
+        guild,
+        channel,
+        extra: { message, member },
+        log: scriptLog(runtime, label),
+      });
+    } catch (error) {
+      log(runtime, 'error', `Script « ${label} » : ${error.message}`);
+    }
+  }
+}
+
+async function runEventScripts(botId, eventName, args) {
+  const context = getBotContext(botId);
+  if (!context) return;
+  const scripts = findEventScripts(context.bot, eventName);
+  if (!scripts.length) return;
+  const runtime = ensureRuntime(botId);
+  const [first, second] = args;
+  let guild = null;
+  let channel = null;
+  let extra = {};
+  if (eventName === 'guildMemberAdd' || eventName === 'guildMemberRemove') {
+    guild = first?.guild || null;
+    extra = { member: first };
+  } else if (eventName === 'guildMemberUpdate') {
+    guild = second?.guild || null;
+    extra = { oldMember: first, member: second };
+  } else if (eventName === 'messageDelete') {
+    guild = first?.guild || null;
+    channel = first?.channel || null;
+    extra = { message: first };
+  } else if (eventName === 'messageUpdate') {
+    guild = second?.guild || null;
+    channel = second?.channel || null;
+    extra = { message: second, oldMessage: first };
+  } else if (eventName === 'voiceStateUpdate') {
+    guild = second?.guild || null;
+    channel = second?.channel || null;
+    extra = { oldState: first, newState: second };
+  }
+  for (const script of scripts) {
+    const label = script.name || 'script';
+    try {
+      await runScript({
+        botId,
+        bot: context.bot,
+        script,
+        client: runtime.client,
+        guild,
+        channel,
+        extra,
+        log: scriptLog(runtime, label),
+      });
+    } catch (error) {
+      log(runtime, 'error', `Script « ${label} » : ${error.message}`);
+    }
+  }
+}
+
+function stopScriptTasks(botId) {
+  const runtime = runtimes.get(botId);
+  if (!runtime) return;
+  for (const timer of runtime.scriptTasks || []) clearInterval(timer);
+  runtime.scriptTasks = [];
+  clearScriptTimers(botId);
+}
+
+function startScriptTasks(botId, bot, client) {
+  stopScriptTasks(botId);
+  const runtime = ensureRuntime(botId);
+  const messageScripts = (bot.scripts || []).filter((script) => script.mode === 'message' && script.enabled !== false);
+  if (messageScripts.length && !(runtime.intents || []).includes('MessageContent')) {
+    log(runtime, 'warn', 'Scripts de message : active l’intent « Message Content » sur le portail Discord, sinon le bot ne voit pas le texte des messages.');
+  }
+  const scripts = findTaskScripts(bot);
+  if (!scripts.length) return;
+  const guilds = [...client.guilds.cache.values()].slice(0, 20);
+  for (const script of scripts) {
+    const minutes = Math.max(1, Number(scriptMeta(script).every) || 30);
+    for (const guild of guilds) {
+      const timer = setInterval(async () => {
+        const live = getBotContext(botId);
+        if (!live) return;
+        const fresh = (live.bot.scripts || []).find((entry) => entry.id === script.id);
+        if (!fresh || fresh.enabled === false) return;
+        const label = fresh.name || 'script';
+        try {
+          await runScript({
+            botId,
+            bot: live.bot,
+            script: fresh,
+            client,
+            guild,
+            channel: null,
+            log: scriptLog(runtime, label),
+          });
+        } catch (error) {
+          log(runtime, 'error', `Script « ${label} » : ${error.message}`);
+        }
+      }, minutes * 60000);
+      timer.unref?.();
+      runtime.scriptTasks.push(timer);
+    }
+  }
+  log(runtime, 'info', `${scripts.length} tâche(s) de script démarrée(s) toutes les ${scripts.map((script) => scriptMeta(script).every).join(', ')} min.`);
+}
+
+// Appelé quand un script est ajouté, modifié ou supprimé : le bot en ligne
+// reprend les tâches et republie ses commandes sans redémarrage.
+export async function refreshScripts(botId) {
+  const context = getBotContext(botId);
+  if (!context) return;
+  const runtime = ensureRuntime(botId);
+  if (runtime.status !== 'online' || !runtime.client) return;
+  startScriptTasks(botId, context.bot, runtime.client);
+  try {
+    await syncBotCommands(botId);
+    log(runtime, 'info', 'Commandes des scripts republiées sur Discord.');
+  } catch (error) {
+    log(runtime, 'warn', `Commandes des scripts non republiées : ${error.message}`);
+  }
+}
+
 function attachHandlers(client, botId) {
   const runtime = ensureRuntime(botId);
   const safe = (handler, label) => (...args) =>
@@ -7090,6 +7276,7 @@ function attachHandlers(client, botId) {
       runtime.warning = `Connexion OK, mais synchronisation des commandes impossible : ${error.message}`;
       log(runtime, 'warn', runtime.warning);
     }
+    startScriptTasks(botId, context.bot, client);
   });
   client.on(Events.ShardDisconnect, (event) => {
     runtime.status = 'error';
@@ -7128,6 +7315,9 @@ function attachHandlers(client, botId) {
   client.on(Events.ChannelDelete, safe((channel) => handleChannelDelete(botId, channel), 'Salon supprimé'));
   client.on(Events.GuildRoleDelete, safe((role) => handleRoleDelete(botId, role), 'Rôle supprimé'));
   client.on(Events.MessageReactionAdd, safe((reaction, user) => handleReaction(botId, reaction, user), 'Réaction'));
+  for (const eventName of SCRIPT_EVENT_NAMES) {
+    client.on(eventName, safe((...args) => runEventScripts(botId, eventName, args), `Script ${eventName}`));
+  }
 }
 
 export async function stopBot(botId) {
@@ -7148,6 +7338,7 @@ export async function stopBot(botId) {
     await runtime.client.destroy().catch(() => {});
   }
   runtime.client = null;
+  stopScriptTasks(botId);
   runtime.status = 'offline';
   runtime.tag = null;
   runtime.userId = null;
@@ -7257,6 +7448,10 @@ function commandList(bot, serverId) {
     const name = normalizeCommandName(flow.trigger?.command);
     if (!name || commands.has(name)) continue;
     commands.set(name, { name, description: String(flow.description || flow.name || 'Flux KyllBot').slice(0, 100) });
+  }
+  for (const script of scriptCommands(bot)) {
+    if (commands.has(script.name)) continue;
+    commands.set(script.name, script);
   }
   return [...commands.values()];
 }

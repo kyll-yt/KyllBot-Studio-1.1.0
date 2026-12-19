@@ -359,6 +359,18 @@ function pickWord(text, patterns) {
   return '';
 }
 
+// « le bot répond salut quand… » → « salut » : on coupe au premier mot
+// de liaison pour ne pas recopier toute la phrase dans la réponse.
+const REPLY_STOP = /["»”']|\s(?:quand|si|lorsque|le|la|les|un|une|des|du|de|dans|pour|avec|et|puis|mais|sur|au|aux|à|qui|que|car|donc|tout|tous|toute|toutes|mon|ma|mes|ton|ta|tes|son|sa|ses|ce|cette|ces|notre|nos|votre|vos|leur|leurs|il|elle|on|je|tu|nous|vous|moi|toi|lui|en|y|ne|pas|très)(?=\s|$|[.,!?;:])/i;
+
+function pickReplyText(text) {
+  const match = String(text || '').match(/\br[ée]pond(?:s|re|ent)?\s+(?:avec\s+|par\s+|juste\s+)?(.{2,80})/i);
+  if (!match) return '';
+  const raw = match[1].trim().replace(/^["«“']/, '');
+  const stop = raw.search(REPLY_STOP);
+  return (stop > 0 ? raw.slice(0, stop) : raw).trim().replace(/[.!?,;:]+$/, '').trim();
+}
+
 export function parseCodingRequest(raw, answers = {}) {
   const text = String(raw || '');
   // Le texte entre guillemets est le contenu du message, pas une consigne :
@@ -400,8 +412,8 @@ export function parseCodingRequest(raw, answers = {}) {
   else if (/modifi[^\s]*\s*(?:un\s+)?message|message\s+modifi|édit/.test(lower)) event = 'messageUpdate';
   else if (/vocal|voice/.test(lower)) event = 'voiceStateUpdate';
 
-  const keyword = pickWord(text, [/\b(?:dit|écrit|envoie|tape|contient|commence par)\s+(?:le mot\s+)?["«]?([a-z0-9_-]{2,32})/i]) || quoted;
-  const answerText = pickWord(text, [/\br[ée]pond(?:s|re)?\s+(?:avec\s+|par\s+|juste\s+)?["«]?([^"»]{2,60})/i]) || quoted;
+  const keyword = pickWord(text, [/(?:^|[\s,;:])(?:dit|écrit|envoie|tape|contient|commence par)\s+(?:le mot\s+)?["«]?([a-z0-9_-]{2,32})/i]) || quoted;
+  const answerText = pickReplyText(text) || quoted;
   const emoji = (text.match(/\p{Extended_Pictographic}/u) || [])[0] || '✅';
 
   return { text, lower, commandName, salon, role, quoted, answerText, emoji, ms, every, event, keyword };

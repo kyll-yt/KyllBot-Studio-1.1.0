@@ -158,6 +158,22 @@ function codeModePicker(bot) {
   </div>`;
 }
 
+// Un script ne tourne que si le bot est connecté ; les messages ont besoin
+// de l'intent privilégié « Message Content ».
+function codeScriptWarnings(bot, mode) {
+  const runtime = bot?.runtime || {};
+  const notes = [];
+  if (runtime.status !== 'online') {
+    notes.push('Le bot n’est pas connecté : le script ne tournera pas tant que tu n’as pas cliqué sur Connecter.');
+  }
+  const intents = Array.isArray(runtime.intents) ? runtime.intents : [];
+  if (mode === 'message' && intents.length && !intents.includes('MessageContent')) {
+    notes.push('Pour lire les messages, active l’intent « Message Content » sur le portail Discord, puis reconnecte le bot.');
+  }
+  if (!notes.length) return '';
+  return `<div class="code-warnings">${notes.map((note) => `<p>⚠️ ${esc(note)}</p>`).join('')}</div>`;
+}
+
 function codeEditorPanel(bot, entry) {
   const draft = entry.draft;
   const mode = codeMode(draft.mode);
@@ -198,6 +214,7 @@ function codeEditorPanel(bot, entry) {
         <b>Disponible dans execute() :</b> <code>${esc(mode.context)}</code>
         <span>Le studio vérifie la syntaxe et garde le script : il tourne sur ton bot, jamais sur le site.</span>
       </div>
+      ${codeScriptWarnings(bot, draft.mode)}
       <textarea class="code-editor" data-code-source spellcheck="false" autocomplete="off" wrap="off">${esc(draft.code)}</textarea>
       <div class="code-toolbar">
         <button class="btn btn-ghost btn-sm" data-action="code-check" data-id="${esc(bot.id)}">${icon('shield')} Vérifier le code</button>
@@ -422,6 +439,7 @@ onForm('code-ai', async (form, formData) => {
     entry.chat.push({ role: 'assistant', text: result.reply || 'Voici le script.' });
     if (result.code) {
       entry.draft.code = result.code;
+      if (!entry.draft.name.trim()) entry.draft.name = asked.slice(0, 60);
       const textarea = document.querySelector(`[data-code-editor="${bot.id}"] [data-code-source]`);
       if (textarea) textarea.value = result.code;
     }
@@ -437,6 +455,21 @@ onForm('code-ai', async (form, formData) => {
     entry.aiBusy = false;
     render();
   }
+});
+
+// Le studio se redessine quand le serveur envoie une mise à jour : on garde la
+// saisie dans le brouillon pour ne pas perdre le nom ou le code en cours.
+document.addEventListener('input', (event) => {
+  const root = event.target.closest('[data-code-editor]');
+  if (!root) return;
+  const bot = state.ws?.bots?.find((entry) => entry.id === root.dataset.codeEditor);
+  const draft = bot ? CODE_STATE.get(bot.id)?.draft : null;
+  if (!draft) return;
+  const field = event.target;
+  if (field.matches('[data-code-name]')) draft.name = field.value.slice(0, 80);
+  else if (field.matches('[data-code-trigger]')) draft.trigger = field.value.slice(0, 80);
+  else if (field.matches('[data-code-description]')) draft.description = field.value.slice(0, 240);
+  else if (field.matches('[data-code-source]')) draft.code = field.value;
 });
 
 document.addEventListener('change', (event) => {

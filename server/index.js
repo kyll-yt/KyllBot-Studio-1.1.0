@@ -73,6 +73,7 @@ import {
   runAutomationTrigger,
   runChecklistBranch,
   listBotMembers,
+  refreshScripts,
   runFlowBlockNow,
   sendBotDirectMessage,
   sendSavedMessageNow,
@@ -2249,6 +2250,7 @@ app.post(
     pushActivity(ws, 'bot', `Script « ${script.name} » ajouté à ${bot.name}`);
     recordEvent(ws, 'script.created', { botId: bot.id, scriptId: script.id });
     persist();
+    refreshScripts(bot.id).catch(() => {});
     res.status(201).json({ script, check, bot: publicBot(bot) });
   }),
 );
@@ -2268,6 +2270,7 @@ app.patch(
     }
     Object.assign(script, next, { updatedAt: new Date().toISOString() });
     persist();
+    refreshScripts(bot.id).catch(() => {});
     res.json({ script, check, bot: publicBot(bot) });
   }),
 );
@@ -2281,6 +2284,7 @@ app.delete(
     findOr404(ensureBotScripts(bot), req.params.scriptId, 'Script');
     bot.scripts = bot.scripts.filter((entry) => entry.id !== req.params.scriptId);
     persist();
+    refreshScripts(bot.id).catch(() => {});
     res.json({ ok: true, bot: publicBot(bot) });
   }),
 );
