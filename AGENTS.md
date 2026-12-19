@@ -6,9 +6,9 @@
 - Pas de framework de test : utiliser `node --check <fichier>` et de petits scripts `.mjs` jetables.
 
 ## Version affichée (règle)
-- La version affichée reste **1.1.6** : `package.json`, `package-lock.json`, `APP_VERSION` (core.js), badges `index.html` et nom de cache `sw.js`.
-- Ne jamais incrémenter le numéro sans demande explicite de l'utilisateur. Pour forcer un rafraîchissement du navigateur, changer seulement le suffixe du cache (`-live-AAAAMMJJ-N`) et garder `1.1.6`.
-- `APP_CHANGELOG` garde une seule entrée `1.1.6` : les nouveautés s'y ajoutent, sans créer de version 1.1.7+.
+- La version affichée est **1.1.7** (demandée explicitement le 2026-12-02) : `package.json`, `package-lock.json`, `APP_VERSION` (core.js), badges `index.html`/`login.html`/`app.html`, `sw.js` et `checklists.js`.
+- Ne jamais incrémenter le numéro sans demande explicite de l'utilisateur. Pour forcer un rafraîchissement du navigateur, changer seulement le suffixe du cache (`-live-AAAAMMJJ-N`) et garder `1.1.7`.
+- `APP_CHANGELOG` : ajouter les nouveautés à l'entrée de la version courante, sans créer de version suivante.
 
 ## Salons dans les listes de choix (règle)
 - Les sélecteurs (flux, automatisations, messages, datalists) ne listent **que** les salons réels de Discord (ID neige via `discordChannelBuckets`). Les salons internes du studio (presets, modèle, construction automatique) n'apparaissent jamais comme choix.
@@ -388,3 +388,18 @@ Champ `postNext` du bloc inscription (`sanitizeFlow`, `runFlow`, éditeur, résu
 ### Catégories dans les sélecteurs
 - `flowDiscord().categories` (views-flows.js) part de la liste synchronisée `bot.discord.categories` puis ajoute celles des salons : les catégories **vides** restent donc proposées. Même règle dans `automationFieldControl` (views-bots.js).
 - Limites réelles : plan de serveur mini 6 / standard 12 / full 50 catégories (`server/server-builder.js`, `MAX_CATEGORIES = 50`), menus Discord 25 options. Aucune limite de 5.
+
+## Statistiques en direct (1.1.7)
+- `GET /api/stats` renvoie `{ stats, credits, dailyReward, bots[] }` (payload léger, `no-store`).
+- `startStatsPoll()` dans `core.js` (appelé à la fin de `bootstrap()`) interroge `/api/stats` toutes les 30 s et au retour d'onglet ; re-render seulement sur `dashboard`, `stats`, `bots` et jamais si une modale est ouverte.
+
+## Onglet Serveurs (1.1.7)
+- Le panneau « Serveur des commandes » vit dans l'onglet `servers` (`viewBotServers` / `botServersPanel`).
+- L'onglet Commandes n'affiche plus qu'un bandeau compact `botServerSummary` (serveur actif + bouton vers Serveurs).
+
+## Listes prêtes à l'emploi repliées
+- `commandPresetGrid` et `automationPresetGrid` sont des `<details>` fermés par défaut : les blocs déjà installés restent visibles sans défilement.
+- `AUTOMATION_PRESETS` contient 35 modèles répartis sur les 12 types de `AUTOMATION_TYPES`.
+
+## Runtime bot et JSON
+- `getBotRuntime()` construit une **liste blanche** de champs : ne jamais y remettre un spread de `runtime` (contient `client` et `uptimeTimer`, circulaires → `JSON.stringify` casse `/api/me`).

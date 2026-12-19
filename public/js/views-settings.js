@@ -986,6 +986,7 @@ async function bootstrap() {
   state.route = parseHash();
   updateChrome();
   render();
+  startStatsPoll();
 
   window.addEventListener('hashchange', () => {
     closeModal();

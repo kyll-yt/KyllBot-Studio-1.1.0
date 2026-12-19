@@ -1499,6 +1499,34 @@ app.get('/api/me', (req, res) => {
   }
 });
 
+app.get('/api/stats', (req, res) => {
+  const user = userFromRequest(req);
+  if (!user) return res.status(401).json({ error: 'Non authentifié.' });
+  try {
+    const ws = getWorkspace(user.id);
+    res.set('Cache-Control', 'no-store');
+    res.json({
+      at: new Date().toISOString(),
+      stats: computeStats(ws),
+      credits: Number(ws.credits) || 0,
+      dailyReward: dailyRewardStatus(ws),
+      bots: ws.bots.map((bot) => {
+        const runtime = getBotRuntime(bot.id);
+        return {
+          id: bot.id,
+          status: runtime.status,
+          uptime: botUptimeSummary(bot),
+          uses: (bot.commands || []).reduce((total, command) => total + (command.uses || 0), 0),
+          lastSyncAt: runtime.lastSyncAt,
+        };
+      }),
+    });
+  } catch (error) {
+    console.error('[api/stats]', error);
+    res.status(500).json({ error: `Statistiques indisponibles : ${error.message}` });
+  }
+});
+
 app.get('/api/diag', (req, res) => {
   const user = userFromRequest(req);
   if (!user) return res.status(401).json({ error: 'Non authentifié.' });

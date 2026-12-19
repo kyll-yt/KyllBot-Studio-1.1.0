@@ -4,9 +4,23 @@
 /* état & utilitaires                                                  */
 /* ------------------------------------------------------------------ */
 
-const APP_VERSION = '1.1.6';
+const APP_VERSION = '1.1.7';
 
 const APP_CHANGELOG = [
+  {
+    version: '1.1.7',
+    date: '2026-12-02',
+    title: 'Serveurs séparés, 35 automatisations et stats en direct',
+    items: [
+      'Nouvel onglet « Serveurs » : chaque serveur Discord se choisit au même endroit, et les commandes restent propres à ce serveur.',
+      'Les listes « Actions prêtes à l’emploi » et « Automatisations prêtes à l’emploi » sont repliées : tes blocs déjà en place sont visibles tout de suite, sans faire défiler.',
+      '35 automatisations prêtes à configurer (accueil, autorole, niveaux, tickets, modération, anti-spam, anti-raid, bouclier anti-bots, réparation, logs, rappels).',
+      'Les statistiques se rafraîchissent toutes les 30 secondes : commandes exécutées, crédits, temps de connexion des bots.',
+      'Nouvelle adresse /api/stats pour un rafraîchissement léger, sans recharger tout le studio.',
+      'Correction : le studio ne bloque plus quand un bot est connecté (sérialisation du runtime).',
+      'Veille : message « veille inactive » retiré et ping renforcé pour rester actif 24h/24.',
+    ],
+  },
   {
     version: '1.1.6',
     date: '2026-11-21',
@@ -577,6 +591,40 @@ function applyAppearance() {
     }
   }
   syncDemoBanner();
+}
+
+const STATS_POLL_MS = 30000;
+const STATS_ROUTES = new Set(['dashboard', 'stats', 'bots']);
+
+function startStatsPoll() {
+  if (window.__statsPollStarted) return;
+  window.__statsPollStarted = true;
+  const tick = async () => {
+    if (document.hidden) return;
+    try {
+      const data = await api('/api/stats', { quiet: true });
+      if (data.stats) state.stats = data.stats;
+      if (state.billing) {
+        if (typeof data.credits === 'number') state.billing.credits = data.credits;
+        if (data.dailyReward) state.billing.dailyReward = data.dailyReward;
+      }
+      for (const info of data.bots || []) {
+        const bot = state.ws?.bots?.find((entry) => entry.id === info.id);
+        if (!bot) continue;
+        bot.uptime = info.uptime;
+        bot.lastSyncAt = info.lastSyncAt || bot.lastSyncAt;
+        if (bot.runtime) bot.runtime.status = info.status;
+      }
+      state.statsAt = data.at;
+      if (STATS_ROUTES.has(state.route?.name) && !document.querySelector('dialog[open]')) render();
+    } catch {
+      /* le prochain tick réessaie */
+    }
+  };
+  setInterval(tick, STATS_POLL_MS);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) tick();
+  });
 }
 
 function syncDemoBanner() {

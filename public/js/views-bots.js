@@ -720,13 +720,320 @@ const AUTOMATION_PRESETS = [
     },
   },
   {
-    id: 'rappels-formation',
-    type: 'reminders',
-    label: 'Rappels de formation',
-    description: 'Envoie un rappel chaque lundi matin dans #annonces.',
+    id: 'welcome-sobre',
+    type: 'welcome',
+    label: 'Accueil sobre',
+    description: 'Un message court et propre, sans emoji, pour les serveurs pro.',
+    icon: 'userPlus',
+    tone: 'cyan',
+    config: {
+      channel: '#bienvenue',
+      message: 'Bienvenue {user} sur {server}. Prends connaissance des règles, puis présente-toi.',
+    },
+  },
+  {
+    id: 'welcome-pro',
+    type: 'welcome',
+    label: 'Accueil VIP',
+    description: 'Accueil détaillé avec étapes d’arrivée et catégorie dédiée.',
+    icon: 'userPlus',
+    tone: 'violet',
+    config: {
+      channel: '#arrivées',
+      category: 'Accueil',
+      message: 'Salut {user} ! 👋\n1️⃣ Lis #règles\n2️⃣ Présente-toi dans #présentations\n3️⃣ Choisis tes rôles dans #rôles\nÀ très vite sur **{server}** !',
+    },
+  },
+  {
+    id: 'autorole-vip',
+    type: 'autorole',
+    label: 'Rôles par défaut',
+    description: 'Attribue Membre et Notifications dès l’arrivée.',
+    icon: 'shield',
+    tone: 'green',
+    config: { roles: ['Membre', 'Notifications'], category: 'Arrivées' },
+  },
+  {
+    id: 'autorole-boost',
+    type: 'autorole',
+    label: 'Rôle booster',
+    description: 'Récompense les boosters avec un rôle dédié.',
+    icon: 'award',
+    tone: 'amber',
+    config: { roles: ['Booster'] },
+  },
+  {
+    id: 'niveaux-express',
+    type: 'levels',
+    label: 'Niveaux express',
+    description: 'XP rapide (25 par message) et annonce dans #niveaux.',
+    icon: 'zap',
+    tone: 'violet',
+    config: { channel: '#niveaux', xpPerMessage: 25 },
+  },
+  {
+    id: 'niveaux-calme',
+    type: 'levels',
+    label: 'Niveaux tranquilles',
+    description: 'XP lent (8 par message) pour les serveurs bavards.',
     icon: 'clock',
     tone: 'cyan',
-    config: { channel: '#annonces', cron: 'lundi 09:00' },
+    config: { channel: '#niveaux', xpPerMessage: 8 },
+  },
+  {
+    id: 'tickets-simple',
+    type: 'ticketPanel',
+    label: 'Tickets simple',
+    description: 'Un seul ticket par membre, panneau discret dans #support.',
+    icon: 'ticket',
+    tone: 'violet',
+    config: {
+      channel: '#support',
+      category: 'Support',
+      panelTitle: '🎫 Besoin d’aide ?',
+      panelMessage: 'Clique sur le bouton ci-dessous pour ouvrir un ticket privé avec le staff.',
+      buttonLabel: 'Ouvrir un ticket',
+      maxOpen: 1,
+    },
+  },
+  {
+    id: 'tickets-avance',
+    type: 'ticketPanel',
+    label: 'Tickets avancé',
+    description: 'Staff et rôles interdits définis, logs et jusqu’à 3 tickets ouverts.',
+    icon: 'ticket',
+    tone: 'pink',
+    config: {
+      channel: '#support',
+      category: 'Support',
+      staffRoles: ['Staff', 'Modérateur'],
+      deniedRoles: ['Muted'],
+      logChannel: '#logs-tickets',
+      panelTitle: '🎫 Support',
+      panelMessage: 'Choisis le bouton ci-dessous, un salon privé sera créé pour toi.',
+      buttonLabel: 'Contacter le staff',
+      namePrefix: 'ticket',
+      maxOpen: 3,
+    },
+  },
+  {
+    id: 'moderation-express',
+    type: 'moderation',
+    label: 'Modération express',
+    description: 'Journalisation des sanctions et blocage du spam.',
+    icon: 'shield',
+    tone: 'pink',
+    config: { channel: '#logs', category: 'Modération', antiSpam: true },
+  },
+  {
+    id: 'moderation-discrete',
+    type: 'moderation',
+    label: 'Modération discrète',
+    description: 'Journalise tout, sans bloquer automatiquement.',
+    icon: 'alert',
+    tone: 'cyan',
+    config: { channel: '#logs-modération', antiSpam: false },
+  },
+  {
+    id: 'antispam-strict',
+    type: 'antiSpam',
+    label: 'Anti-spam strict',
+    description: 'Sanction dès 3 messages trop rapides.',
+    icon: 'zap',
+    tone: 'pink',
+    config: { threshold: 3, channel: '#général' },
+  },
+  {
+    id: 'antispam-souple',
+    type: 'antiSpam',
+    label: 'Anti-spam souple',
+    description: 'Tolérant (8 messages), pour les serveurs actifs.',
+    icon: 'zap',
+    tone: 'green',
+    config: { threshold: 8, channel: '#général' },
+  },
+  {
+    id: 'automod-liens',
+    type: 'autoMod',
+    label: 'Anti-liens & pubs',
+    description: 'Bloque liens, invitations et faux Nitro, sans toucher aux majuscules.',
+    icon: 'shield',
+    tone: 'amber',
+    config: {
+      blockLinks: true,
+      blockInvites: true,
+      blockNitro: true,
+      blockCaps: false,
+      blockMentions: true,
+      maxMentions: 8,
+      action: 'delete',
+      warnMessage: 'Les liens et publicités sont interdits ici.',
+      exemptRoles: ['Modérateur', 'Administrateur'],
+      logChannel: '#logs',
+    },
+  },
+  {
+    id: 'automod-zen',
+    type: 'autoMod',
+    label: 'AutoMod zen',
+    description: 'Filtre uniquement le zalgo, les emojis en rafale et les répétitions.',
+    icon: 'shield',
+    tone: 'cyan',
+    config: {
+      blockZalgo: true,
+      blockEmojiSpam: true,
+      blockRepeat: true,
+      repeatWindow: 20,
+      action: 'delete',
+      warnMessage: 'Merci de garder un message lisible.',
+      logChannel: '#logs',
+    },
+  },
+  {
+    id: 'antiraid-express',
+    type: 'antiRaid',
+    label: 'Anti-raid express',
+    description: 'Verrouille le serveur après 5 arrivées en 10 secondes.',
+    icon: 'shield',
+    tone: 'pink',
+    config: {
+      joinThreshold: 5,
+      joinWindow: 10,
+      minAccountAgeDays: 3,
+      action: 'kick',
+      lockdown: true,
+      logChannel: '#logs',
+    },
+  },
+  {
+    id: 'antiraid-doux',
+    type: 'antiRaid',
+    label: 'Anti-raid doux',
+    description: 'Alerte seulement, sans expulser les nouveaux membres.',
+    icon: 'alert',
+    tone: 'cyan',
+    config: {
+      joinThreshold: 15,
+      joinWindow: 30,
+      minAccountAgeDays: 0,
+      action: 'timeout',
+      lockdown: false,
+      logChannel: '#logs',
+    },
+  },
+  {
+    id: 'bot-shield-strict',
+    type: 'botGuard',
+    label: 'Bouclier anti-bots strict',
+    description: 'Quarantaine des comptes suspects sans photo et trop récents.',
+    icon: 'shield',
+    tone: 'pink',
+    config: {
+      minAccountAgeDays: 7,
+      requireAvatar: true,
+      suspiciousNames: true,
+      blockBotAccounts: true,
+      scoreThreshold: 4,
+      action: 'quarantine',
+      quarantineRole: 'Quarantaine',
+      scanMessages: true,
+      logChannel: '#logs',
+    },
+  },
+  {
+    id: 'bot-shield-veille',
+    type: 'botGuard',
+    label: 'Bouclier en veille',
+    description: 'Surveille et alerte le staff, sans sanction automatique.',
+    icon: 'alert',
+    tone: 'green',
+    config: {
+      minAccountAgeDays: 2,
+      requireAvatar: false,
+      suspiciousNames: true,
+      blockBotAccounts: true,
+      scoreThreshold: 7,
+      action: 'alert',
+      logChannel: '#logs',
+    },
+  },
+  {
+    id: 'repair-complet',
+    type: 'repair',
+    label: 'Réparation complète',
+    description: 'Restaure salons, rôles et messages après une attaque.',
+    icon: 'shield',
+    tone: 'violet',
+    config: {
+      channelDeleteThreshold: 2,
+      roleDeleteThreshold: 1,
+      windowSeconds: 30,
+      restoreMessages: true,
+      repairChannels: true,
+      repairRoles: true,
+      logChannel: '#logs',
+    },
+  },
+  {
+    id: 'repair-salons',
+    type: 'repair',
+    label: 'Réparation des salons',
+    description: 'Recrée uniquement les salons supprimés, sans toucher aux rôles.',
+    icon: 'shield',
+    tone: 'cyan',
+    config: {
+      channelDeleteThreshold: 3,
+      windowSeconds: 60,
+      restoreMessages: false,
+      repairChannels: true,
+      repairRoles: false,
+      logChannel: '#logs',
+    },
+  },
+  {
+    id: 'logs-staff',
+    type: 'logs',
+    label: 'Logs staff',
+    description: 'Toutes les actions de modération dans #logs-staff.',
+    icon: 'alert',
+    tone: 'violet',
+    config: { channel: '#logs-staff' },
+  },
+  {
+    id: 'logs-audit',
+    type: 'logs',
+    label: 'Journal d’audit',
+    description: 'Historique complet dans #audit pour les admins.',
+    icon: 'alert',
+    tone: 'grey',
+    config: { channel: '#audit' },
+  },
+  {
+    id: 'rappels-quotidien',
+    type: 'reminders',
+    label: 'Rappel quotidien',
+    description: 'Un rappel chaque jour à 18:00 dans #annonces.',
+    icon: 'clock',
+    tone: 'amber',
+    config: { channel: '#annonces', cron: 'tous les jours 18:00' },
+  },
+  {
+    id: 'rappels-defi',
+    type: 'reminders',
+    label: 'Défi de la semaine',
+    description: 'Un rappel chaque vendredi à 17:00 dans #défis.',
+    icon: 'spark',
+    tone: 'violet',
+    config: { channel: '#défis', cron: 'vendredi 17:00' },
+  },
+  {
+    id: 'rappels-live',
+    type: 'reminders',
+    label: 'Annonce de live',
+    description: 'Rappel tous les samedis à 20:00 dans #live.',
+    icon: 'zap',
+    tone: 'pink',
+    config: { channel: '#live', cron: 'samedi 20:00' },
   },
 ];
 
@@ -789,14 +1096,11 @@ function automationSummary(automation) {
 }
 
 function automationPresetGrid(bot) {
-  return `<div class="preset-section">
-    <div class="preset-head">
-      <div>
-        <h4>${icon('spark')} Automatisations prêtes à l’emploi</h4>
-        <p>Un clic pour activer une base solide. Tu pourras ensuite ajuster les salons et les options.</p>
-      </div>
-      <span class="pill violet">${AUTOMATION_PRESETS.length} modèles</span>
-    </div>
+  return `<details class="preset-section">
+    <summary class="preset-head">
+      <span>${icon('spark')} Automatisations prêtes à l’emploi <span class="pill violet">${AUTOMATION_PRESETS.length}</span></span>
+      <small>Un clic active une base solide, à ajuster ensuite.</small>
+    </summary>
     <div class="preset-grid">
       ${AUTOMATION_PRESETS.map(
         (preset) => `<button type="button" class="preset-card" data-action="add-automation-preset" data-id="${esc(bot.id)}" data-preset="${esc(preset.id)}">
@@ -806,7 +1110,7 @@ function automationPresetGrid(bot) {
         </button>`,
       ).join('')}
     </div>
-  </div>`;
+  </details>`;
 }
 
 function automationFieldControl(field, value, discord = {}) {
@@ -1618,43 +1922,29 @@ async function loadBotAiLog(botId, { force = false } = {}) {
   if (state.route.name === 'bot' && state.route.id === botId) render();
 }
 
-function viewBotDetail(id) {
-  const bot = state.ws.bots.find((entry) => entry.id === id);
-  if (!bot) return emptyState('Bot introuvable', 'Ce bot a peut-être été supprimé.', 'Retour aux bots', 'go-bots');
+function botServerContext(bot) {
+  const servers = botDiscordServers(bot);
+  const activeServer = activeBotServer(bot);
+  const runtime = bot.runtime || {};
+  const serverName = activeServer?.guildName || activeServer?.name || 'Aucun serveur';
+  const commandsForServer = (server) => (bot.commands || []).filter((command) => itemServerKey(bot, command) === server?.id);
+  const visibleCommands = activeServer ? commandsForServer(activeServer) : bot.commands || [];
+  const knownGuilds = Array.isArray(bot.discordAccount?.guilds) ? bot.discordAccount.guilds : [];
+  const unconfiguredGuilds = knownGuilds.filter((guild) => !servers.some((server) => server.guildId === guild.id));
+  return { servers, activeServer, runtime, serverName, commandsForServer, visibleCommands, knownGuilds, unconfiguredGuilds, inviteUrl: botInviteUrl(bot) };
+}
 
-  const tabServer = activeBotServer(bot);
-  const scopedCount = (items) =>
-    tabServer ? (items || []).filter((item) => itemServerKey(bot, item) === tabServer.id).length : (items || []).length;
-  const canViewAi = !bot.createdBy || bot.createdBy === state.user?.id || state.ws?.owner === true;
-  const tabs = [
-    ['commands', `Commandes (${scopedCount(bot.commands)})`],
-    ...(canViewAi ? [['ai', 'Vue AI']] : []),
-    ['builder', 'Constructeur'],
-    ['messages', `Messages (${(bot.savedMessages || []).length})`],
-    ['flows', `Flux (${scopedCount(bot.flows)})`],
-    ['automations', `Automatisations (${scopedCount(bot.automations)})`],
-    ['scheduled', `Messages programmés (${scopedCount(bot.scheduledMessages)})`],
-    ['settings', 'Paramètres'],
-  ];
+function botServerSummary(bot) {
+  const { servers, serverName, visibleCommands } = botServerContext(bot);
+  return `<div class="server-summary">
+    <span>Serveur actif : <b>${esc(serverName)}</b> · ${visibleCommands.length} commande(s)</span>
+    <button type="button" class="btn btn-ghost btn-sm" data-action="bot-tab" data-tab="servers" data-id="${esc(bot.id)}">${icon('users')} Serveurs (${servers.length})</button>
+  </div>`;
+}
 
-  let body = '';
-
-  if (state.botTab === 'ai' && canViewAi) {
-    if (!BOT_AI_LOGS.has(bot.id)) setTimeout(() => loadBotAiLog(bot.id), 0);
-    body = viewBotAiLog(bot);
-  } else if (state.botTab === 'builder') {
-    body = viewBotBuilder(bot);
-  } else if (state.botTab === 'commands') {
-    const servers = botDiscordServers(bot);
-    const activeServer = activeBotServer(bot);
-    const runtime = bot.runtime || {};
-    const serverName = activeServer?.guildName || activeServer?.name || 'Aucun serveur';
-    const commandsForServer = (server) => (bot.commands || []).filter((command) => itemServerKey(bot, command) === server?.id);
-    const visibleCommands = activeServer ? commandsForServer(activeServer) : bot.commands || [];
-    const knownGuilds = Array.isArray(bot.discordAccount?.guilds) ? bot.discordAccount.guilds : [];
-    const unconfiguredGuilds = knownGuilds.filter((guild) => !servers.some((server) => server.guildId === guild.id));
-    const inviteUrl = botInviteUrl(bot);
-    body = `<div class="panel" style="margin-bottom:14px">
+function botServersPanel(bot) {
+  const { servers, activeServer, runtime, serverName, commandsForServer, unconfiguredGuilds, inviteUrl } = botServerContext(bot);
+  return `<div class="panel" style="margin-bottom:14px">
       <div class="panel-head">
         <h3>Serveur des commandes</h3>
         <div class="ph-actions">
@@ -1720,8 +2010,49 @@ function viewBotDetail(id) {
         ${runtime.warning ? `<p class="hint" style="color:#fde68a;margin-top:6px">${esc(runtime.warning)}</p>` : ''}
         ${runtime.lastError ? `<p class="hint" style="color:#fda4af;margin-top:6px">Dernière erreur : ${esc(runtime.lastError)}</p>` : ''}
       </div>
-    </div>
+    </div>`;
+}
+
+function viewBotServers(bot) {
+  return `${botServersPanel(bot)}
     <div class="panel">
+      <div class="panel-head"><h3>À quoi sert cet onglet ?</h3></div>
+      <div class="panel-body">
+        <p class="hint" style="margin:0">Chaque serveur Discord garde ses propres commandes, automatisations et flux. Sélectionne un serveur ici, puis ouvre l’onglet Commandes : tout ce que tu crées s’applique uniquement à ce serveur.</p>
+      </div>
+    </div>`;
+}
+
+function viewBotDetail(id) {
+  const bot = state.ws.bots.find((entry) => entry.id === id);
+  if (!bot) return emptyState('Bot introuvable', 'Ce bot a peut-être été supprimé.', 'Retour aux bots', 'go-bots');
+
+  const tabServer = activeBotServer(bot);
+  const scopedCount = (items) =>
+    tabServer ? (items || []).filter((item) => itemServerKey(bot, item) === tabServer.id).length : (items || []).length;
+  const canViewAi = !bot.createdBy || bot.createdBy === state.user?.id || state.ws?.owner === true;
+  const tabs = [
+    ['commands', `Commandes (${scopedCount(bot.commands)})`],
+    ['servers', `Serveurs (${botDiscordServers(bot).length})`],
+    ...(canViewAi ? [['ai', 'Vue AI']] : []),
+    ['builder', 'Constructeur'],
+    ['messages', `Messages (${(bot.savedMessages || []).length})`],
+    ['flows', `Flux (${scopedCount(bot.flows)})`],
+    ['automations', `Automatisations (${scopedCount(bot.automations)})`],
+    ['scheduled', `Messages programmés (${scopedCount(bot.scheduledMessages)})`],
+    ['settings', 'Paramètres'],
+  ];
+
+  let body = '';
+
+  if (state.botTab === 'ai' && canViewAi) {
+    if (!BOT_AI_LOGS.has(bot.id)) setTimeout(() => loadBotAiLog(bot.id), 0);
+    body = viewBotAiLog(bot);
+  } else if (state.botTab === 'builder') {
+    body = viewBotBuilder(bot);
+  } else if (state.botTab === 'commands') {
+    const { servers, serverName, visibleCommands } = botServerContext(bot);
+    body = botServerSummary(bot) + `<div class="panel">
       <div class="panel-head">
         <h3>Commandes · ${esc(serverName)} (${visibleCommands.length})</h3>
         <div class="ph-actions">
@@ -1754,6 +2085,8 @@ function viewBotDetail(id) {
         }
       </div>
     </div>`;
+  } else if (state.botTab === 'servers') {
+    body = viewBotServers(bot);
   } else if (state.botTab === 'messages') {
     body = viewBotMessages(bot);
   } else if (state.botTab === 'flows') {
@@ -2655,7 +2988,7 @@ const COMMAND_PRESET_PACK = ['welcome', 'rules', 'help', 'ticket', 'rank'];
 
 
 function commandPresetGrid(bot) {
-  return `<details class="command-presets" open>
+  return `<details class="command-presets">
     <summary>${icon('spark')} Actions prêtes à l’emploi <span class="pill violet">${COMMAND_PRESETS.length}</span></summary>
     <div class="command-preset-actions">
       <p class="hint">Un clic crée la commande sur le serveur actif. Tu pourras la modifier juste après.</p>

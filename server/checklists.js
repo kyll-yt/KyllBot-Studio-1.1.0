@@ -328,7 +328,7 @@ const shell = (title, body, { mode = '', token = '' } = {}) => `<!doctype html>
 ${body}
     <footer>Lien privé — ne le partage pas.</footer>
   </div>
-  <script src="/js/checklist.js?v=1.1.6" defer></script>
+  <script src="/js/checklist.js?v=1.1.7" defer></script>
 </body>
 </html>`;
 
