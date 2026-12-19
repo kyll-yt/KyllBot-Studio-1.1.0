@@ -102,7 +102,14 @@ const DOCS_SECTIONS = [
       ce que tu veux (« quand un membre arrive, dis bienvenue dans #bienvenue et donne le rôle Membre »). S’il manque une
       information, l’assistant pose ses questions ; sinon il affiche le plan des blocs. Rien n’est enregistré avant
       « Appliquer au flux », et le bouton « Annuler la dernière application » remet le flux précédent.
-      Sur grand écran, le panneau de discussion ne recouvre pas le canvas : la zone de travail se rétrécit.</p>`,
+      Sur grand écran, le panneau de discussion ne recouvre pas le canvas : la zone de travail se rétrécit.</p>
+      <p>L’assistant reprend les mots que tu écris : le texte entre guillemets part tel quel dans le message, le salon
+      cité (#général) est recopié, et seul le dernier message décide des blocs — une ancienne demande ne reste plus
+      collée à la nouvelle.</p>
+      <p><b>Assistant des automatisations :</b> il propose une automatisation complète (type, salon, mot-clé, rôle,
+      durée) que tu relis avant « Créer l’automatisation ». Une réponse comme « réponds « bonjour » quand un membre dit
+      salut dans #général » donne le mot-clé <span class="docs-kbd">salut</span> et la réponse
+      <span class="docs-kbd">bonjour</span>, sans guillemets.</p>`,
   },
   {
     id: 'codage',
@@ -132,6 +139,9 @@ const DOCS_SECTIONS = [
       <ul>
         <li><b>Assistant IA</b> (en haut à droite) affiche ou masque la colonne de l’assistant. Cache-la si tu
         préfères écrire seul : le code prend alors toute la largeur. Ton choix est retenu pour la prochaine fois.</li>
+        <li><b>Assistant codage</b> écrit le script à ta place. Il recopie le texte entre guillemets et le salon cité,
+        remplit le nom du script et le déclencheur, et choisit la bonne « Façon » : « tous les jours à 18h » passe tout
+        seul en « Tâche répétée », « quand un membre arrive » en « Événement du serveur ».</li>
         <li><b>Vérifier</b> contrôle la syntaxe et affiche les erreurs avec leur numéro de ligne.</li>
         <li><b>Enregistrer</b> publie la commande et active le script immédiatement, même si le bot est déjà connecté.</li>
         <li><b>Télécharger .js</b> garde une copie du fichier sur ton ordinateur.</li>

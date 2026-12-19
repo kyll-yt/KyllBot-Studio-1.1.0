@@ -139,10 +139,34 @@ function channelFrom(text) {
   return match ? `#${match[1]}` : '';
 }
 
-function roleFrom(text) {
-  const match = String(text || '').match(/(?:r[ôo]le|grade)\s+(?:de\s+|du\s+|des\s+)?([\p{L}0-9 _-]{2,30})/iu);
+function pickQuoted(text) {
+  const match = String(text || '').match(/«\s*([^»]{2,160})\s*»|"\s*([^"]{2,160})\s*"|“\s*([^”]{2,160})\s*”/);
   if (!match) return '';
-  return match[1].replace(/\b(aux|pour|sur|quand|si|et|avec|dans|qui|que)\b.*$/i, '').trim().slice(0, 30);
+  return (match[1] || match[2] || match[3] || '').trim();
+}
+
+const ROLE_STOP = /\s(?:puis|ensuite|et|pour|sur|quand|si|avec|dans|qui|que|afin|avant|apr[èe]s|aux|au|à|automatiquement|auto)(?=\s|$|[.,!?;:])/i;
+
+function roleFrom(text) {
+  const match = String(text || '').match(/(?:r[ôo]le|grade)\s+(?:de\s+|du\s+|des\s+|d['’])?([\p{L}0-9 _-]{2,40})/iu);
+  if (!match) return '';
+  const raw = match[1].split(/[,.;!?]/)[0];
+  const stop = raw.search(ROLE_STOP);
+  return (stop > 0 ? raw.slice(0, stop) : raw).trim().slice(0, 30);
+}
+
+const REPLY_STOP = /\s(?:quand|si|lorsque|dans|pour|avec|et|puis|mais|sur|au|aux|à|qui|que|car|donc|tout|tous|toute|toutes|le|la|les|un|une|des|du|de)(?=\s|$|[.,!?;:])/i;
+
+// Le texte que le bot doit dire, tel que demandé (« réponds salut », « dis « Bienvenue ! » »).
+function replyTextFrom(text) {
+  const quoted = pickQuoted(text);
+  if (quoted) return quoted.slice(0, 200);
+  const match = String(text || '').match(/\b(?:r[ée]pond(?:s|re|ent)?|dis|dit|[ée]cris|envoie|poste|affiche)\s+(?:avec\s+|par\s+|juste\s+|le\s+message\s+|un\s+message\s+)?(.{2,120})/i);
+  if (!match) return '';
+  const raw = match[1].replace(/\s+#[\p{L}0-9_-]+/gu, '').trim().replace(/^[«"“']/, '');
+  if (!raw || /^#|^(dans|sur|au|aux|pour|avec|le|la|les|un|une|des|du|de|en|vers)\b/i.test(raw)) return '';
+  const stop = raw.search(REPLY_STOP);
+  return (stop > 0 ? raw.slice(0, stop) : raw).replace(/[.!?,;:]+$/, '').trim().slice(0, 200);
 }
 
 /* ------------------------------------------------------------------ */
@@ -170,7 +194,11 @@ Règles :
 - Blocs autorisés : ${FLOW_BLOCK_TYPES.join(', ')}.
 - Champs utiles : text, channel, title, description, color, role, action, minutes, seconds, emoji, question, options, prize, duration, message, buttons.
 - Variables utilisables : {{user.mention}}, {{user.name}}, {{server.name}}.
-- Ne mets jamais de HTML ni de balisage Markdown complexe.`;
+- Ne mets jamais de HTML ni de balisage Markdown complexe.
+- Respecte les mots exacts du membre : s'il dit « réponds salut » ou cite un texte entre guillemets, recopie ce texte dans "text" ; ne le remplace jamais par une phrase générique.
+- Recopie le salon cité (#salon) dans "channel" de chaque bloc qui envoie un message.
+- Un bloc par action demandée, dans l'ordre de la phrase. N'ajoute aucun bloc que le membre n'a pas demandé.
+- Le "reply" dit ce qui a été préparé, avec le texte et le salon réellement utilisés.`;
 
 function sanitizeTrigger(raw, fallbackText) {
   const type = FLOW_TRIGGER_TYPES.includes(raw?.type) ? raw.type : '';
@@ -241,7 +269,10 @@ function localTrigger(text) {
   if (/arriv|bienvenue|accueil|nouveau membre|inscription/.test(lower)) return { type: 'join' };
   if (/d[ée]part|quitte le serveur/.test(lower)) return { type: 'leave' };
   if (/boost/.test(lower)) return { type: 'booster' };
-  if (/r[ée]action|emoji/.test(lower)) return { type: 'reaction', emoji: '✅' };
+  if (/r[ée]agi|r[ée]agis|r[ée]action|r[ée]agir|emoji/.test(lower)) {
+    const emoji = (String(text).match(/\p{Extended_Pictographic}/u) || [])[0] || '✅';
+    return { type: 'reaction', emoji };
+  }
   if (/bouton/.test(lower)) return { type: 'button' };
   if (/tous les jours|chaque (jour|semaine|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)|planifi|\d{1,2}h\d{0,2}/.test(lower)) {
     const time = lower.match(/(\d{1,2})h(\d{0,2})/);
@@ -260,6 +291,7 @@ function localSteps(text, trigger) {
   const lower = text.toLowerCase();
   const channel = channelFrom(text);
   const role = roleFrom(text);
+  const requested = replyTextFrom(text);
   const steps = [];
 
   if (/ticket|support/.test(lower)) {
@@ -285,15 +317,24 @@ function localSteps(text, trigger) {
     steps.push({ block: 'giveaway', prize: prize.slice(0, 60), duration: 60, channel });
   }
   const wantsEmbed = /embed|carte|annonce/.test(lower.replace(/#[\p{L}0-9_-]+/gu, ''));
-  const body = /bienvenue|accueil|arriv/.test(lower)
-    ? 'Bienvenue {{user.mention}} sur **{{server.name}}** !'
-    : /r[èe]gles/.test(lower)
-      ? 'Rappel des règles : respect, pas de spam, pas de publicité.'
-      : /merci|remerci/.test(lower)
-        ? 'Merci beaucoup !'
-        : 'Message envoyé par le bot.';
-  const speaks = /pr[ée]venir|annonce|message|r[ée]pond|dit|bienvenue|accueil|envoie|affiche|[ée]cris|poste|pr[ée]sente/.test(lower);
-  if (speaks && !steps.some((step) => ['message', 'embed', 'reply', 'ai'].includes(step.block))) {
+  const genericWelcome = /^(la\s+)?bienvenue$/i.test(requested);
+  const body = requested && !genericWelcome
+    ? requested
+    : /bienvenue|accueil|arriv/.test(lower)
+      ? 'Bienvenue {{user.mention}} sur **{{server.name}}** !'
+      : /r[èe]gles/.test(lower)
+        ? 'Rappel des règles : respect, pas de spam, pas de publicité.'
+        : /merci|remerci/.test(lower)
+          ? 'Merci beaucoup !'
+          : /d[ée]part|quitte|au revoir/.test(lower)
+            ? '😢 **{{user.name}}** a quitté le serveur.'
+            : /rappel/.test(lower)
+              ? '⏰ Petit rappel du jour !'
+              : 'Message envoyé par le bot.';
+  const wantsDm = /\bmp\b|message priv[ée]|en priv[ée]/.test(lower);
+  const wantsPublic = /pr[ée]venir|annonce|message|r[ée]pond|dit|bienvenue|accueil|envoie|affiche|[ée]cris|poste|pr[ée]sente/.test(lower);
+  const dmOnly = wantsDm && !channel && !/annonce|embed|public|salon/.test(lower.replace(/#[\p{L}0-9_-]+/gu, ''));
+  if (wantsPublic && !dmOnly && !steps.some((step) => ['message', 'embed', 'reply', 'ai'].includes(step.block))) {
     steps.unshift(
       wantsEmbed
         ? { block: 'embed', title: 'Annonce', description: body, color: '#7c5cff', channel }
@@ -301,8 +342,11 @@ function localSteps(text, trigger) {
     );
   }
   if (role) steps.push({ block: 'role', role, action: /retir|enl[èe]ve/.test(lower) ? 'remove' : 'add' });
-  if (/\bmp\b|message priv[ée]|en priv[ée]/.test(lower) && trigger?.type !== 'dm') {
-    steps.push({ block: 'dm', text: 'Merci d’être là ! Si tu as une question, écris au staff.' });
+  if (wantsDm && trigger?.type !== 'dm') {
+    const dmText = /bienvenue|accueil|arriv/.test(lower)
+      ? 'Bienvenue sur **{{server.name}}** ! Si tu as une question, écris au staff.'
+      : requested || 'Merci d’être là ! Si tu as une question, écris au staff.';
+    steps.push({ block: 'dm', text: dmText });
   }
   if (/bouton|menu/.test(lower) && !steps.some((step) => step.block === 'button')) {
     steps.push({ block: 'button', text: 'Que veux-tu faire ?', buttons: [{ label: 'Voir', value: 'voir' }, { label: 'Non merci', value: 'non' }] });
@@ -325,10 +369,14 @@ function localSteps(text, trigger) {
 
 function localFlowPlan(text, { history, flow }) {
   const combined = conversationText(history, text);
-  const trigger = localTrigger(combined);
+  const latest = clean(text);
+  const trigger = localTrigger(latest) || localTrigger(combined);
   const questions = [];
   if (!trigger) questions.push('Quand le flux doit-il se lancer : une commande (/aide), un mot-clé, une arrivée de membre ou une heure précise ?');
-  const steps = localSteps(combined, trigger);
+  // Les blocs viennent du dernier message dès qu'il en contient, sinon un ancien
+  // « réponds salut » resterait collé à la nouvelle demande.
+  const latestSteps = localSteps(latest, trigger);
+  const steps = latestSteps.length ? latestSteps : localSteps(combined, trigger);
   if (!steps.length) questions.push('Que doit faire le bot quand ça arrive : répondre un message, donner un rôle, ouvrir un ticket, envoyer un MP ?');
   if (questions.length) {
     return {
@@ -341,9 +389,17 @@ function localFlowPlan(text, { history, flow }) {
     ? `Réponse /${trigger.command}`
     : trigger.type === 'join'
       ? 'Accueil des nouveaux membres'
-      : trigger.type === 'keyword'
-        ? `Réponse à « ${trigger.keyword} »`
-        : 'Flux assisté';
+      : trigger.type === 'leave'
+        ? 'Départs des membres'
+        : trigger.type === 'keyword'
+          ? `Réponse à « ${trigger.keyword} »`
+          : trigger.type === 'schedule'
+            ? 'Rappel planifié'
+            : trigger.type === 'reaction'
+              ? 'Rôle par réaction'
+              : trigger.type === 'booster'
+                ? 'Remerciement des boosts'
+                : 'Flux assisté';
   return {
     reply: `Je prépare un flux avec ${steps.length} bloc(s). Tu pourras tout modifier après l’application.`,
     questions: [],
@@ -395,7 +451,9 @@ Réponds UNIQUEMENT en JSON :
 Règles :
 - Champs de config autorisés : channel, category, message, roles, xpPerMessage, announce, cooldownSeconds, threshold, action, timeoutMinutes, joinThreshold, joinWindow, logChannel, cron, triggers, hubChannel, nameTemplate, userLimit, deleteWhenEmpty, title, maxRoles.
 - Si l'utilisateur n'a pas dit de salon important, tu peux mettre "#général" mais pose la question quand le salon change tout.
-- Si la demande est trop vague, laisse "automation": null et pose une question.`;
+- Si la demande est trop vague, laisse "automation": null et pose une question.
+- Respecte les mots exacts : « réponds bonjour quand on dit salut » → "triggers": "salut=bonjour" ; recopie le salon et le rôle cités.
+- Ne change pas le type d'automatisation demandé et ne remplis que les champs utiles.`;
 
 function sanitizeAutomation(raw, fallbackText) {
   if (!raw || typeof raw !== 'object') return null;
@@ -411,6 +469,16 @@ function sanitizeAutomation(raw, fallbackText) {
       config[key] = value.map((entry) => clean(entry, 40)).filter(Boolean).slice(0, 8);
     } else if (typeof value === 'boolean' || typeof value === 'number') {
       config[key] = value;
+    } else if (key === 'triggers') {
+      config[key] = clean(value, 600)
+        .split(/[,;\n]+/)
+        .map((pair) => {
+          const [keyword, ...rest] = pair.split('=');
+          const answer = rest.join('=');
+          return `${tidyWord(keyword)}=${tidyWord(answer)}`.replace(/=$/, '');
+        })
+        .filter(Boolean)
+        .join(', ');
     } else {
       config[key] = clean(value, 600);
     }
@@ -426,13 +494,13 @@ function sanitizeAutomation(raw, fallbackText) {
 }
 
 const LOCAL_AUTOMATION_RULES = [
-  [/r[ée]ponse[s]? auto|auto[- ]?r[ée]pond|mot[- ]?cl[ée]|quand.*(dit|écrit)/i, 'autoResponder'],
-  [/vocal|vocal temporaire|salon temporaire/i, 'tempVoice'],
+  [/r[ée]ponse[s]? auto|auto[- ]?r[ée]pond|mot[- ]?cl[ée]|quand.*(dit|écrit|tape)/i, 'autoResponder'],
+  [/voca(?:l|ux)|salon[s]? temporaire/i, 'tempVoice'],
   [/r[ôo]le.*(bouton|r[ée]action)|bouton.*r[ôo]le/i, 'reactionRoles'],
   [/\bmp\b|message priv[ée]|bienvenue en priv[ée]/i, 'joinDm'],
   [/ticket|support/i, 'ticketPanel'],
+  [/r[ôo]les?.*(automatique(?:ment)?|auto\b|arriv|nouveau|membre)|autorole/i, 'autorole'],
   [/bienvenue|accueil|arriv[ée]e/i, 'welcome'],
-  [/r[ôo]le automatique|autorole/i, 'autorole'],
   [/niveau|\bxp\b/i, 'levels'],
   [/anti[- ]?spam|spam/i, 'antiSpam'],
   [/auto[- ]?mod|insulte|mots interdits|filtre/i, 'autoMod'],
@@ -444,13 +512,35 @@ const LOCAL_AUTOMATION_RULES = [
   [/mod[ée]ration|sanction/i, 'moderation'],
 ];
 
+// « réponds bonjour quand on dit salut » → { keyword: 'salut', answer: 'bonjour' }.
+function tidyWord(value) {
+  return String(value || '')
+    .replace(/^[\s«"“'([\]]+/, '')
+    .replace(/[\s»"”')\]]+$/, '')
+    .trim();
+}
+
+function autoResponderPair(text) {
+  const quoted = pickQuoted(text);
+  const answerRaw = (String(text).match(/\br[ée]pond(?:s|re|ent)?\s+(?:avec\s+|par\s+|juste\s+)?(.{2,60})/i) || [])[1] || '';
+  const stop = answerRaw.search(REPLY_STOP);
+  const answer = (stop > 0 ? answerRaw.slice(0, stop) : answerRaw).replace(/[.!?,;:]+$/, '').trim();
+  const keyword = (String(text).match(/(?:quand|si)\s+(?:on|quelqu'un|un membre|ils?|une personne)\s+(?:dit|écrit|tape|envoie)\s*[:«"']?\s*([\p{L}0-9_-]{2,20})/iu)
+    || String(text).match(/mot[- ]?cl[ée]\s*[:«"']?\s*([\p{L}0-9_-]{2,20})/iu)
+    || [])[1] || '';
+  return {
+    keyword: tidyWord(keyword) || 'bonjour',
+    answer: tidyWord(answer) || tidyWord(quoted) || 'Salut ! Comment puis-je aider ?',
+  };
+}
+
 function localAutomationConfig(type, text, existing) {
   const channel = channelFrom(text) || existing?.config?.channel || '';
   const role = roleFrom(text);
   const base = existing?.config ? { ...existing.config } : {};
   switch (type) {
     case 'welcome':
-      return { ...base, channel: channel || '#bienvenue', message: 'Bienvenue {user} sur **{server}** ! Pense à lire les règles.' };
+      return { ...base, channel: channel || '#bienvenue', message: pickQuoted(text) || 'Bienvenue {user} sur **{server}** ! Pense à lire les règles.' };
     case 'autorole':
       return { ...base, roles: role ? [role] : ['Membre'] };
     case 'levels':
@@ -475,11 +565,11 @@ function localAutomationConfig(type, text, existing) {
       return { ...base, channel: channel || '#annonces', cron: `tous les jours ${hour}`, message: 'Rappel : pense à ton parcours de formation.' };
     }
     case 'autoResponder': {
-      const keyword = text.match(/(?:mot[- ]?cl[ée]|quand.*(?:dit|écrit))\s*[:«"']?\s*([\p{L}0-9_-]{2,20})/iu);
-      return { ...base, channel, triggers: `${keyword ? keyword[1] : 'bonjour'}=Salut ! Comment puis-je aider ?`, cooldownSeconds: 30 };
+      const { keyword, answer } = autoResponderPair(text);
+      return { ...base, channel, triggers: `${keyword}=${answer}`, cooldownSeconds: 30 };
     }
     case 'joinDm':
-      return { ...base, message: 'Bienvenue sur {server} ! Voici les règles, et à bientôt dans les salons.' };
+      return { ...base, message: pickQuoted(text) || 'Bienvenue sur {server} ! Voici les règles, et à bientôt dans les salons.' };
     case 'tempVoice':
       return { ...base, hubChannel: channel || '#crée-ton-vocal', nameTemplate: '🔊 {user}', userLimit: 0, deleteWhenEmpty: true };
     case 'reactionRoles':

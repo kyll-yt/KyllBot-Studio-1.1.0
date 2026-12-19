@@ -470,9 +470,18 @@ onForm('code-ai', async (form, formData) => {
       body: JSON.stringify({ message: asked, answers, script: draft, history: entry.chat.slice(-6) }),
     });
     entry.chat.push({ role: 'assistant', text: result.reply || 'Voici le script.' });
+    const previousMode = entry.draft.mode;
+    if (result.mode && result.mode !== entry.draft.mode) {
+      entry.draft.mode = result.mode;
+      toast(`Façon passée à « ${codeMode(result.mode).label} ».`, 'info');
+    }
     if (result.code) {
       entry.draft.code = result.code;
-      if (!entry.draft.name.trim()) entry.draft.name = asked.slice(0, 60);
+      if (!entry.draft.name.trim()) entry.draft.name = result.name || asked.slice(0, 60);
+      const placeholder = codeMode(previousMode).triggerPlaceholder;
+      if (result.trigger && (!entry.draft.trigger.trim() || entry.draft.trigger === placeholder)) {
+        entry.draft.trigger = result.trigger;
+      }
       const textarea = document.querySelector(`[data-code-editor="${bot.id}"] [data-code-source]`);
       if (textarea) textarea.value = result.code;
     }

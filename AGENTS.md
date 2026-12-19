@@ -471,6 +471,12 @@ Champ `postNext` du bloc inscription (`sanitizeFlow`, `runFlow`, éditeur, résu
 - Éditeur de flux : bouton `data-action="flow-ai-toggle"` + tiroir `.flow-ai-drawer` (`flowAiPanel()`), état dans `flowEditor.ai` (remis à `null` par `flowEnsureLoaded`). « Appliquer au flux » enregistre via `flowSave({ silent: true })` après avoir mémorisé `ai.undo` ; « Annuler la dernière application » restaure nom, déclencheur, blocs et `start`.
 - Automatisations : bouton `data-action="automation-ai"` dans l'en-tête du panneau → `openAutomationAssistant(bot)` (modale `hideFooter`, chat local). Le brouillon s'applique par `POST /api/bots/:id/automations` ou `PATCH …/:automationId` ; un panneau `reactionRoles`/`ticketPanel` est envoyé aussitôt via `/run`. Ces automatisations ne créent **jamais** de flux.
 
+## Fidélité des assistants aux mots de l'utilisateur (1.1.7, cache live-20261219-145)
+- Citations : `pickQuoted()` dans `server/coding.js` et `server/flow-ai.js` ne traite que les guillemets appariés (`«»`, `""`, `“”`) — l'apostrophe de « quelqu'un » n'est jamais un délimiteur.
+- Assistant codage : `localCodingReply()` renvoie `mode`, `name` et `trigger` ; `name`/`trigger` dépendent de la **façon retenue** (en tâche répétée, `trigger` = `every` en minutes, jamais un mot-clé cité). `public/js/views-code.js` applique `result.mode` au brouillon, prévient par un toast « Façon passée à … » et ne remplit `trigger` que s'il est vide ou égal au placeholder.
+- Assistant flux : `localFlowPlan()` lit le déclencheur dans le dernier message puis dans toute la conversation, mais les blocs viennent du **dernier** message dès qu'il en contient (sinon une ancienne demande reste collée à la nouvelle).
+- Assistant automatisations : `autoResponderPair()` + `tidyWord()` retirent les guillemets autour du mot-clé et de la réponse ; `sanitizeAutomation()` normalise chaque paire `mot=reponse` de `triggers`.
+
 ## Grands éditeurs et grandes zones IA (1.1.7, cache live-20261219-144)
 - Éditeur de code plein écran : `.code-fs-main` défile (`overflow-y: auto`) et `.code-fs-main .code-editor` garde `min-height: 380px` (260px sous 980px) avec `font-size: 13.5px`. La colonne assistant est `minmax(280px, 360px)`.
 - Zones de saisie IA : toutes des `textarea` — assistant codage (`data-code-ai-input`), tiroir de flux (`#flowAiInput`), assistant automatisations (`#autoAiInput`), chat du constructeur (`data-builder-chat-input`), modèles et formations (`name="prompt"`).

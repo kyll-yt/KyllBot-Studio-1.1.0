@@ -2342,7 +2342,7 @@ app.post(
       })),
       ai: workspaceAIConfig(ws),
     });
-    res.json({ ...result, check: checkScript(result.code, draft.mode) });
+    res.json({ ...result, check: checkScript(result.code, result.mode || draft.mode) });
   }),
 );
 

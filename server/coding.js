@@ -249,9 +249,16 @@ Réponds UNIQUEMENT avec un objet JSON :
 {
   "reply": "2 à 4 phrases en français : ce que fait le script, ce qu'il reste à faire.",
   "questions": [{"key": "salon", "label": "Nom du salon", "placeholder": "#annonces"}],
+  "mode": "slash | message | event | task (facultatif)",
   "code": "le script complet, prêt à coller"
 }
 Règles :
+- Recopie mot pour mot le texte demandé par l'utilisateur (surtout entre guillemets) dans le message envoyé : ne le remplace pas par une phrase générique.
+- Recopie le salon (#annonces) et le rôle cités ; ne les invente pas.
+- Si la demande parle d'un horaire (« tous les jours à 18h », « toutes les heures »), la bonne façon est « task » : mets "mode": "task" et écris le code correspondant.
+- Si la demande parle d'un événement (« quand un membre arrive », « quand un message est supprimé »), la bonne façon est « event » : mets "mode": "event".
+- Si la demande parle d'un mot à surveiller (« quand on écrit bonjour »), la bonne façon est « message » : mets "mode": "message".
+- Sinon, garde la façon choisie et ne mets pas "mode".
 - questions est vide [] si tu as tout ce qu'il faut.
 - Pose au maximum 3 questions, seulement pour des infos indispensables (nom du salon, nom du rôle, identifiant du serveur, mot-clé, heure).
 - Si l'utilisateur ne donne pas d'identifiant de serveur, ne l'invente jamais : cherche par nom (guild.channels.cache.find) ou demande-le.
@@ -326,9 +333,11 @@ export function parseCodingReply(raw, fallbackCode = '') {
       label: String(question?.label || 'Information').slice(0, 120),
       placeholder: String(question?.placeholder || '').slice(0, 60),
     }));
+  const mode = SCRIPT_MODE_KEYS.has(String(data.mode || '').trim()) ? String(data.mode).trim() : '';
   return {
     reply: String(data.reply || '').trim().slice(0, 1200),
     questions,
+    mode,
     code: typeof data.code === 'string' && data.code.trim() ? data.code.slice(0, MAX_CODE) : fallbackCode,
   };
 }
@@ -346,7 +355,13 @@ const STOPWORDS = new Set([
   'nom', 'salon', 'rôle', 'role', 'commande', 'bot', 'script', 'serveur',
 ]);
 
-const QUOTED = /[«"“']([^»"”']{2,160})[»"”']/;
+const QUOTED = /«\s*([^»]{2,160})\s*»|"\s*([^"]{2,160})\s*"|“\s*([^”]{2,160})\s*”/;
+
+function pickQuoted(text) {
+  const match = String(text || '').match(QUOTED);
+  if (!match) return '';
+  return (match[1] || match[2] || match[3] || '').trim();
+}
 
 function pickWord(text, patterns) {
   for (const pattern of patterns) {
@@ -390,7 +405,7 @@ export function parseCodingRequest(raw, answers = {}) {
     /\br[oô]le\s+(?:de\s+|du\s+|des\s+|d['’])?([a-z0-9_-]{2,32})/i,
     /\bgrade\s+(?:de\s+)?([a-z0-9_-]{2,32})/i,
   ]);
-  const quoted = (text.match(QUOTED) || [])[1] || '';
+  const quoted = pickQuoted(text);
 
   let ms = 0;
   const duration = text.match(/(\d+)\s*(minutes?|mins?|heures?|h|jours?|j)\b/i);
@@ -804,6 +819,9 @@ function composeLocalScript(facts, mode) {
       add('publie un message à intervalle régulier', [`await salon.send(${js(facts.quoted || 'Le bot est toujours là !')});`]);
     } else if (mode === 'event') {
       add('réagit à un événement du serveur', [`await salon.send(${js(facts.quoted || 'Un événement vient d’arriver sur le serveur.')});`]);
+    } else if (facts.salon) {
+      // « envoie un message dans #annonces » : on poste dans le salon demandé.
+      add(`envoie un message dans le salon ${facts.salon}`, [`await salon.send(${js(facts.quoted || 'Message du bot.')});`]);
     } else {
       add('répond avec un message', [replyTo(js(facts.quoted || 'Coucou ! Le bot te répond.'))]);
     }
@@ -829,6 +847,22 @@ function composeLocalScript(facts, mode) {
   return { code, description, needs, steps: steps.map((step) => step.describe) };
 }
 
+// Actions qui fonctionnent telles quelles dans un script d'événement.
+const EVENT_SAFE_ACTIONS = new Set(['welcome', 'leave', 'react', 'announce', 'embed', 'counter', 'reply', 'say', 'rules']);
+
+function inferScriptMode(facts, current) {
+  const mode = current || 'slash';
+  if (mode !== 'slash') return mode;
+  const actions = ACTION_TESTS.filter(([, test]) => test.test(facts.lower)).map(([key]) => key);
+  if (facts.every) return 'task';
+  if (facts.event && /\b(quand|si|lorsqu|chaque fois)\b/i.test(facts.lower)) {
+    // Les actions réservées aux commandes (ban, mp, rôle…) resteraient cassées : on ne bascule pas.
+    return actions.some((action) => !EVENT_SAFE_ACTIONS.has(action)) ? mode : 'event';
+  }
+  if (facts.keyword && /\b(quand|si|lorsqu)\b/i.test(facts.lower) && !facts.commandName) return 'message';
+  return mode;
+}
+
 export function localCodingReply({ script = {}, message = '', answers = {}, history = [] } = {}) {
   const meta = scriptMode(script.mode);
   // Les réponses arrivent souvent dans un second message : on relit la demande
@@ -838,7 +872,8 @@ export function localCodingReply({ script = {}, message = '', answers = {}, hist
     .map((entry) => String(entry?.text || ''))
     .join(' ');
   const facts = parseCodingRequest(`${previous} ${String(message || '')}`.trim(), answers);
-  const composed = composeLocalScript(facts, script.mode || 'slash');
+  const mode = inferScriptMode(facts, script.mode);
+  const composed = composeLocalScript(facts, mode);
 
   if (composed.needs.length) {
     const labels = {
@@ -852,10 +887,43 @@ export function localCodingReply({ script = {}, message = '', answers = {}, hist
     };
   }
 
+  const switched = mode !== (script.mode || 'slash');
+  // Nom et déclencheur suivent la façon retenue : en tâche répétée, un texte cité
+  // ne doit pas devenir un mot-clé.
+  const eventName = facts.event === 'guildMemberAdd'
+    ? 'Bienvenue'
+    : facts.event === 'guildMemberRemove'
+      ? 'Départs'
+      : '';
+  const suggestedName = mode === 'slash' && facts.commandName
+    ? `/${facts.commandName}`
+    : mode === 'message' && facts.keyword
+      ? `Mot-clé ${facts.keyword}`
+      : mode === 'event'
+        ? eventName || 'Événement du serveur'
+        : mode === 'task'
+          ? 'Tâche planifiée'
+          : '';
+  const suggestedTrigger = mode === 'slash'
+    ? facts.commandName
+    : mode === 'message'
+      ? facts.keyword
+      : mode === 'event'
+        ? facts.event
+        : mode === 'task' && facts.every
+          ? String(facts.every)
+          : '';
+  // Un événement demandé en mode « commande slash » ne se déclencherait jamais tout seul.
+  const eventHint = !switched && (script.mode || 'slash') === 'slash' && facts.event && /\b(quand|si|lorsqu)\b/i.test(facts.lower)
+    ? ' Attention : ta demande parle d’un événement du serveur — choisis « Événement du serveur » dans Façon pour que le script se déclenche tout seul.'
+    : '';
   return {
-    reply: `Script écrit sans IA : ${composed.steps.join(', ')}. Vérifie le code puis enregistre.`,
+    reply: `Script écrit sans IA : ${composed.steps.join(', ')}.${switched ? ` Façon passée à « ${scriptMode(mode).label} » pour coller à ta demande.` : ''}${eventHint} Vérifie le code puis enregistre.`,
     questions: [],
     code: composed.code,
+    mode,
+    name: suggestedName,
+    trigger: suggestedTrigger,
     source: 'local',
   };
 }
