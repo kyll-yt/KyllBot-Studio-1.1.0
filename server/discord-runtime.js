@@ -821,8 +821,24 @@ export function getBotRuntime(botId) {
       logs: [],
     };
   }
-  const { client, snapshots: _snapshots, deletions: _deletions, joins: _joins, ...rest } = runtime;
-  return { ...rest, logs: rest.logs.slice(0, 12) };
+  // Liste blanche : un spread laisserait passer client/uptimeTimer (objets
+  // circulaires) et casserait la serialisation JSON de /api/me.
+  return {
+    status: runtime.status,
+    tag: runtime.tag ?? null,
+    guilds: runtime.guilds || [],
+    mode: runtime.mode ?? null,
+    intents: runtime.intents || [],
+    lastError: runtime.lastError ?? null,
+    lastErrorAt: runtime.lastErrorAt ?? null,
+    warning: runtime.warning ?? null,
+    lastSyncAt: runtime.lastSyncAt ?? null,
+    commandCount: runtime.commandCount || 0,
+    lastMetadataSyncAt: runtime.lastMetadataSyncAt ?? null,
+    metadata: runtime.metadata ?? null,
+    startedAt: runtime.startedAt ?? null,
+    logs: (runtime.logs || []).slice(0, 12),
+  };
 }
 
 async function discordRequest(token, pathName, { method = 'GET', body } = {}) {

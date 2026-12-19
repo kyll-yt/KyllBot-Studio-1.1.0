@@ -1471,13 +1471,25 @@ app.post(
   }),
 );
 
+function serializeWorkspace(payload) {
+  try {
+    return JSON.stringify(payload);
+  } catch {
+    for (const bot of payload?.workspace?.bots || []) {
+      const runtime = bot.runtime || {};
+      bot.runtime = { status: runtime.status || 'offline', logs: [] };
+    }
+    return JSON.stringify(payload);
+  }
+}
+
 app.get('/api/me', (req, res) => {
   const user = userFromRequest(req);
   if (!user) return res.status(401).json({ error: 'Non authentifié.' });
   const started = Date.now();
   try {
     const payload = workspacePayload(user, req);
-    const body = JSON.stringify(payload);
+    const body = serializeWorkspace(payload);
     const elapsed = Date.now() - started;
     if (elapsed > 3000) console.warn(`[perf] /api/me ${elapsed} ms · ${(body.length / 1024).toFixed(0)} Ko`);
     res.type('json').send(body);
