@@ -102,6 +102,7 @@ import {
   verifyOwnerCode,
 } from './owner.js';
 import { describeTrigger, ensureBotFlows, flowTemplate, runFlow, sanitizeFlow } from './flows.js';
+import { SCRIPT_MODES, checkScript, codingAssist, ensureBotScripts, sanitizeScript } from './coding.js';
 import {
   DEFAULT_PLAN,
   PLAN_NAMES,
@@ -1125,7 +1126,10 @@ function computeStats(ws) {
 function workspacePayload(user, req) {
   const ws = getWorkspace(user.id);
   const owner = isAppOwner(user);
-  for (const bot of ws.bots) ensureBotFlows(bot);
+  for (const bot of ws.bots) {
+    ensureBotFlows(bot);
+    ensureBotScripts(bot);
+  }
   const { events, ...workspace } = ws;
   workspace.settings = { ...ws.settings, ai: publicAISettings(ws) };
   workspace.bots = ws.bots.map(publicBot);
@@ -1667,6 +1671,7 @@ app.post(
         { id: newId(), type: 'moderation', label: 'Modération automatique', enabled: false, config: {} },
       ],
       flows: [],
+      scripts: [],
       scheduledMessages: [],
       savedMessages: [],
       aiLog: [],
@@ -2216,6 +2221,109 @@ app.post(
     recordEvent(ws, 'bot.server-builder', { botId: bot.id, guildId, counts: result, content });
     persist();
     res.json({ plan, result, sync, syncError, content, commandSync, commandSyncError, contentError: targetServer ? null : 'Serveur Discord non synchronisé : les commandes, flux et automatisations n’ont pas été ajoutés.' });
+  }),
+);
+
+/* ------------------------------------------------------------------ */
+/* Codage : scripts écrits à la main                                   */
+/* ------------------------------------------------------------------ */
+
+app.get('/api/coding/modes', requireAuth, (req, res) => {
+  res.json({ modes: SCRIPT_MODES });
+});
+
+app.post(
+  '/api/bots/:id/scripts',
+  requireAuth,
+  wrap(async (req, res) => {
+    const ws = getWorkspace(req.user.id);
+    const bot = findOr404(ws.bots, req.params.id, 'Bot');
+    const scripts = ensureBotScripts(bot);
+    if (scripts.length >= 40) throw bad('Limite de 40 scripts atteinte pour ce bot.');
+    const draft = sanitizeScript(req.body || {});
+    if (!draft.name) throw bad('Donne un nom au script.');
+    const check = checkScript(draft.code, draft.mode);
+    if (!check.ok) return res.status(422).json({ error: 'Le script contient des erreurs.', check, script: draft });
+    const script = { ...draft, id: newId(), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+    scripts.push(script);
+    pushActivity(ws, 'bot', `Script « ${script.name} » ajouté à ${bot.name}`);
+    recordEvent(ws, 'script.created', { botId: bot.id, scriptId: script.id });
+    persist();
+    res.status(201).json({ script, check, bot: publicBot(bot) });
+  }),
+);
+
+app.patch(
+  '/api/bots/:id/scripts/:scriptId',
+  requireAuth,
+  wrap(async (req, res) => {
+    const ws = getWorkspace(req.user.id);
+    const bot = findOr404(ws.bots, req.params.id, 'Bot');
+    const script = findOr404(ensureBotScripts(bot), req.params.scriptId, 'Script');
+    const next = sanitizeScript(req.body || {}, script);
+    if (!next.name) throw bad('Donne un nom au script.');
+    const check = checkScript(next.code, next.mode);
+    if (!check.ok && req.body?.force !== true) {
+      return res.status(422).json({ error: 'Le script contient des erreurs.', check, script: next });
+    }
+    Object.assign(script, next, { updatedAt: new Date().toISOString() });
+    persist();
+    res.json({ script, check, bot: publicBot(bot) });
+  }),
+);
+
+app.delete(
+  '/api/bots/:id/scripts/:scriptId',
+  requireAuth,
+  wrap(async (req, res) => {
+    const ws = getWorkspace(req.user.id);
+    const bot = findOr404(ws.bots, req.params.id, 'Bot');
+    findOr404(ensureBotScripts(bot), req.params.scriptId, 'Script');
+    bot.scripts = bot.scripts.filter((entry) => entry.id !== req.params.scriptId);
+    persist();
+    res.json({ ok: true, bot: publicBot(bot) });
+  }),
+);
+
+app.post(
+  '/api/bots/:id/scripts/check',
+  requireAuth,
+  wrap(async (req, res) => {
+    const ws = getWorkspace(req.user.id);
+    findOr404(ws.bots, req.params.id, 'Bot');
+    const code = String(req.body?.code || '').slice(0, 20000);
+    const mode = String(req.body?.mode || 'slash');
+    res.json({ check: checkScript(code, mode) });
+  }),
+);
+
+app.post(
+  '/api/bots/:id/scripts/assist',
+  requireAuth,
+  wrap(async (req, res) => {
+    const ws = getWorkspace(req.user.id);
+    const bot = findOr404(ws.bots, req.params.id, 'Bot');
+    const message = str(req.body?.message, 1500);
+    if (message.length < 3) throw bad('Décris ce que le bot doit faire.');
+    const draft = sanitizeScript(req.body?.script || { mode: req.body?.mode });
+    const answers = req.body?.answers && typeof req.body.answers === 'object' ? req.body.answers : {};
+    const history = (Array.isArray(req.body?.history) ? req.body.history : [])
+      .slice(-6)
+      .map((entry) => ({ role: entry?.role === 'assistant' ? 'assistant' : 'user', text: str(entry?.text, 800) }))
+      .filter((entry) => entry.text);
+    const result = await codingAssist({
+      botName: bot.name,
+      script: draft,
+      message,
+      answers,
+      history,
+      servers: (bot.discord?.servers || []).map((server) => ({
+        name: server.guildName || server.name || '',
+        id: server.guildId || server.id || '',
+      })),
+      ai: workspaceAIConfig(ws),
+    });
+    res.json({ ...result, check: checkScript(result.code, draft.mode) });
   }),
 );
 

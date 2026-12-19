@@ -10,6 +10,13 @@
 - Ne jamais incrémenter le numéro sans demande explicite de l'utilisateur. Pour forcer un rafraîchissement du navigateur, changer seulement le suffixe du cache (`-live-AAAAMMJJ-N`) et garder `1.1.7`.
 - `APP_CHANGELOG` : ajouter les nouveautés à l'entrée de la version courante, sans créer de version suivante.
 
+## Onglet « Codage » (scripts par bot)
+- `server/coding.js` : `SCRIPT_MODES` (`slash`, `message`, `event`, `schedule`), `checkScript(code, mode)` (syntaxe via `new vm.Script`, `require()` refusé, `execute()` et `data.name` attendus), `codingAssist`, `localCodingReply` (repli sans clé IA), `codingMessages`, `ensureBotScripts` (migration `bot.scripts = []`), `sanitizeScript`.
+- Routes : `GET /api/coding/modes`, `GET/POST /api/bots/:id/scripts`, `PATCH/DELETE /api/bots/:id/scripts/:scriptId`, `POST /api/bots/:id/coding/chat`.
+- Vue `public/js/views-code.js` (`viewBotCode`) branchée sur l'onglet `code` de `views-bots.js` ; état dans `state.code` (`draft`, `chat`, `busy`, `scriptId`).
+- Le studio ne fait que vérifier la syntaxe : le script tourne sur le bot de l'utilisateur, jamais sur le site.
+- En mode local (sans clé IA), `localCodingReply` devine le salon/rôle déjà cité dans la phrase avant de poser la question.
+
 ## Salons dans les listes de choix (règle)
 - Les sélecteurs (flux, automatisations, messages, datalists) ne listent **que** les salons réels de Discord (ID neige via `discordChannelBuckets`). Les salons internes du studio (presets, modèle, construction automatique) n'apparaissent jamais comme choix.
 - Sans salon réel : liste vide + message « Aucun salon Discord synchronisé » et bouton `data-action="flow-sync"` → `/api/bots/:id/discord/sync`.

@@ -2165,6 +2165,7 @@ function viewBotDetail(id) {
     ['builder', 'Constructeur'],
     ['messages', `Messages (${(bot.savedMessages || []).length})`],
     ['flows', `Flux (${scopedCount(bot.flows)})`],
+    ['code', `Codage (${(bot.scripts || []).length})`],
     ['automations', `Automatisations (${scopedCount(bot.automations)})`],
     ['scheduled', `Messages programmés (${scopedCount(bot.scheduledMessages)})`],
     ['settings', 'Paramètres'],
@@ -2177,6 +2178,8 @@ function viewBotDetail(id) {
     body = viewBotAiLog(bot);
   } else if (state.botTab === 'builder') {
     body = viewBotBuilder(bot);
+  } else if (state.botTab === 'code') {
+    body = viewBotCode(bot);
   } else if (state.botTab === 'commands') {
     const { servers, serverName, visibleCommands } = botServerContext(bot);
     body = botServerSummary(bot) + `<div class="panel">
