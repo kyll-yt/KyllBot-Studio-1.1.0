@@ -440,3 +440,15 @@ Champ `postNext` du bloc inscription (`sanitizeFlow`, `runFlow`, éditeur, résu
 - `refreshScripts(botId)` (appelé par les routes `/api/bots/:id/scripts` POST/PATCH/DELETE) republie les commandes et relance les tâches sans redémarrer le bot ; il ne fait rien si le bot est hors ligne.
 - Un script « message surveillé » exige l'intent privilégié **Message Content** (`fullIntents()`), sinon `message.content` est vide : l'éditeur et les logs du runtime le signalent.
 - Le générateur local (`server/coding.js`) extrait la réponse avec `pickReplyText` (coupe aux mots de liaison) et les mots-clés avec `(?:^|[\s,;:])` : `\b` ne fonctionne pas devant une lettre accentuée (« écrit »).
+
+## Éditeur de code plein écran (1.1.7)
+- `codeEditorPanel()` (views-code.js) rend `.code-fs` (plein écran, `position: fixed`, z-index 110) avec `data-code-editor="<botId>"` : en-tête (nom du script + Vérifier/Enregistrer/fermer), colonne code, colonne assistant.
+- Piège CSS : l'animation `fadeUp` de `.view` crée un repère pour `position: fixed`. `body:has(.code-fs) #view { animation: none; transform: none; }` est indispensable, sinon l'overlay reste dans la zone de contenu.
+- `.code-fs-body` a besoin de `grid-auto-rows: minmax(0, 1fr)` : sans ça la ligne implicite s'étire et l'assistant (champ + Envoyer) sort de l'écran.
+- `Échap` ferme l'éditeur via `ACTIONS['code-back']` (listener `keydown` dans views-code.js), sauf si une modale est ouverte.
+
+## Page Documents (1.1.7)
+- `public/js/views-docs.js` : `DOCS_SECTIONS` (18 sections, HTML statique) → `viewDocs()` rend un sommaire collant `.docs-toc` + les panneaux `.docs-sec`.
+- Route `docs` déclarée dans `LABELS` et `routes` de core.js ; lien dans `public/app.html` (groupe « Aide », `data-nav="docs"`).
+- Recherche : listener `input` sur `[data-docs-search]` qui masque via l'attribut `hidden`. `.docs-toc-link` étant `display: flex`, il faut `.docs-toc-link[hidden] { display: none; }` sinon les entrées filtrées restent visibles.
+- Navigation interne par `data-action="docs-jump"` (scrollIntoView) et non par ancre `#` : le hash porte la route SPA.

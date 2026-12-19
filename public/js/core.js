@@ -13,7 +13,12 @@ const APP_CHANGELOG = [
     title: 'Serveurs séparés, 35 automatisations et stats en direct',
     items: [
       'Nouvel onglet « Codage » : un espace pour écrire ton propre JavaScript, avec quatre façons (commande slash, message surveillé, événement du serveur, tâche répétée), sans passer par les automatisations ni par l’éditeur visuel.',
+      'Codage : l’éditeur s’ouvre en plein écran — code, réglages et assistant côte à côte, sans faire défiler la page ; la touche Échap referme l’éditeur.',
+      'Codage : un script enregistré tourne vraiment sur ton bot Discord. Les commandes slash sont publiées avec leurs options, les messages surveillés sont lus (mot entier, majuscules ignorées), les événements du serveur sont écoutés et les tâches répétées repartent à chaque connexion.',
+      'Codage : ajouter, modifier ou supprimer un script republie les commandes et relance les tâches sans redémarrer le bot ; un bandeau prévient si le bot est hors ligne ou si l’intent « Message Content » manque.',
       'Codage : le bouton « Vérifier le code » affiche la liste des erreurs avec leur numéro de ligne, et l’assistant codage écrit le script à ta place — même sans clé IA : il reconnaît l’action demandée (ban, mute, rôle, sondage, ticket, concours, rappel…), le salon, le rôle et la durée.',
+      'Nouvelle page « Documents » dans le menu de gauche : le mode d’emploi complet du studio, lisible par tout le monde, avec un sommaire cliquable et une recherche.',
+      'Documents : chaque partie du studio est expliquée pas à pas (créer un bot, commandes, embeds, flux, codage, automatisations, constructeur, formations, API, dépannage) avec un lexique des mots de Discord.',
       'Nouvel onglet « Serveurs » : chaque serveur Discord se choisit au même endroit, et les commandes restent propres à ce serveur.',
       'Les listes « Actions prêtes à l’emploi » et « Automatisations prêtes à l’emploi » sont repliées : tes blocs déjà en place sont visibles tout de suite, sans faire défiler.',
       '35 automatisations prêtes à configurer (accueil, autorole, niveaux, tickets, modération, anti-spam, anti-raid, bouclier anti-bots, réparation, logs, rappels).',
@@ -826,6 +831,7 @@ function updateChrome() {
     api: 'API & webhooks',
     billing: 'Facturation',
     settings: 'Paramètres',
+    docs: 'Documents',
   };
   const crumb = labels[state.route.name] || "Vue d'ensemble";
   document.getElementById('crumbCurrent').textContent = crumb;
@@ -905,6 +911,7 @@ function render() {
     api: viewApi,
     billing: viewBilling,
     settings: viewSettings,
+    docs: viewDocs,
   };
   const renderer = routes[name] || viewDashboard;
   view.innerHTML = renderer();

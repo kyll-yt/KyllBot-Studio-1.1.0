@@ -181,67 +181,77 @@ function codeEditorPanel(bot, entry) {
   const triggers = Array.isArray(mode.triggers) && mode.triggers.length
     ? `<datalist id="codeTriggerOptions">${mode.triggers.map((name) => `<option value="${esc(name)}"></option>`).join('')}</datalist>`
     : '';
-  return `<div class="panel code-panel" data-code-editor="${esc(bot.id)}">
-    <div class="panel-head">
-      <h3 class="code-head">${icon('code')} ${existing ? 'Modifier le script' : 'Nouveau script'}</h3>
-      <div class="ph-actions">
-        <button class="btn btn-ghost btn-sm" data-action="code-back" data-id="${esc(bot.id)}">${icon('arrow')} Mes scripts</button>
+  return `<div class="code-fs" data-code-editor="${esc(bot.id)}" role="dialog" aria-modal="true" aria-label="Éditeur de script">
+    <header class="code-fs-head">
+      <div class="code-fs-title">
+        <span class="code-fs-ic">${icon('code')}</span>
+        <div>
+          <b>${existing ? 'Modifier le script' : 'Nouveau script'}</b>
+          <small>${esc(bot.name)} · ${esc(mode.label)}</small>
+        </div>
       </div>
-    </div>
-    <div class="panel-body">
-      <div class="code-fields">
-        <label class="field">
-          <span>Nom du script</span>
-          <input class="input" data-code-name maxlength="80" placeholder="Bienvenue automatique" value="${esc(draft.name)}">
-        </label>
-        <label class="field">
-          <span>Façon</span>
-          <select class="select" data-code-mode data-bot="${esc(bot.id)}">
-            ${codeModeList().map((item) => `<option value="${esc(item.key)}" ${item.key === draft.mode ? 'selected' : ''}>${esc(item.label)}</option>`).join('')}
-          </select>
-        </label>
-        <label class="field">
-          <span>${esc(mode.triggerLabel)}</span>
-          <input class="input" data-code-trigger maxlength="80" list="${triggers ? 'codeTriggerOptions' : ''}" placeholder="${esc(mode.triggerPlaceholder)}" value="${esc(draft.trigger)}">
-        </label>
-        <label class="field">
-          <span>À quoi ça sert (facultatif)</span>
-          <input class="input" data-code-description maxlength="240" placeholder="Prévenir les nouveaux membres" value="${esc(draft.description)}">
-        </label>
-      </div>
-      ${triggers}
-      <div class="code-context">
-        <b>Disponible dans execute() :</b> <code>${esc(mode.context)}</code>
-        <span>Le studio vérifie la syntaxe et garde le script : il tourne sur ton bot, jamais sur le site.</span>
-      </div>
-      ${codeScriptWarnings(bot, draft.mode)}
-      <textarea class="code-editor" data-code-source spellcheck="false" autocomplete="off" wrap="off">${esc(draft.code)}</textarea>
-      <div class="code-toolbar">
-        <button class="btn btn-ghost btn-sm" data-action="code-check" data-id="${esc(bot.id)}">${icon('shield')} Vérifier le code</button>
+      <div class="code-fs-actions">
+        <button class="btn btn-ghost btn-sm" data-action="code-check" data-id="${esc(bot.id)}">${icon('shield')} Vérifier</button>
         <button class="btn btn-primary btn-sm" data-action="code-save" data-id="${esc(bot.id)}">${icon('check')} Enregistrer</button>
-        <button class="btn btn-ghost btn-sm" data-action="code-copy" data-id="${esc(bot.id)}">${icon('copy')} Copier</button>
-        <button class="btn btn-ghost btn-sm" data-action="code-download" data-id="${esc(bot.id)}">${icon('download')} Télécharger .js</button>
-        <label class="switch-row"><input type="checkbox" data-code-enabled ${draft.enabled ? 'checked' : ''}> Script actif</label>
+        <button class="code-fs-close" data-action="code-back" data-id="${esc(bot.id)}" aria-label="Fermer l’éditeur" title="Fermer (Échap)">✕</button>
       </div>
-      ${codeErrorList(entry.check)}
-      <div class="code-chat">
-        <div class="code-chat-head">
-          <b>${icon('spark')} Assistant codage</b>
-          <small>Écris ce que le bot doit faire : il écrit le code, et pose des questions s’il manque un nom de salon, un rôle ou un identifiant de serveur.</small>
+    </header>
+    <div class="code-fs-body">
+      <section class="code-fs-main">
+        <div class="code-fields">
+          <label class="field">
+            <span>Nom du script</span>
+            <input class="input" data-code-name maxlength="80" placeholder="Bienvenue automatique" value="${esc(draft.name)}">
+          </label>
+          <label class="field">
+            <span>Façon</span>
+            <select class="select" data-code-mode data-bot="${esc(bot.id)}">
+              ${codeModeList().map((item) => `<option value="${esc(item.key)}" ${item.key === draft.mode ? 'selected' : ''}>${esc(item.label)}</option>`).join('')}
+            </select>
+          </label>
+          <label class="field">
+            <span>${esc(mode.triggerLabel)}</span>
+            <input class="input" data-code-trigger maxlength="80" list="${triggers ? 'codeTriggerOptions' : ''}" placeholder="${esc(mode.triggerPlaceholder)}" value="${esc(draft.trigger)}">
+          </label>
+          <label class="field">
+            <span>À quoi ça sert (facultatif)</span>
+            <input class="input" data-code-description maxlength="240" placeholder="Prévenir les nouveaux membres" value="${esc(draft.description)}">
+          </label>
         </div>
-        <div class="code-chat-log">
-          ${
-            entry.chat.length
-              ? entry.chat.map(codeChatBubble).join('')
-              : `<p class="hint">Exemples : « préviens le serveur quand quelqu’un arrive », « commande /sondage avec oui ou non », « ajoute le rôle VIP avec la commande /vip ».</p>`
-          }
+        ${triggers}
+        <div class="code-context">
+          <b>Disponible dans execute() :</b> <code>${esc(mode.context)}</code>
+          <span>Le studio vérifie la syntaxe et garde le script : il tourne sur ton bot, jamais sur le site.</span>
         </div>
-        ${codeQuestionsForm(bot.id, entry)}
-        <form data-form="code-ai" data-bot="${esc(bot.id)}" class="code-chat-form">
-          <input class="input" name="message" maxlength="1500" placeholder="Décris le script ou la modification…" autocomplete="off" ${entry.aiBusy ? 'disabled' : ''}>
-          <button class="btn btn-primary btn-sm" type="submit" ${entry.aiBusy ? 'disabled' : ''}>${entry.aiBusy ? 'L’assistant écrit…' : 'Envoyer'}</button>
-        </form>
-      </div>
+        ${codeScriptWarnings(bot, draft.mode)}
+        <textarea class="code-editor" data-code-source spellcheck="false" autocomplete="off" wrap="off">${esc(draft.code)}</textarea>
+        <div class="code-toolbar">
+          <button class="btn btn-ghost btn-sm" data-action="code-copy" data-id="${esc(bot.id)}">${icon('copy')} Copier</button>
+          <button class="btn btn-ghost btn-sm" data-action="code-download" data-id="${esc(bot.id)}">${icon('download')} Télécharger .js</button>
+          <label class="switch-row"><input type="checkbox" data-code-enabled ${draft.enabled ? 'checked' : ''}> Script actif</label>
+        </div>
+        ${codeErrorList(entry.check)}
+      </section>
+      <aside class="code-fs-side">
+        <div class="code-chat">
+          <div class="code-chat-head">
+            <b>${icon('spark')} Assistant codage</b>
+            <small>Écris ce que le bot doit faire : il écrit le code, et pose des questions s’il manque un nom de salon, un rôle ou un identifiant de serveur.</small>
+          </div>
+          <div class="code-chat-log">
+            ${
+              entry.chat.length
+                ? entry.chat.map(codeChatBubble).join('')
+                : `<p class="hint">Exemples : « préviens le serveur quand quelqu’un arrive », « commande /sondage avec oui ou non », « ajoute le rôle VIP avec la commande /vip ».</p>`
+            }
+          </div>
+          ${codeQuestionsForm(bot.id, entry)}
+          <form data-form="code-ai" data-bot="${esc(bot.id)}" class="code-chat-form">
+            <input class="input" name="message" maxlength="1500" placeholder="Décris le script ou la modification…" autocomplete="off" ${entry.aiBusy ? 'disabled' : ''}>
+            <button class="btn btn-primary btn-sm" type="submit" ${entry.aiBusy ? 'disabled' : ''}>${entry.aiBusy ? 'L’assistant écrit…' : 'Envoyer'}</button>
+          </form>
+        </div>
+      </aside>
     </div>
   </div>`;
 }
@@ -263,7 +273,7 @@ function viewBotCode(bot) {
       </div>
     </div>
     <div class="panel-body">
-      <p class="hint">Pour celles et ceux qui préfèrent le code aux automatisations et à l’éditeur visuel : écris du JavaScript, choisis comment il se déclenche, laisse l’assistant l’écrire avec toi, et vérifie les erreurs avant d’enregistrer.</p>
+      <p class="hint">Pour celles et ceux qui préfèrent le code aux automatisations et à l’éditeur visuel : ouvre l’éditeur en plein écran, écris du JavaScript, choisis comment il se déclenche, laisse l’assistant l’écrire avec toi et vérifie les erreurs avant d’enregistrer. Un script enregistré tourne sur ton bot Discord, pas sur le site.</p>
       ${
         scripts.length
           ? `<div class="sched-list">${scripts.map((script) => codeScriptCard(bot, script, script.id === entry.scriptId)).join('')}</div>`
@@ -455,6 +465,15 @@ onForm('code-ai', async (form, formData) => {
     entry.aiBusy = false;
     render();
   }
+});
+
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  const overlay = document.querySelector('.code-fs');
+  if (!overlay) return;
+  if (document.querySelector('#modalRoot .modal-backdrop')) return;
+  event.preventDefault();
+  ACTIONS['code-back']?.({ dataset: { id: overlay.dataset.codeEditor } });
 });
 
 // Le studio se redessine quand le serveur envoie une mise à jour : on garde la
