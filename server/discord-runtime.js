@@ -47,7 +47,7 @@ import {
 import { savedMessageHasEmbed } from './messages.js';
 import { POLL_MAX_OPTIONS, castPollVote, pollExpired, pollPayload, prunePolls } from './polls.js';
 import { SIGNUP_MAX_OPTIONS, closeSignup, findSignup, isFreeTextVariant, pruneSignups, setSignupAnswer, setSignupNote, signupFreeTextPick, signupInfoPayload, signupPageOf, signupPages, signupPayload, signupPostOwner, signupPostPayload, signupPostTitle, signupVars } from './signups.js';
-import { scheduledMessageDue } from './scheduled.js';
+import { scheduledMessageDue, zonedParts } from './scheduled.js';
 import { normalizePlanName } from './server-builder.js';
 import { addServicePenalty, applyServiceTokens, applyServiceTokensDeep, ensureServiceState, safeTimezone, serviceDisplayName, serviceEntry, servicePeriodLabel, serviceResetLabel, serviceTokens, serviceTotals } from './service.js';
 
@@ -5067,6 +5067,10 @@ export async function runAutomationTrigger(botId, automationType, extraVars = {}
     const sent = await sendTicketPanel(bot, guild, automation);
     return { count: sent ? 1 : 0 };
   }
+  if (automationType === 'reactionRoles' && automation) {
+    const sent = await sendRolePanel(bot, guild, automation);
+    return { count: sent ? 1 : 0 };
+  }
   const count = await runTriggeredFlows({
     bot,
     ws,
@@ -5098,6 +5102,11 @@ async function handleInteraction(botId, interaction) {
 
   if (interaction.isButton() && interaction.customId.startsWith('kfticket:')) {
     await handleTicketButton(bot, interaction, guild, member);
+    return;
+  }
+
+  if (interaction.isButton() && interaction.customId.startsWith('kfrole:')) {
+    await handleRoleButton(bot, interaction, guild, member);
     return;
   }
 
@@ -6787,6 +6796,277 @@ async function runBotGuard(bot, ws, guild, member, message, channel, config = {}
   return config.action !== 'alert';
 }
 
+/* Automatisations : réponses automatiques, niveaux, vocaux temporaires  */
+
+const autoResponderCooldowns = new Map();
+const tempVoiceChannels = new Map();
+
+function autoResponderEntries(config = {}) {
+  const entries = [];
+  for (const raw of String(config.triggers || '').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    const separator = line.includes('=') ? '=' : line.includes(':') ? ':' : '';
+    if (!separator) continue;
+    const index = line.indexOf(separator);
+    const keyword = line.slice(0, index).trim().toLowerCase();
+    const reply = line.slice(index + 1).trim();
+    if (keyword && reply) entries.push({ keyword, reply });
+  }
+  return entries.slice(0, 40);
+}
+
+async function handleAutoResponder(bot, automation, message, guild, channel, member, runtime) {
+  const config = automation.config || {};
+  const text = String(message.content || '').toLowerCase();
+  if (!text) return false;
+  if (config.channel) {
+    const target = resolveChannel(guild, config.channel);
+    if (!target || target.id !== channel.id) return false;
+  }
+  const entry = autoResponderEntries(config).find((item) => text.includes(item.keyword));
+  if (!entry) return false;
+  const cooldown = Math.max(0, Number(config.cooldownSeconds) || 0) * 1000;
+  const key = `${bot.id}:${message.author.id}:${entry.keyword}`;
+  const last = autoResponderCooldowns.get(key) || 0;
+  if (cooldown && Date.now() - last < cooldown) return true;
+  autoResponderCooldowns.set(key, Date.now());
+  if (autoResponderCooldowns.size > 5000) autoResponderCooldowns.clear();
+  const content = renderTemplate(entry.reply, { guild, member, client: runtime.client });
+  await sendInChunks((chunk) => message.reply({ content: chunk, allowedMentions: { parse: [] } }), { content }).catch((error) =>
+    log(runtime, 'error', `Réponse automatique : ${error.message}`),
+  );
+  await runTriggeredFlows({
+    bot,
+    ws: getBotContext(bot.id)?.ws,
+    type: 'automation',
+    guild,
+    member,
+    channel,
+    message,
+    interaction: null,
+    match: 'autoResponder',
+    vars: { automation: 'autoResponder', keyword: entry.keyword },
+  });
+  return true;
+}
+
+function levelXpFor(level) {
+  return 5 * level * level + 50 * level + 100;
+}
+
+function trackLevelXp(bot, ws, guild, member, message) {
+  const automation = enabledAutomation(bot, 'levels', guild);
+  if (!automation || !member) return;
+  const config = automation.config || {};
+  const cooldown = Math.max(0, Number(config.cooldownSeconds) || 60) * 1000;
+  if (!bot.levelState || typeof bot.levelState !== 'object') bot.levelState = {};
+  const entry = bot.levelState[member.id] || { xp: 0, level: 0, at: 0 };
+  if (Date.now() - Number(entry.at || 0) < cooldown) return;
+  entry.at = Date.now();
+  entry.xp = Math.max(0, Number(entry.xp) || 0) + Math.max(1, Number(config.xpPerMessage) || 5);
+  let leveled = false;
+  while (entry.xp >= levelXpFor(Number(entry.level) + 1) && entry.level < 500) {
+    entry.level = Number(entry.level) + 1;
+    leveled = true;
+  }
+  bot.levelState[member.id] = entry;
+  persist();
+  if (!leveled || config.announce === false) return;
+  const target = resolveChannel(guild, config.channel) || message.channel;
+  target
+    ?.send({ content: `🎉 ${member} passe au niveau **${entry.level}** !`, allowedMentions: { parse: [] } })
+    .catch(() => {});
+  runTriggeredFlows({
+    bot,
+    ws,
+    type: 'automation',
+    guild,
+    member,
+    channel: target || message.channel,
+    message: null,
+    interaction: null,
+    match: 'levels',
+    vars: { automation: 'levels', level: String(entry.level), xp: String(entry.xp) },
+  }).catch(() => {});
+}
+
+async function handleTempVoice(botId, oldState, newState) {
+  const context = getBotContext(botId);
+  if (!context) return;
+  const { bot } = context;
+  const guild = newState?.guild || oldState?.guild;
+  if (!guild) return;
+  const automation = enabledAutomation(bot, 'tempVoice', guild);
+  if (!automation) return;
+  const config = automation.config || {};
+  const hub = resolveChannel(guild, config.hubChannel);
+  const member = newState?.member || oldState?.member || null;
+
+  if (hub && newState?.channelId === hub.id && oldState?.channelId !== hub.id) {
+    const name =
+      renderTemplate(String(config.nameTemplate || '🔊 {user}'), { guild, member, client: ensureRuntime(botId).client })
+        .replace(/[^\p{L}0-9 _-]/gu, '')
+        .trim()
+        .slice(0, 90) || 'vocal';
+    const created = await guild.channels
+      .create({
+        name,
+        type: ChannelType.GuildVoice,
+        parent: hub.parentId || null,
+        userLimit: Math.max(0, Math.min(99, Number(config.userLimit) || 0)),
+        reason: 'KyllBot Studio — salon vocal temporaire',
+      })
+      .catch(() => null);
+    if (created) {
+      tempVoiceChannels.set(created.id, { botId, ownerId: member?.id || '' });
+      await member?.voice?.setChannel(created.id).catch(() => {});
+      runTriggeredFlows({
+        bot,
+        ws: context.ws,
+        type: 'automation',
+        guild,
+        member,
+        channel: created,
+        message: null,
+        interaction: null,
+        match: 'tempVoice',
+        vars: { automation: 'tempVoice', channel: created.name },
+      }).catch(() => {});
+    }
+    return;
+  }
+
+  const left = oldState?.channel;
+  const meta = left ? tempVoiceChannels.get(left.id) : null;
+  if (!meta || meta.botId !== botId || config.deleteWhenEmpty === false) return;
+  const remaining = left.members?.filter((entry) => !entry.user?.bot).size ?? left.members?.size ?? 0;
+  if (remaining > 0) return;
+  tempVoiceChannels.delete(left.id);
+  await left.delete('KyllBot Studio — salon vocal temporaire vide').catch(() => {});
+}
+
+async function sendRolePanel(bot, guild, automation) {
+  if (!guild || !automation) return false;
+  const config = automation.config || {};
+  const channel = resolveChannel(guild, config.channel);
+  if (!channel?.send) return false;
+  const roles = (Array.isArray(config.roles) ? config.roles : [])
+    .map((entry) => resolveRole(guild, entry))
+    .filter(Boolean)
+    .slice(0, 5);
+  if (!roles.length) return false;
+  const embed = new EmbedBuilder()
+    .setTitle(String(config.title || '🎭 Choisis tes rôles').slice(0, 256))
+    .setDescription(String(config.message || 'Clique sur un bouton pour recevoir le rôle.').slice(0, 4096))
+    .setColor(0x7c5cff);
+  const row = new ActionRowBuilder();
+  roles.forEach((role, index) => {
+    row.addComponents(
+      new ButtonBuilder()
+        .setCustomId(`kfrole:${automation.id}:${index}`.slice(0, 100))
+        .setLabel(role.name.slice(0, 80))
+        .setStyle(ButtonStyle.Secondary),
+    );
+  });
+  const sent = await channel.send({ embeds: [embed], components: [row] }).catch(() => null);
+  return Boolean(sent);
+}
+
+async function handleRoleButton(bot, interaction, guild, member) {
+  const [, automationId, rawIndex] = String(interaction.customId || '').split(':');
+  const automation = (bot.automations || []).find(
+    (entry) => entry.id === automationId && entry.enabled && entry.type === 'reactionRoles',
+  );
+  if (!automation || !guild || !member) {
+    await interaction.reply({ content: 'Ce panneau de rôles n’est plus actif.', ephemeral: true }).catch(() => {});
+    return;
+  }
+  const config = automation.config || {};
+  const roles = (Array.isArray(config.roles) ? config.roles : []).map((entry) => resolveRole(guild, entry)).filter(Boolean);
+  const role = roles[Number(rawIndex) || 0];
+  if (!role) {
+    await interaction.reply({ content: 'Ce rôle n’existe plus sur le serveur.', ephemeral: true }).catch(() => {});
+    return;
+  }
+  const has = member.roles?.cache?.has(role.id);
+  try {
+    if (has) {
+      await member.roles.remove(role, 'KyllBot Studio — rôles par boutons');
+    } else {
+      const maxRoles = Math.max(1, Math.min(roles.length, Number(config.maxRoles) || 1));
+      if (maxRoles < roles.length) {
+        const others = roles.filter((entry) => entry.id !== role.id && member.roles.cache.has(entry.id));
+        if (others.length >= maxRoles) {
+          await member.roles.remove(others.slice(0, others.length - maxRoles + 1), 'KyllBot Studio — limite de rôles');
+        }
+      }
+      await member.roles.add(role, 'KyllBot Studio — rôles par boutons');
+    }
+  } catch (error) {
+    await interaction.reply({ content: `Impossible de changer ce rôle : ${error.message}`, ephemeral: true }).catch(() => {});
+    return;
+  }
+  await interaction
+    .reply({ content: has ? `Rôle **${role.name}** retiré.` : `Rôle **${role.name}** ajouté.`, ephemeral: true })
+    .catch(() => {});
+}
+
+function reminderDue(cron, now = new Date()) {
+  const text = String(cron || '').toLowerCase();
+  const time = text.match(/(\d{1,2})\s*[:h]\s*(\d{0,2})/);
+  if (!time) return null;
+  const hour = Math.min(23, Number(time[1]));
+  const minute = Math.min(59, Number(time[2] || 0));
+  const parts = zonedParts(now);
+  if (parts.hour !== hour || parts.minute !== minute) return null;
+  const days = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+  const named = days.findIndex((day) => text.includes(day));
+  if (named >= 0 && named !== parts.weekday) return null;
+  const pad = (value) => String(value).padStart(2, '0');
+  return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}T${pad(hour)}:${pad(minute)}`;
+}
+
+async function processAutomationReminders() {
+  for (const [botId, runtime] of runtimes) {
+    if (runtime.status !== 'online' || !runtime.client) continue;
+    const context = getBotContext(botId);
+    if (!context) continue;
+    const { bot, ws } = context;
+    for (const automation of bot.automations || []) {
+      if (!automation.enabled || automation.type !== 'reminders') continue;
+      const key = reminderDue(automation.config?.cron, new Date());
+      if (!key || automation.lastReminderKey === key) continue;
+      automation.lastReminderKey = key;
+      persist();
+      const guild =
+        runtime.client.guilds?.cache?.get(resolveDiscordServer(bot.discord, automation.serverId)?.guildId) ||
+        runtime.client.guilds?.cache?.first() ||
+        null;
+      if (!guild) continue;
+      const channel = resolveChannel(guild, automation.config?.channel) || guild.systemChannel;
+      const text = renderTemplate(String(automation.config?.message || ''), { guild, member: null, client: runtime.client });
+      if (text && channel?.send) {
+        await sendInChunks((chunk) => channel.send({ content: chunk, allowedMentions: { parse: [] } }), { content: text }).catch(
+          () => {},
+        );
+      }
+      await runTriggeredFlows({
+        bot,
+        ws,
+        type: 'automation',
+        guild,
+        member: null,
+        channel,
+        message: null,
+        interaction: null,
+        match: 'reminders',
+        vars: { automation: 'reminders', cron: String(automation.config?.cron || '') },
+      }).catch(() => {});
+    }
+  }
+}
+
 async function handleMessage(botId, message) {
   if (!message || message.author?.bot) return;
   const context = getBotContext(botId);
@@ -6904,6 +7184,11 @@ async function handleMessage(botId, message) {
     }
   }
 
+  const responder = enabledAutomation(bot, 'autoResponder', guild);
+  if (responder && (await handleAutoResponder(bot, responder, message, guild, channel, member, runtime))) return;
+
+  trackLevelXp(bot, ws, guild, member, message);
+
   await runMessageScripts(botId, bot, message, { guild, channel, member });
 
   await runTriggeredFlows({ bot, ws, type: 'keyword', guild, member, channel, message, interaction: null });
@@ -6949,6 +7234,18 @@ async function handleMemberAdd(botId, member) {
       const roleNames = roles.map((role) => role.name).join(', ');
       await runTriggeredFlows({ bot, ws, type: 'automation', guild, member, channel: guild.systemChannel, message: null, interaction: null, match: 'autorole', vars: { automation: 'autorole', role: roleNames, roles: roleNames } });
     }
+  }
+  const joinDm = enabledAutomation(bot, 'joinDm', guild);
+  if (joinDm && !member.user?.bot) {
+    const text = renderTemplate(joinDm.config?.message || 'Bienvenue sur {server} !', {
+      guild,
+      member,
+      client: ensureRuntime(botId).client,
+    });
+    await member
+      .send({ content: text.slice(0, 1900), allowedMentions: { parse: [] } })
+      .catch((error) => log(ensureRuntime(botId), 'warn', `MP de bienvenue : ${error.message}`));
+    await runTriggeredFlows({ bot, ws, type: 'automation', guild, member, channel: guild.systemChannel, message: null, interaction: null, match: 'joinDm', vars: { automation: 'joinDm' } });
   }
   await runTriggeredFlows({
     bot,
@@ -7315,6 +7612,7 @@ function attachHandlers(client, botId) {
   client.on(Events.ChannelDelete, safe((channel) => handleChannelDelete(botId, channel), 'Salon supprimé'));
   client.on(Events.GuildRoleDelete, safe((role) => handleRoleDelete(botId, role), 'Rôle supprimé'));
   client.on(Events.MessageReactionAdd, safe((reaction, user) => handleReaction(botId, reaction, user), 'Réaction'));
+  client.on(Events.VoiceStateUpdate, safe((oldState, newState) => handleTempVoice(botId, oldState, newState), 'Vocal'));
   for (const eventName of SCRIPT_EVENT_NAMES) {
     client.on(eventName, safe((...args) => runEventScripts(botId, eventName, args), `Script ${eventName}`));
   }
@@ -7764,6 +8062,7 @@ async function processScheduledMessages() {
 
 setInterval(() => {
   processScheduledMessages().catch((error) => console.error('[scheduler]', error.message));
+  processAutomationReminders().catch((error) => console.error('[reminders]', error.message));
 }, 20000).unref();
 
 const WATCHDOG_INTERVAL_MS = Math.max(15000, Number(process.env.BOT_WATCHDOG_MS || 60000));

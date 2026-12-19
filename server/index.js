@@ -105,6 +105,7 @@ import {
 import { describeTrigger, ensureBotFlows, flowTemplate, runFlow, sanitizeFlow } from './flows.js';
 import { SCRIPT_MODES, checkScript, codingAssist, ensureBotScripts, sanitizeScript } from './coding.js';
 import { courseAssist, templateAssist } from './studio-ai.js';
+import { automationAssist, flowAssist } from './flow-ai.js';
 import {
   DEFAULT_PLAN,
   PLAN_NAMES,
@@ -677,6 +678,10 @@ const AUTOMATION_TYPE_LABELS = {
   antiRaid: 'Anti-raid',
   botGuard: 'Bouclier anti-bots',
   repair: 'Réparation des salons et rôles',
+  autoResponder: 'Réponses automatiques',
+  joinDm: 'Message privé de bienvenue',
+  tempVoice: 'Salons vocaux temporaires',
+  reactionRoles: 'Rôles par boutons',
 };
 
 const AUTOMATION_CONFIG_KEYS = new Set([
@@ -734,6 +739,15 @@ const AUTOMATION_CONFIG_KEYS = new Set([
   'restoreMessages',
   'repairChannels',
   'repairRoles',
+  'triggers',
+  'cooldownSeconds',
+  'announce',
+  'hubChannel',
+  'nameTemplate',
+  'userLimit',
+  'deleteWhenEmpty',
+  'title',
+  'maxRoles',
 ]);
 
 function sanitizeAutomationConfig(input, previous = {}) {
@@ -747,7 +761,7 @@ function sanitizeAutomationConfig(input, previous = {}) {
     if (typeof value === 'boolean') next[key] = value;
     else if (typeof value === 'number' && Number.isFinite(value)) next[key] = Math.max(0, Math.min(1_000_000, value));
     else if (typeof value === 'string') {
-      const maxLength = ['panelMessage', 'welcomeMessage'].includes(key) ? 1000 : key === 'dmReply' ? 500 : 200;
+      const maxLength = ['panelMessage', 'welcomeMessage', 'message', 'triggers'].includes(key) ? 1000 : key === 'dmReply' ? 500 : 200;
       next[key] = str(value, maxLength);
       if (key === 'role') hasLegacyRole = true;
     } else if (['roles', 'exemptRoles', 'staffRoles', 'deniedRoles'].includes(key) && Array.isArray(value)) {
@@ -2362,6 +2376,50 @@ app.post(
     });
     if (draft?.error) throw bad(draft.error);
     res.json({ course: draft });
+  }),
+);
+
+app.post(
+  '/api/ai/flow',
+  requireAuth,
+  wrap(async (req, res) => {
+    const ws = getWorkspace(req.user.id);
+    const botId = str(req.body?.botId, 60);
+    const bot = botId ? ws.bots.find((entry) => entry.id === botId) : null;
+    const flowId = str(req.body?.flowId, 60);
+    const flow = bot && flowId ? (bot.flows || []).find((entry) => entry.id === flowId) : null;
+    const history = Array.isArray(req.body?.history)
+      ? req.body.history.slice(-8).map((entry) => ({ role: entry?.role === 'assistant' ? 'assistant' : 'user', text: str(entry?.text, 400) }))
+      : [];
+    const result = await flowAssist({
+      prompt: str(req.body?.prompt, 600),
+      history,
+      flow: flow ? { name: flow.name, trigger: flow.trigger, blocks: flow.blocks } : null,
+      ai: workspaceAIConfig(ws),
+    });
+    if (result?.error) throw bad(result.error);
+    res.json(result);
+  }),
+);
+
+app.post(
+  '/api/ai/automation',
+  requireAuth,
+  wrap(async (req, res) => {
+    const ws = getWorkspace(req.user.id);
+    const botId = str(req.body?.botId, 60);
+    const bot = botId ? ws.bots.find((entry) => entry.id === botId) : null;
+    const history = Array.isArray(req.body?.history)
+      ? req.body.history.slice(-8).map((entry) => ({ role: entry?.role === 'assistant' ? 'assistant' : 'user', text: str(entry?.text, 400) }))
+      : [];
+    const result = await automationAssist({
+      prompt: str(req.body?.prompt, 600),
+      history,
+      automations: (bot?.automations || []).map((entry) => ({ id: entry.id, type: entry.type, label: entry.label, config: entry.config })),
+      ai: workspaceAIConfig(ws),
+    });
+    if (result?.error) throw bad(result.error);
+    res.json(result);
   }),
 );
 

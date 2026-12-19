@@ -47,6 +47,12 @@ const APP_CHANGELOG = [
       'Constructeur : ajouter des vocaux ne supprime plus de salons texte, et un coach ne reçoit plus les droits de modération.',
       'Correction : le studio ne bloque plus quand un bot est connecté (sérialisation du runtime).',
       'Veille : message « veille inactive » retiré et ping renforcé pour rester actif 24h/24.',
+      'Éditeur de flux : nouveau bouton « Assistant IA » en haut — tu discutes du flux, l’assistant pose ses questions puis prépare les blocs ; tu appliques d’un clic et tu peux annuler l’application.',
+      'Automatisations : bouton « Assistant IA » dans l’onglet — même discussion, mais pour régler ou améliorer une automatisation ; elle reste dans les automatisations et n’apparaît jamais dans les flux.',
+      'Quatre nouvelles automatisations qui fonctionnent vraiment : réponses automatiques par mot-clé, message privé de bienvenue, salons vocaux temporaires et rôles par boutons.',
+      'Niveaux et XP : l’automatisation donne de l’XP à chaque message (avec délai réglable) et annonce les montées de niveau dans le salon choisi.',
+      'Rappels programmés : l’automatisation envoie vraiment son message à l’heure dite (« tous les jours 18:00 », « vendredi 17:00 ») et déclenche le flux lié.',
+      'Réponses automatiques, rôles par boutons, vocaux temporaires et MP de bienvenue : quatre nouveaux modèles prêts à activer.',
     ],
   },
   {

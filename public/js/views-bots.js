@@ -382,6 +382,10 @@ const AUTOMATION_DESCRIPTIONS = {
   antiRaid: 'Détecte les vagues d’arrivées, sanctionne les comptes suspects et verrouille le serveur.',
   botGuard: 'Analyse les comptes suspects, les self-bots et les comportements automatisés, puis isole ou sanctionne.',
   repair: 'Restaure automatiquement les salons, rôles et messages du bot après une suppression massive.',
+  autoResponder: 'Répond automatiquement quand un message contient un mot-clé choisi.',
+  joinDm: 'Envoie un message privé de bienvenue à chaque nouveau membre.',
+  tempVoice: 'Crée un salon vocal temporaire quand quelqu’un rejoint le salon d’attente, puis le supprime quand il se vide.',
+  reactionRoles: 'Panneau de rôles : un clic sur un bouton ajoute ou retire le rôle.',
 };
 
 const AUTOMATION_TYPES = [
@@ -396,7 +400,11 @@ const AUTOMATION_TYPES = [
   { type: 'botGuard', label: 'Bouclier anti-bots' },
   { type: 'repair', label: 'Réparation salons / rôles' },
   { type: 'logs', label: 'Journaux de modération' },
-  { type: 'reminders', label: 'Rappels de formation' },
+  { type: 'reminders', label: 'Rappels programmés' },
+  { type: 'autoResponder', label: 'Réponses automatiques' },
+  { type: 'joinDm', label: 'Message privé de bienvenue' },
+  { type: 'tempVoice', label: 'Salons vocaux temporaires' },
+  { type: 'reactionRoles', label: 'Rôles par boutons' },
 ];
 
 const AUTOMATION_FIELDS = {
@@ -411,7 +419,17 @@ const AUTOMATION_FIELDS = {
   ],
   levels: [
     { key: 'channel', label: 'Salon des niveaux', placeholder: '#niveaux', list: 'channelSuggestions' },
-    { key: 'xpPerMessage', label: 'XP par message', type: 'number', min: 1, max: 100 },
+    { key: 'xpPerMessage', label: 'XP par message', type: 'number', min: 1, max: 100, default: 5 },
+    { key: 'announce', label: 'Annoncer les montées de niveau', type: 'boolean', default: true },
+    {
+      key: 'cooldownSeconds',
+      label: 'Délai entre deux gains d’XP (secondes)',
+      type: 'number',
+      min: 0,
+      max: 600,
+      default: 60,
+      hint: 'Évite de donner de l’XP à chaque message envoyé en rafale.',
+    },
   ],
   ticketPanel: [
     { key: 'channel', label: 'Salon du panneau', placeholder: '#support', list: 'channelSuggestions' },
@@ -563,7 +581,66 @@ const AUTOMATION_FIELDS = {
   logs: [{ key: 'channel', label: 'Salon des logs', placeholder: '#logs', list: 'channelSuggestions' }],
   reminders: [
     { key: 'channel', label: 'Salon des rappels', placeholder: '#annonces', list: 'channelSuggestions' },
-    { key: 'cron', label: 'Fréquence', placeholder: 'lundi 09:00' },
+    {
+      key: 'cron',
+      label: 'Fréquence',
+      placeholder: 'lundi 09:00',
+      hint: 'Écris par exemple « tous les jours 18:00 » ou « vendredi 17:00 ». Le rappel part à l’heure dite.',
+    },
+    {
+      key: 'message',
+      label: 'Message du rappel (optionnel)',
+      type: 'textarea',
+      placeholder: 'Rappel : pense à ton parcours de formation.',
+      hint: 'Si tu laisses vide, seul le flux lié à l’automatisation se déclenche.',
+    },
+  ],
+  autoResponder: [
+    { key: 'channel', label: 'Salon surveillé (optionnel)', placeholder: 'Tous les salons', list: 'channelSuggestions' },
+    {
+      key: 'triggers',
+      label: 'Réponses (un mot-clé par ligne)',
+      type: 'textarea',
+      placeholder: 'bonjour=Salut ! Comment puis-je aider ?\naide=Tape /aide pour voir les commandes.',
+      hint: 'Format : mot-clé=réponse. Le mot-clé est cherché dans le message, sans tenir compte des majuscules.',
+    },
+    { key: 'cooldownSeconds', label: 'Délai minimum par membre (secondes)', type: 'number', min: 0, max: 3600, default: 30 },
+  ],
+  joinDm: [
+    {
+      key: 'message',
+      label: 'Message privé envoyé à l’arrivée',
+      type: 'textarea',
+      placeholder: 'Bienvenue sur {server} ! Pense à lire les règles, et à bientôt dans les salons.',
+      hint: 'Variables : {user}, {server}. Le bot doit pouvoir envoyer des MP (option « Autoriser les messages privés » activée sur le serveur).',
+    },
+  ],
+  tempVoice: [
+    {
+      key: 'hubChannel',
+      label: 'Salon vocal d’attente',
+      placeholder: '#crée-ton-vocal',
+      list: 'channelSuggestions',
+      hint: 'Rejoindre ce salon crée un vocal personnel et y déplace le membre.',
+    },
+    { key: 'nameTemplate', label: 'Nom du salon créé', placeholder: '🔊 {user}' },
+    { key: 'userLimit', label: 'Limite de places (0 = illimitée)', type: 'number', min: 0, max: 99, default: 0 },
+    { key: 'deleteWhenEmpty', label: 'Supprimer quand le salon se vide', type: 'boolean', default: true },
+  ],
+  reactionRoles: [
+    { key: 'channel', label: 'Salon du panneau', placeholder: '#rôles', list: 'channelSuggestions' },
+    { key: 'title', label: 'Titre du panneau', placeholder: '🎭 Choisis tes rôles' },
+    { key: 'message', label: 'Message du panneau', type: 'textarea', placeholder: 'Clique sur un bouton pour recevoir le rôle.' },
+    { key: 'roles', label: 'Rôles proposés (5 maximum)', type: 'roles', hint: 'Un bouton par rôle, dans cet ordre.' },
+    {
+      key: 'maxRoles',
+      label: 'Rôles maximum par membre',
+      type: 'number',
+      min: 1,
+      max: 5,
+      default: 1,
+      hint: 'Avec 1, choisir un rôle retire automatiquement les autres rôles du panneau.',
+    },
   ],
 };
 
@@ -1034,10 +1111,59 @@ const AUTOMATION_PRESETS = [
     description: 'Rappel tous les samedis à 20:00 dans #live.',
     icon: 'zap',
     tone: 'pink',
-    config: { channel: '#live', cron: 'samedi 20:00' },
+    config: { channel: '#live', cron: 'samedi 20:00', message: 'Le live commence dans 10 minutes, rejoins-nous !' },
+  },
+  {
+    id: 'reponses-bonjour',
+    type: 'autoResponder',
+    label: 'Réponses automatiques',
+    description: 'Répond « bonjour » et « aide » sans que tu sois là.',
+    icon: 'message',
+    tone: 'cyan',
+    config: {
+      triggers: 'bonjour=Salut ! Comment puis-je aider ?\naide=Tape /aide pour voir les commandes du bot.',
+      cooldownSeconds: 30,
+    },
+  },
+  {
+    id: 'mp-bienvenue',
+    type: 'joinDm',
+    label: 'MP de bienvenue',
+    description: 'Envoie un message privé chaleureux à chaque arrivée.',
+    icon: 'mail',
+    tone: 'violet',
+    config: {
+      message: 'Bienvenue sur {server} ! Pense à lire les règles, puis présente-toi dans le salon prévu. À bientôt !',
+    },
+  },
+  {
+    id: 'vocal-temporaire',
+    type: 'tempVoice',
+    label: 'Vocaux temporaires',
+    description: 'Un salon vocal personnel, créé puis supprimé automatiquement.',
+    icon: 'video',
+    tone: 'green',
+    config: { hubChannel: '#crée-ton-vocal', nameTemplate: '🔊 {user}', userLimit: 0, deleteWhenEmpty: true },
+  },
+  {
+    id: 'roles-boutons',
+    type: 'reactionRoles',
+    label: 'Rôles par boutons',
+    description: 'Panneau de rôles à un clic, avec limite par membre.',
+    icon: 'cursor',
+    tone: 'amber',
+    config: {
+      channel: '#rôles',
+      title: '🎭 Choisis tes rôles',
+      message: 'Clique sur un bouton pour recevoir le rôle. Un second clic le retire.',
+      roles: ['Membre'],
+      maxRoles: 1,
+    },
   },
 ];
 
+
+const AUTOMATION_WITHOUT_CHANNEL = new Set(['joinDm', 'tempVoice']);
 
 function automationFields(type) {
   const fields = (
@@ -1046,6 +1172,7 @@ function automationFields(type) {
       { key: 'category', label: 'Catégorie', placeholder: 'Général', list: 'categorySuggestions' },
     ]
   ).map((field) => ({ ...field }));
+  if (AUTOMATION_WITHOUT_CHANNEL.has(type)) return fields;
   if (!fields.some((field) => field.key === 'channel')) {
     fields.unshift({
       key: 'channel',
@@ -1232,6 +1359,10 @@ function automationIcon(type) {
   if (/ticket/.test(type)) return 'ticket';
   if (/level/.test(type)) return 'spark';
   if (/remind/.test(type)) return 'clock';
+  if (type === 'joinDm') return 'mail';
+  if (type === 'tempVoice') return 'video';
+  if (type === 'reactionRoles') return 'cursor';
+  if (type === 'autoResponder') return 'message';
   return 'zap';
 }
 
@@ -2229,7 +2360,7 @@ function viewBotDetail(id) {
       : bot.automations || [];
     const serverName = tabServer?.guildName || tabServer?.name || 'ce serveur';
     body = `<div class="panel">
-      <div class="panel-head"><h3>Automatisations · ${esc(serverName)}</h3><div class="ph-actions"><span class="pill violet">${automations.filter((a) => a.enabled).length} active(s)</span><button class="btn btn-primary btn-sm" data-action="new-automation" data-id="${esc(bot.id)}">${icon('plus')} Ajouter</button></div></div>
+      <div class="panel-head"><h3>Automatisations · ${esc(serverName)}</h3><div class="ph-actions"><span class="pill violet">${automations.filter((a) => a.enabled).length} active(s)</span><button class="btn btn-ghost btn-sm" data-action="automation-ai" data-id="${esc(bot.id)}">${icon('spark')} Assistant IA</button><button class="btn btn-primary btn-sm" data-action="new-automation" data-id="${esc(bot.id)}">${icon('plus')} Ajouter</button></div></div>
       <div class="panel-body">
         ${automationPresetGrid(bot)}
         <p class="hint">Aucun flux n’est obligatoire : chaque automatisation fonctionne avec sa configuration. Le bouton « Déclencher » n’apparaît que si un flux est lié.</p>
@@ -4454,6 +4585,157 @@ function openAutomationModal(bot, preset = null) {
   typeSelect?.addEventListener('change', renderFields);
   renderFields();
 }
+
+function automationAiDraftCard(draft, targetId) {
+  const typeLabel = AUTOMATION_TYPES.find((entry) => entry.type === draft.type)?.label || draft.type;
+  const pills = Object.entries(draft.config || {})
+    .map(([key, value]) => {
+      const shown = Array.isArray(value) ? value.join(' · ') : typeof value === 'boolean' ? (value ? 'oui' : 'non') : String(value);
+      return `<span class="pill cyan">${esc(key)} : ${esc(shown)}</span>`;
+    })
+    .join('');
+  return `<div class="fai-plan">
+    <div class="fai-plan-head"><b>${esc(draft.label || typeLabel)}</b><span class="pill violet">${esc(typeLabel)}</span></div>
+    <div class="auto-config">${pills || '<span class="auto-detail">Aucun réglage proposé.</span>'}</div>
+    <div class="fai-plan-actions">
+      <button type="button" class="btn btn-primary btn-sm" data-auto-ai-apply>${icon('check')} ${targetId ? 'Mettre à jour' : 'Créer l’automatisation'}</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-auto-ai-ignore>Ignorer</button>
+    </div>
+    <p class="fai-note">${targetId ? 'L’automatisation existante sera mise à jour et activée.' : 'Elle sera créée et activée dans l’onglet Automatisations, jamais dans les flux.'}</p>
+  </div>`;
+}
+
+function openAutomationAssistant(bot) {
+  const server = activeBotServer(bot);
+  if (!server) {
+    toast('Choisis d’abord un serveur Discord.', 'error');
+    return;
+  }
+  const chat = { messages: [], questions: [], draft: null, targetId: '', busy: false };
+  const form = openModal({
+    title: 'Assistant des automatisations',
+    subtitle: 'Discute : il pose des questions, puis prépare l’automatisation.',
+    hideFooter: true,
+    body: `<div class="ai-chat-shell">
+      <div class="fai-log" id="autoAiLog"></div>
+      <div id="autoAiExtra"></div>
+      <div class="fai-composer">
+        <textarea class="textarea" id="autoAiInput" rows="2" placeholder="Ex. réponds « bonjour » quand un membre dit salut dans #général"></textarea>
+        <button type="button" class="btn btn-primary btn-sm" id="autoAiSend">Envoyer</button>
+      </div>
+      <p class="hint">Les automatisations créées ici vivent dans l’onglet Automatisations : elles n’apparaissent pas dans les flux.</p>
+    </div>`,
+  });
+  const log = form.querySelector('#autoAiLog');
+  const extra = form.querySelector('#autoAiExtra');
+  const input = form.querySelector('#autoAiInput');
+  const sendButton = form.querySelector('#autoAiSend');
+
+  const paint = () => {
+    log.innerHTML =
+      (chat.messages.length
+        ? chat.messages.map((message) => `<div class="fai-msg${message.role === 'user' ? ' me' : ''}">${esc(message.text)}</div>`).join('')
+        : '<p class="fai-empty">Exemples : « des réponses automatiques quand on dit bonjour dans #général » · « un MP de bienvenue » · « des salons vocaux temporaires » · « améliore l’anti-spam ».</p>') +
+      (chat.busy ? '<div class="fai-typing">L’assistant réfléchit…</div>' : '');
+    extra.innerHTML =
+      (chat.questions.length ? `<div class="fai-questions">${chat.questions.map((question) => `<span>${esc(question)}</span>`).join('')}</div>` : '') +
+      (chat.draft ? automationAiDraftCard(chat.draft, chat.targetId) : '');
+    log.scrollTop = log.scrollHeight;
+  };
+
+  const ask = async () => {
+    const text = input.value.trim();
+    if (!text || chat.busy) return;
+    const history = chat.messages.map((message) => ({ role: message.role, text: message.text }));
+    chat.messages.push({ role: 'user', text });
+    input.value = '';
+    chat.busy = true;
+    chat.draft = null;
+    chat.questions = [];
+    paint();
+    try {
+      const result = await api('/api/ai/automation', {
+        method: 'POST',
+        body: JSON.stringify({ botId: bot.id, prompt: text, history }),
+      });
+      chat.messages.push({ role: 'assistant', text: result.reply || 'Voilà ce que je propose.' });
+      chat.questions = Array.isArray(result.questions) ? result.questions : [];
+      chat.draft = result.automation || null;
+      chat.targetId = result.targetId || '';
+    } catch (error) {
+      chat.messages.push({ role: 'assistant', text: error.message || 'Impossible de préparer l’automatisation.' });
+    } finally {
+      chat.busy = false;
+      paint();
+      input.focus();
+    }
+  };
+
+  const applyDraft = async () => {
+    const draft = chat.draft;
+    if (!draft) return;
+    try {
+      let automation;
+      if (chat.targetId) {
+        const response = await api(`/api/bots/${bot.id}/automations/${chat.targetId}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ label: draft.label, config: draft.config, enabled: true }),
+        });
+        automation = response.automation;
+      } else {
+        const response = await api(`/api/bots/${bot.id}/automations`, {
+          method: 'POST',
+          body: JSON.stringify({
+            type: draft.type,
+            label: draft.label,
+            config: draft.config,
+            enabled: true,
+            serverId: server?.id || '',
+          }),
+        });
+        automation = response.automation;
+      }
+      if (['ticketPanel', 'reactionRoles'].includes(draft.type) && automation?.id) {
+        await api(`/api/bots/${bot.id}/automations/${automation.id}/run`, { method: 'POST' }).catch(() => {});
+      }
+      chat.draft = null;
+      chat.targetId = '';
+      chat.questions = [];
+      chat.messages.push({ role: 'assistant', text: 'Automatisation enregistrée et activée.' });
+      paint();
+      await refresh();
+      toast('Automatisation enregistrée.', 'success');
+    } catch (error) {
+      toast(error.message, 'error');
+    }
+  };
+
+  sendButton.addEventListener('click', ask);
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      ask();
+    }
+  });
+  extra.addEventListener('click', (event) => {
+    if (event.target.closest('[data-auto-ai-apply]')) {
+      applyDraft();
+      return;
+    }
+    if (event.target.closest('[data-auto-ai-ignore]')) {
+      chat.draft = null;
+      chat.questions = [];
+      paint();
+    }
+  });
+  paint();
+  setTimeout(() => input.focus(), 80);
+}
+
+onAction('automation-ai', (el) => {
+  const bot = state.ws.bots.find((entry) => entry.id === el.dataset.id);
+  if (bot) openAutomationAssistant(bot);
+});
 
 onAction('new-automation', (el) => {
   const bot = state.ws.bots.find((entry) => entry.id === el.dataset.id);

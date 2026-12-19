@@ -1303,6 +1303,7 @@ function flowEnsureLoaded(botId, flowId) {
   flowEditor.editBlockId = null;
   flowEditor.messageEditorBlockId = null;
   flowEditor.sideOpen = typeof window === 'undefined' ? true : window.innerWidth > 1100;
+  flowEditor.ai = null;
   return true;
 }
 
@@ -1345,6 +1346,7 @@ function viewFlowEditor(botId, flowId) {
       </div>
     </div>
     <div class="fh-actions">
+      <button class="btn btn-ghost btn-sm${flowAiState().open ? ' is-on' : ''}" data-action="flow-ai-toggle">${icon('spark')} Assistant IA</button>
       <button class="btn btn-ghost btn-sm" data-action="flow-simple-wizard">${icon('spark')} Mode simple</button>
       <button class="btn btn-primary btn-sm" data-action="flow-save">${icon('save')} Enregistrer et quitter</button>
     </div>
@@ -1403,9 +1405,257 @@ function viewFlowEditor(botId, flowId) {
       ${renderVariablesCard(flow)}
     </aside>
   </div>
+  ${flowAiPanel()}
   </div>
   </div>`;
 }
+
+/* ------------------------------------------------------------------ */
+/* assistant IA du flux (discussion + application des blocs)           */
+/* ------------------------------------------------------------------ */
+
+function flowAiState() {
+  if (!flowEditor.ai) {
+    flowEditor.ai = { open: false, busy: false, messages: [], plan: null, questions: [], undo: null };
+  }
+  return flowEditor.ai;
+}
+
+const FLOW_AI_TRIGGER_LABELS = {
+  slash: 'Commande',
+  keyword: 'Mot-clé',
+  join: 'Arrivée',
+  leave: 'Départ',
+  reaction: 'Réaction',
+  button: 'Bouton',
+  schedule: 'Planification',
+  dm: 'MP reçu',
+  booster: 'Boost',
+  botJoin: 'Arrivée d’un bot',
+  automation: 'Automatisation',
+};
+
+function flowAiTriggerText(trigger) {
+  const data = trigger || {};
+  const label = FLOW_AI_TRIGGER_LABELS[data.type] || data.type || '—';
+  if (data.type === 'slash') return `${label} /${data.command || ''}`.trim();
+  if (data.type === 'keyword') return `${label} « ${data.keyword || ''} »`;
+  if (data.type === 'schedule') return `${label} ${data.cron || ''}`;
+  if (data.type === 'reaction') return `${label} ${data.emoji || ''}`;
+  return label;
+}
+
+function flowAiBubble(message) {
+  return `<div class="fai-msg${message.role === 'user' ? ' me' : ''}">${esc(message.text)}</div>`;
+}
+
+function flowAiStepLine(step) {
+  const meta = FLOW_BLOCKS[step.block] || { label: step.block, icon: 'flow' };
+  const detail = step.text || step.title || step.question || step.prize || step.role || step.message || '';
+  return `<li>${icon(meta.icon)}<span><b>${esc(meta.label)}</b>${detail ? `<small>${esc(String(detail).slice(0, 90))}</small>` : ''}</span></li>`;
+}
+
+function flowAiPlanCard(plan) {
+  const steps = Array.isArray(plan.steps) ? plan.steps : [];
+  return `<div class="fai-plan">
+    <div class="fai-plan-head"><b>${esc(plan.name || 'Flux assisté')}</b><span class="pill violet">${esc(flowAiTriggerText(plan.trigger))}</span></div>
+    <ol class="fai-steps">${steps.map(flowAiStepLine).join('')}</ol>
+    <div class="fai-plan-actions">
+      <button class="btn btn-primary btn-sm" data-action="flow-ai-apply">${icon('check')} Appliquer au flux</button>
+      <button class="btn btn-ghost btn-sm" data-action="flow-ai-ignore">Ignorer</button>
+    </div>
+    <p class="fai-note">Rien n’est enregistré avant « Appliquer ». Ensuite tu modifies chaque bloc comme d’habitude.</p>
+  </div>`;
+}
+
+function flowAiPanel() {
+  const ai = flowAiState();
+  if (!ai.open) return '';
+  const messages = ai.messages.map(flowAiBubble).join('');
+  return `<aside class="flow-ai-drawer" id="flowAiDrawer">
+    <div class="fai-head">
+      <span class="fai-ic">${icon('spark')}</span>
+      <div class="fai-title"><b>Assistant du flux</b><small>Décris ce que tu veux, je prépare les blocs.</small></div>
+      <button class="mini-btn" data-action="flow-ai-toggle" title="Fermer">${icon('x')}</button>
+    </div>
+    <div class="fai-log" id="flowAiLog">
+      ${messages || '<p class="fai-empty">Exemples : « quand un membre arrive, dis bienvenue dans #bienvenue et donne le rôle Membre » · « /regles envoie un embed avec les règles » · « tous les jours 18h, un rappel dans #annonces ».</p>'}
+      ${ai.busy ? '<div class="fai-typing">L’assistant réfléchit…</div>' : ''}
+    </div>
+    ${ai.questions.length ? `<div class="fai-questions">${ai.questions.map((question) => `<span>${esc(question)}</span>`).join('')}</div>` : ''}
+    ${ai.plan ? flowAiPlanCard(ai.plan) : ''}
+    ${ai.undo ? `<button class="btn btn-ghost btn-sm fai-undo" data-action="flow-ai-undo">${icon('arrowLeft')} Annuler la dernière application</button>` : ''}
+    <div class="fai-composer">
+      <textarea class="textarea" id="flowAiInput" rows="2" placeholder="Écris ce que le flux doit faire…"${ai.busy ? ' disabled' : ''}></textarea>
+      <button class="btn btn-primary btn-sm" data-action="flow-ai-send"${ai.busy ? ' disabled' : ''}>${ai.busy ? '…' : 'Envoyer'}</button>
+    </div>
+  </aside>`;
+}
+
+function flowAiScroll() {
+  requestAnimationFrame(() => {
+    const log = document.getElementById('flowAiLog');
+    if (log) log.scrollTop = log.scrollHeight;
+    const input = document.getElementById('flowAiInput');
+    if (input) input.focus();
+  });
+}
+
+function flowAiBlockFromStep(step) {
+  const type = FLOW_BLOCKS[step.block] ? step.block : 'message';
+  const block = flowNewBlock(type, 0, 0);
+  const assign = (key, value) => {
+    if (value === undefined || value === null || value === '' || !(key in block)) return;
+    block[key] = value;
+  };
+  ['text', 'channel', 'title', 'description', 'color', 'footer', 'author', 'image', 'thumbnail', 'role', 'minutes', 'seconds', 'emoji', 'question', 'prize', 'message', 'value', 'name', 'url'].forEach((key) => assign(key, step[key]));
+  if (step.action && 'action' in block) block.action = step.action;
+  if (Array.isArray(step.options) && step.options.length && (type === 'poll' || type === 'select')) {
+    block.options = step.options.join('\n');
+  }
+  if (Array.isArray(step.buttons) && step.buttons.length) {
+    block.buttons = step.buttons.slice(0, 5).map((button) => ({
+      id: flowUid(),
+      label: String(button.label || 'Bouton').slice(0, 60),
+      value: String(button.value || ''),
+      style: 'primary',
+      emoji: '',
+      disabled: false,
+      url: '',
+      target: '',
+      next: null,
+    }));
+  }
+  if (type === 'condition') {
+    block.rules = [{ id: flowUid(), left: step.value || '{{user.roles}}', op: step.operator || 'contains', right: step.target || step.role || '' }];
+  }
+  if (type === 'ai' && step.text) block.prompt = step.text;
+  return block;
+}
+
+function flowAiApplyPlan() {
+  const ai = flowAiState();
+  const plan = ai.plan;
+  const flow = flowEditor.flow;
+  if (!plan || !flow) return;
+  ai.undo = {
+    flow: flowClone({ name: flow.name, trigger: flow.trigger, blocks: flow.blocks, start: flow.start }),
+  };
+  const blocks = (Array.isArray(plan.steps) ? plan.steps : []).map(flowAiBlockFromStep);
+  if (!blocks.length) {
+    ai.undo = null;
+    toast('Le plan ne contient aucun bloc utilisable.', 'error');
+    return;
+  }
+  blocks.forEach((block, index) => {
+    block.x = 120 + (index % 2) * 340;
+    block.y = 120 + index * 200;
+    const next = blocks[index + 1] || null;
+    if (block.type === 'condition') {
+      block.thenId = next ? next.id : null;
+      block.elseId = null;
+    } else {
+      block.next = next ? next.id : null;
+    }
+    (block.buttons || []).forEach((button) => {
+      button.next = next ? next.id : null;
+    });
+  });
+  flow.blocks = blocks;
+  flow.start = blocks[0].id;
+  flow.trigger = plan.trigger || flow.trigger;
+  if (plan.name) flow.name = plan.name;
+  flowEditor.dirty = true;
+  ai.plan = null;
+  ai.questions = [];
+  ai.messages.push({ role: 'assistant', text: `Flux appliqué : ${blocks.length} bloc(s). Tu peux tout modifier, puis enregistrer.` });
+  flowSave({ silent: true }).then(() => {
+    render();
+    flowAiScroll();
+    toast('Flux mis à jour par l’assistant.', 'success');
+  });
+}
+
+function flowAiUndo() {
+  const ai = flowAiState();
+  const snapshot = ai.undo?.flow;
+  const flow = flowEditor.flow;
+  if (!snapshot || !flow) return;
+  flow.name = snapshot.name;
+  flow.trigger = snapshot.trigger;
+  flow.blocks = snapshot.blocks;
+  flow.start = snapshot.start;
+  ai.undo = null;
+  flowEditor.dirty = true;
+  flowSave({ silent: true }).then(() => {
+    render();
+    flowAiScroll();
+    toast('Application annulée.');
+  });
+}
+
+async function flowAiSend() {
+  const ai = flowAiState();
+  if (ai.busy) return;
+  const input = document.getElementById('flowAiInput');
+  const text = String(input?.value || '').trim();
+  if (!text) {
+    input?.focus();
+    return;
+  }
+  const history = ai.messages.map((message) => ({ role: message.role, text: message.text }));
+  ai.messages.push({ role: 'user', text });
+  ai.busy = true;
+  ai.plan = null;
+  ai.questions = [];
+  render();
+  flowAiScroll();
+  try {
+    const flow = flowEditor.flow;
+    const result = await api('/api/ai/flow', {
+      method: 'POST',
+      body: JSON.stringify({
+        botId: flowEditor.botId,
+        flowId: flow?.id,
+        prompt: text,
+        history,
+      }),
+    });
+    ai.messages.push({ role: 'assistant', text: result.reply || 'Voilà ce que je propose.' });
+    ai.questions = Array.isArray(result.questions) ? result.questions : [];
+    ai.plan = result.plan || null;
+  } catch (error) {
+    ai.messages.push({ role: 'assistant', text: error.message || 'Impossible de préparer le flux.' });
+  } finally {
+    ai.busy = false;
+    render();
+    flowAiScroll();
+  }
+}
+
+onAction('flow-ai-toggle', () => {
+  const ai = flowAiState();
+  ai.open = !ai.open;
+  render();
+  if (ai.open) flowAiScroll();
+});
+onAction('flow-ai-send', () => flowAiSend());
+onAction('flow-ai-apply', () => flowAiApplyPlan());
+onAction('flow-ai-ignore', () => {
+  const ai = flowAiState();
+  ai.plan = null;
+  render();
+  flowAiScroll();
+});
+onAction('flow-ai-undo', () => flowAiUndo());
+
+document.addEventListener('keydown', (event) => {
+  if (event.target?.id !== 'flowAiInput') return;
+  if (event.key === 'Enter' && !event.shiftKey) {
+    event.preventDefault();
+    flowAiSend();
+  }
+});
 
 function renderTriggerCard(flow) {
   const trigger = flow.trigger || {};

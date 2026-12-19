@@ -97,7 +97,11 @@ const DOCS_SECTIONS = [
         <li>Relie les blocs dans l’ordre voulu, puis teste avec le bouton « Tester ».</li>
       </ol>
       <p>Le mode simple crée un déclencheur et une réponse sans toucher au dessin. Le mode avancé ouvre le canvas
-      où tu relies les blocs à la souris.</p>`,
+      où tu relies les blocs à la souris.</p>
+      <p><b>Assistant IA du flux :</b> le bouton « Assistant IA » en haut de l’éditeur ouvre une discussion. Tu écris
+      ce que tu veux (« quand un membre arrive, dis bienvenue dans #bienvenue et donne le rôle Membre »). S’il manque une
+      information, l’assistant pose ses questions ; sinon il affiche le plan des blocs. Rien n’est enregistré avant
+      « Appliquer au flux », et le bouton « Annuler la dernière application » remet le flux précédent.</p>`,
   },
   {
     id: 'codage',
@@ -145,8 +149,16 @@ const DOCS_SECTIONS = [
     html: `
       <p>Une automatisation est un réglage prêt à l’emploi, activé par un interrupteur. Tu choisis le salon,
       le rôle ou le message, et le bot s’en occupe.</p>
-      <p>Il y en a 35 : message d’accueil, autorole, rôles par réaction, niveaux, tickets, modération, anti-spam,
-      anti-raid, bouclier anti-bots, réparation du serveur, journaux de logs, rappels…</p>
+      <p>Il y en a 39 : message d’accueil, autorole, niveaux et XP, tickets, modération, anti-spam, anti-raid,
+      bouclier anti-bots, réparation du serveur, journaux de logs, rappels programmés, réponses automatiques,
+      message privé de bienvenue, salons vocaux temporaires et rôles par boutons.</p>
+      <p>Les automatisations agissent vraiment : les réponses automatiques répondent aux mots-clés, les niveaux donnent
+      de l’XP à chaque message et annoncent les montées, les rappels partent à l’heure dite, les vocaux temporaires
+      sont créés puis supprimés, et les panneaux de rôles s’envoient dans le salon choisi.</p>
+      <p><b>Assistant IA des automatisations :</b> le bouton « Assistant IA » de l’onglet ouvre la même discussion que
+      pour les flux, mais pour les automatisations. Il pose ses questions, prépare les réglages, puis tu cliques sur
+      « Créer l’automatisation » (ou « Mettre à jour »). Une automatisation créée ici reste dans l’onglet
+      Automatisations : elle n’apparaît jamais dans les flux.</p>
       <p>Les listes de modèles sont repliées : tes automatisations déjà installées restent visibles en haut,
       et tu déplies seulement ce dont tu as besoin.</p>`,
   },
