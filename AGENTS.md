@@ -126,7 +126,8 @@ Champ `postNext` du bloc inscription (`sanitizeFlow`, `runFlow`, éditeur, résu
 - `POST /api/bots/:id/server-builder/chat` : `composeChatPrompt(prompt, historique + message)` place **la dernière consigne en tête** du prompt effectif, donc elle prime sur le prompt initial (counts, thème).
 - `detectThemeChange(message)` (« thème anime », « ambiance chill ») force le thème via l'option `theme` de `buildServerPlan` ; sans ça, les mots-clés du prompt initial gagnent.
 - `buildChatIntro(plan)` = carte « état actuel » ; le client la rafraîchit à chaque nouveau plan (premier message marqué `intro: true`).
-- `buildChatReply({ message, plan, previous })` liste les rôles/salons ajoutés ou retirés et rappelle les totaux.
+- `buildChatReply({ message, plan, previous })` répond en phrases naturelles : `plural`/`countPhrase`/`listNames` gèrent les accords et les listes « a, b et c ». Les totaux ne s'affichent que s'ils sont demandés (`asksForTotals`).
+- `stateFragment` ajoute `thème <label>` : sans ça, un message suivant (« combien de salons ? ») revenait au thème du prompt initial.
 - Côté client (`views-bots.js`) : `builderDraft().chat`, handlers `builder-chat-*`, formulaire `data-form="builder-chat"` ; le fil est rendu **au-dessus** du détail du plan.
 
 ## Nombres demandés (règle)
@@ -134,7 +135,8 @@ Champ `postNext` du bloc inscription (`sanitizeFlow`, `runFlow`, éditeur, résu
 - `shapeChannels` = `topUpChannels` → `trimToRequest` → `topUpChannels` : le total ne dépasse jamais la demande et les vocaux **comptent dans le total** (un vocal ajouté libère un salon texte, `freeTextSlot`).
 - `trimRoles` supprime les rôles en trop en gardant admin/mod/support/bot/membre/fondateur.
 - `pickTheme` et `findThemeByText` comparent des mots entiers (`keywordIndex`) : « ia » ne matche pas « ambiance ». À score égal, le thème nommé le plus tôt gagne.
-- Formats de noms pondérés (`ROLE_/CATEGORY_/CHANNEL_STYLE_FORMATS`, `SERVER_STYLE_FORMATS`) : un seul emoji par nom, jamais de nom de serveur en minuscules/capitales (`makeRecipe(format, false)`).
+- `chooseAutoStyles` ne tire plus de formats décoratifs : trois variantes lisibles (`STYLE_VARIANTS` : classique, point médian, sobre). Rôles/catégories = `emoji-name` ou `name`, salons = `slug` (minuscules + tirets) ou `prefix`. Toute nouvelle décoration doit rester lisible.
+- Un nom de salon détecté dans le prompt fait 3 mots maximum et ne contient jamais « salon »/« rôle » (`explicitChannelNames`). Les salons de remplissage ont un vrai `topic` (`EXTRA_CHANNEL_TOPICS`), les vocaux des noms clairs (`VOICE_CHANNEL_NAMES`).
 
 ## Catalogue de jeux et cohérence
 - `GAME_PRESETS` (server-builder.js) : 14 jeux avec `roles`, `features`, `categories` (catégories + salons propres au jeu).
