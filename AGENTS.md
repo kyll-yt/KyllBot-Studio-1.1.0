@@ -135,7 +135,7 @@ Champ `postNext` du bloc inscription (`sanitizeFlow`, `runFlow`, éditeur, résu
 - `shapeChannels` = `topUpChannels` → `trimToRequest` → `topUpChannels` : le total ne dépasse jamais la demande et les vocaux **comptent dans le total** (un vocal ajouté libère un salon texte, `freeTextSlot`).
 - `trimRoles` supprime les rôles en trop en gardant admin/mod/support/bot/membre/fondateur.
 - `pickTheme` et `findThemeByText` comparent des mots entiers (`keywordIndex`) : « ia » ne matche pas « ambiance ». À score égal, le thème nommé le plus tôt gagne.
-- `chooseAutoStyles` ne tire plus de formats décoratifs : trois variantes lisibles (`STYLE_VARIANTS` : classique, point médian, sobre). Rôles/catégories = `emoji-name` ou `name`, salons = `slug` (minuscules + tirets) ou `prefix`. Toute nouvelle décoration doit rester lisible.
+- `chooseAutoStyles` ne tire plus de formats décoratifs : quatre variantes lisibles (`STYLE_VARIANTS` : classique, point médian, barre, sobre) avec « classique » volontairement rare (1 chance sur 6). Rôles/catégories = `emoji-name` ou `name`, salons = `slug` (minuscules + tirets) ou `prefix`. Toute nouvelle décoration doit rester lisible et le séparateur d'un salon doit passer `safeChannelStyled` (pas d'espace).
 - Un nom de salon détecté dans le prompt fait 3 mots maximum et ne contient jamais « salon »/« rôle » (`explicitChannelNames`). Les salons de remplissage ont un vrai `topic` (`EXTRA_CHANNEL_TOPICS`), les vocaux des noms clairs (`VOICE_CHANNEL_NAMES`).
 
 ## Catalogue de jeux et cohérence

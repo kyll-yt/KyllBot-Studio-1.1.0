@@ -1564,7 +1564,6 @@ function builderPlanHtml(bot, plan, result, canBuild, syncError, content, conten
         <span>Catégories <b>${esc(builderStyleLabel(styles, 'categories'))}</b></span>
         <span>Salons <b>${esc(builderStyleLabel(styles, 'channels'))}</b></span>
         <span>Rôles <b>${esc(builderStyleLabel(styles, 'roles'))}</b></span>
-        <span>Nom <b>${esc(builderStyleLabel(styles, 'serverName'))}</b></span>
       </div>
     </div>
 
@@ -1817,7 +1816,6 @@ function viewBotBuilder(bot) {
                       <span>Catégories <b>${esc(builderStyleLabel(planStyles, 'categories'))}</b></span>
                       <span>Salons <b>${esc(builderStyleLabel(planStyles, 'channels'))}</b></span>
                       <span>Rôles <b>${esc(builderStyleLabel(planStyles, 'roles'))}</b></span>
-                      <span>Nom <b>${esc(builderStyleLabel(planStyles, 'serverName'))}</b></span>
                     </div>`
                   : ''
               }

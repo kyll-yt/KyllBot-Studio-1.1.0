@@ -2124,6 +2124,13 @@ const STYLE_VARIANTS = [
     channels: { separator: '・', format: 'prefix' },
   },
   {
+    key: 'bar',
+    label: 'Barre',
+    roles: { separator: ' | ', format: 'emoji-name' },
+    categories: { separator: ' | ', format: 'emoji-name' },
+    channels: { separator: '-', format: 'prefix' },
+  },
+  {
     key: 'sober',
     label: 'Sobre',
     roles: { format: 'name' },
@@ -2140,7 +2147,8 @@ function chooseAutoStyles(theme, intent = {}, prompt = '', seed = '') {
   const rng = makeRng(hashString(`${seed}|${prompt}|${key}|${scale}`));
   const compatible = STYLE_PALETTES.filter((palette) => !palette.themes || palette.themes.includes(key));
   const palette = pickRng(rng, compatible.length ? compatible : STYLE_PALETTES);
-  const variant = pickRng(rng, [STYLE_VARIANTS[0], STYLE_VARIANTS[0], STYLE_VARIANTS[0], STYLE_VARIANTS[1], STYLE_VARIANTS[2]]);
+  // « Classique » reste possible mais rare : les autres présentations sortent plus souvent.
+  const variant = pickRng(rng, [STYLE_VARIANTS[0], STYLE_VARIANTS[1], STYLE_VARIANTS[1], STYLE_VARIANTS[2], STYLE_VARIANTS[2], STYLE_VARIANTS[3]]);
   const recipe = (part) => ({
     emoji: '',
     separator: variant[part].separator || '',

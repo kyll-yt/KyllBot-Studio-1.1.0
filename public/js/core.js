@@ -30,6 +30,7 @@ const APP_CHANGELOG = [
       'Constructeur : des noms enfin lisibles — un seul emoji et un nom clair par rôle et par catégorie, des salons en minuscules avec des tirets, sans décoration aléatoire (✦, ▸, MAJUSCULES).',
       'Constructeur : nouveau thème Sport et meilleure compréhension des demandes (« équipe de foot », « classe de 3e », « mes sons ») avec des rôles et des salons qui parlent du vrai sujet.',
       'Constructeur : le chat répond en vraies phrases (« J’ai ajouté 3 salons : #matchs, #entrainements et #resultats ») et garde le thème choisi d’un message à l’autre.',
+      'Constructeur : quatre styles lisibles (Classique, Point médian, Barre, Sobre) — le style Classique devient rare pour varier — et le chip « Nom simple » disparaît de l’aperçu.',
       'Correction : le studio ne bloque plus quand un bot est connecté (sérialisation du runtime).',
       'Veille : message « veille inactive » retiré et ping renforcé pour rester actif 24h/24.',
     ],
