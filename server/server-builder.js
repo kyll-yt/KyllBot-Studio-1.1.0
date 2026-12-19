@@ -1168,8 +1168,16 @@ function keywordIndex(text, keyword) {
   return match.index + match[1].length;
 }
 
+// Les consignes de comptage injectées par le chat (« avec 19 commandes ») ne
+// doivent pas peser sur le choix du thème : « commandes » n'est pas Business.
+const COUNT_FRAGMENT = /\b(?:avec|sans)\s+\d*\s*(?:commandes?|salons?|vocaux?|voix|roles?|grades?|categories?)\b/g;
+
+function stripCountFragments(text) {
+  return text.replace(COUNT_FRAGMENT, ' ').replace(/\s{2,}/g, ' ').trim();
+}
+
 function pickTheme(prompt) {
-  const text = normalize(prompt);
+  const text = stripCountFragments(normalize(prompt));
   let best = THEMES[THEMES.length - 1];
   let bestScore = 0;
   let bestPosition = Infinity;
@@ -1290,6 +1298,7 @@ function detectRequestedCounts(prompt) {
     channels: Math.min(200, grab(/(\d{1,2})\s*(?:salons?|channels?|canaux)\b/)),
     voice: Math.min(40, grab(/(\d{1,2})\s*(?:vocaux?|vocales?|voice)\b/)),
     categories: Math.min(20, grab(/(\d{1,2})\s*(?:categories?)\b/)),
+    commands: Math.min(40, grab(/(\d{1,2})\s*(?:commandes?)\b/)),
   };
 }
 
@@ -1479,6 +1488,9 @@ function limitPlanCategories(categories, intent) {
   const limits = SCALE_LIMITS[intent.scale] || SCALE_LIMITS.standard;
   const excluded = new Set(intent.exclusions.map((entry) => entry.key));
   let channelBudget = limits.channels;
+  const categoryCap = intent.requested?.categories
+    ? Math.min(limits.categories, Math.max(2, intent.requested.categories))
+    : limits.categories;
   const selected = [];
   const ordered = [...categories].sort((left, right) => (left.priority || 99) - (right.priority || 99));
   for (const category of ordered) {
@@ -1493,7 +1505,7 @@ function limitPlanCategories(categories, intent) {
     channelBudget -= channels.length;
     if (!channels.length && !category.custom) continue;
     selected.push({ ...category, channels });
-    if (selected.length >= limits.categories) break;
+    if (selected.length >= categoryCap) break;
   }
   return selected;
 }
@@ -1526,6 +1538,33 @@ export function recomputePlanStats(plan) {
     requestedVoice: plan.requested?.voice || 0,
   };
   return plan;
+}
+
+// Le plan IA peut proposer 50 salons quand on en demande 25 : on réaligne
+// toujours le résultat fusionné sur les compteurs réellement demandés.
+export function enforcePlanCounts(plan, prompt, { theme = null } = {}) {
+  if (!plan || typeof plan !== 'object') return plan;
+  const text = normalize(prompt);
+  const requested = detectRequestedCounts(text);
+  if (!requested.roles && !requested.channels && !requested.voice && !requested.categories && !requested.commands) {
+    return plan;
+  }
+  const exclusions = detectExclusions(text);
+  const wantsVoice = !exclusions.some((entry) => entry.key === 'voice')
+    && /\b(?:vocal|vocaux|voix|voice)\b/.test(text);
+  const limits = SCALE_LIMITS[detectScale(text)] || SCALE_LIMITS.standard;
+  let categories = Array.isArray(plan.categories) ? plan.categories : [];
+  if (requested.categories && categories.length > requested.categories) {
+    categories = categories.slice(0, Math.max(2, requested.categories));
+  }
+  plan.categories = shapeChannels(categories, requested, limits, plan.styles || null, wantsVoice);
+  const themeEntry = theme || plan.theme || THEMES[THEMES.length - 1];
+  const roles = padRoles(Array.isArray(plan.roles) ? plan.roles : [], requested.roles, themeEntry);
+  plan.roles = trimRoles(roles, requested.roles);
+  if (requested.commands) {
+    plan.commands = (plan.commands || []).slice(0, requested.commands);
+  }
+  return recomputePlanStats(plan);
 }
 
 function buildBuilderAnnouncement(plan) {
@@ -3294,7 +3333,10 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', serverName = '', 
     || categories.find((category) => plainName(category.name).includes('support'))?.name
     || 'Support';
   const homeCategory = categories.find((category) => category.key === 'home')?.name || categories[0]?.name || 'Accueil';
-  const commands = buildCommands(theme, botName, memberRole, scale).slice(0, limits.commands);
+  // Une demande explicite de commandes n'est pas bridée par le format choisi :
+  // seuls les commandes disponibles pour le thème limitent le total.
+  const commandTarget = requested.commands || limits.commands;
+  const commands = buildCommands(theme, botName, memberRole, scale).slice(0, commandTarget);
   const botRole = styledRoles.find((role) => plainName(role.name) === 'bot')?.name || '🤖 Bot';
   const wantsGiveaway = /giveaway|concours|tirage|lot(?:s)?\b|evenement/.test(plainText);
   const wantsBooster = /boost|nitro/.test(plainText);

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { chatComplete, DEFAULT_OPENAI_MODEL } from './ai.js';
 import { sanitizeFlow } from './flows.js';
-import { buildServerPlan, recomputePlanStats, roleKey, singularName, ROLE_LIMITS } from './server-builder.js';
+import { buildServerPlan, enforcePlanCounts, recomputePlanStats, roleKey, singularName, ROLE_LIMITS } from './server-builder.js';
 
 const CACHE_TTL = 20 * 60 * 1000;
 const CACHE_LIMIT = 200;
@@ -976,7 +976,8 @@ export async function generateServerPlan(prompt, options = {}) {
     const aiFlows = Array.isArray(structure.flows) ? normalizeAIPlan({ flows: structure.flows }, base).flows : [];
     if (process.env.AI_PLAN_DEBUG === '1') console.error('[ai-plan] flows:', aiFlows.length);
 
-    return writeCache(key, mergePlan(base, { ...aiPlan, flows: aiFlows }, { preferAI, aiConfig: ai }));
+    const merged = mergePlan(base, { ...aiPlan, flows: aiFlows }, { preferAI, aiConfig: ai });
+    return writeCache(key, enforcePlanCounts(merged, prompt));
   } catch (error) {
     if (process.env.AI_PLAN_DEBUG === '1') console.error('[ai-plan] failed:', error);
     noteProviderResult(false);

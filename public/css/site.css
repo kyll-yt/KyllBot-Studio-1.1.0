@@ -1707,6 +1707,20 @@ html.kb-intro-lock, html.kb-intro-lock body { overflow: hidden; }
 .builder-chat-head b { display:block; font-size:11.5px; }
 .builder-chat-head small { display:block; margin-top:1px; color:var(--muted); font-size:10px; }
 .builder-chat-head .pill { margin-left:auto; }
+.builder-chat-counters {
+  display:flex; flex-wrap:wrap; gap:5px; margin:0 0 10px;
+}
+.builder-chat-counters span {
+  display:inline-flex; align-items:baseline; gap:4px;
+  padding:4px 8px; border-radius:8px;
+  border:1px solid rgba(124,92,255,.22); background:rgba(124,92,255,.08);
+  color:var(--muted); font-size:9.5px; letter-spacing:.02em;
+}
+.builder-chat-counters b { color:var(--text); font-size:12px; }
+.builder-chat-chips-label {
+  flex-basis:100%; color:var(--muted); font-size:9.5px;
+  text-transform:uppercase; letter-spacing:.05em;
+}
 .builder-chat-thread {
   display:flex; flex-direction:column; gap:8px;
   max-height:340px; overflow-y:auto; padding-right:4px;

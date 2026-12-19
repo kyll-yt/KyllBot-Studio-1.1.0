@@ -2014,16 +2014,46 @@ function builderChatHistory(body) {
     .filter((entry) => entry.text);
 }
 
+// Seuls les vrais salons Discord (ID neige) comptent comme « déjà présents » :
+// les serveurs de démonstration du studio portent des IDs `ch-1`/`role-1` et
+// ne doivent jamais faire croire que le serveur est déjà rempli.
+const SNOWFLAKE = /^\d{17,20}$/;
+
 function builderExistingFromBot(bot, guildId) {
+  const target = String(guildId || '');
+  if (!SNOWFLAKE.test(target)) return null;
   const discord = bot.discord || {};
   const servers = Array.isArray(discord.servers) && discord.servers.length ? discord.servers : discord.guildId ? [discord] : [];
-  const server = servers.find((entry) => String(entry.guildId || entry.id || '') === String(guildId));
+  const server = servers.find((entry) => String(entry.guildId || entry.id || '') === target);
   if (!server) return null;
+  const channels = (server.channels || []).filter((channel) => SNOWFLAKE.test(String(channel.id || '')));
+  const roles = (server.roles || []).filter((role) => SNOWFLAKE.test(String(role.id || '')));
+  if (!channels.length && !roles.length) return null;
   return {
     categories: Array.isArray(server.categories) ? server.categories : [],
-    channels: (server.channels || []).map((channel) => ({ name: channel.name, type: channel.type })),
-    roles: (server.roles || []).map((role) => ({ name: role.name })),
+    channels: channels.map((channel) => ({ name: channel.name, type: channel.type })),
+    roles: roles.map((role) => ({ name: role.name })),
+    syncedAt: String(server.syncedAt || ''),
   };
+}
+
+const builderSyncCache = new Map();
+
+// Une synchro Discord au plus toutes les 2 minutes par bot : sans ça, un salon
+// supprimé côté Discord resterait « déjà présent » dans l'aperçu.
+async function builderExistingFresh(bot, guildId) {
+  const target = String(guildId || '');
+  if (!bot.tokenEnc || !SNOWFLAKE.test(target)) return builderExistingFromBot(bot, target);
+  const last = builderSyncCache.get(bot.id) || 0;
+  if (Date.now() - last > 120000) {
+    builderSyncCache.set(bot.id, Date.now());
+    try {
+      await syncDiscordMetadata(bot.id, target);
+    } catch (error) {
+      // Serveur injoignable : on garde la dernière synchro connue.
+    }
+  }
+  return builderExistingFromBot(bot, target);
 }
 
 app.post(
@@ -2040,7 +2070,7 @@ app.post(
     const styleSeed = str(req.body?.styleSeed, 80);
     const serverName = str(req.body?.serverName, 100);
     const options = builderOptionsFromBody(req.body);
-    const existing = builderExistingFromBot(bot, guildId);
+    const existing = await builderExistingFresh(bot, guildId);
     const history = builderChatHistory(req.body);
     const plan = filterServerPlan(
       await generateServerPlan(composeChatPrompt(prompt, history), {
@@ -2076,9 +2106,10 @@ app.post(
     const styleSeed = str(req.body?.styleSeed, 80);
     const serverName = str(req.body?.serverName, 100);
     const options = builderOptionsFromBody(req.body);
-    const existing = builderExistingFromBot(bot, guildId);
+    const existing = await builderExistingFresh(bot, guildId);
     const history = builderChatHistory(req.body);
-    const effectivePrompt = composeChatPrompt(prompt, [...history, { role: 'user', text: message }]);
+    const previous = req.body?.previous && typeof req.body.previous === 'object' ? req.body.previous : null;
+    const effectivePrompt = composeChatPrompt(prompt, [...history, { role: 'user', text: message }], { previous });
     const plan = filterServerPlan(
       await generateServerPlan(effectivePrompt, {
         botName: bot.name,
@@ -2093,11 +2124,7 @@ app.post(
       options,
     );
     plan.chatIntro = buildChatIntro(plan);
-    const reply = buildChatReply({
-      message,
-      plan,
-      previous: req.body?.previous && typeof req.body.previous === 'object' ? req.body.previous : null,
-    });
+    const reply = buildChatReply({ message, plan, previous });
     delete plan.existingKeys;
     res.json({ reply, plan, guildId, existing });
   }),

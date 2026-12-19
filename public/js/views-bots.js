@@ -1349,6 +1349,7 @@ function builderPlanSummary(plan) {
     theme: plan.theme?.label || '',
     roles: (plan.roles || []).map((role) => role.name),
     channels: (plan.categories || []).flatMap((category) => (category.channels || []).map((channel) => channel.name)),
+    stats: plan.stats || {},
   };
 }
 
@@ -1382,6 +1383,7 @@ function builderChatHtml(bot, plan, draft) {
         <div class="builder-ai-bubble">${builderAiText(plan.announcement)}</div>
       </div>`
     : '';
+  const stats = plan.stats || {};
   return `<div class="builder-chat">
     <div class="builder-chat-head">
       <span class="builder-chat-avatar">🤖</span>
@@ -1390,6 +1392,14 @@ function builderChatHtml(bot, plan, draft) {
         <small>Parle normalement : l’assistant change les rôles, les salons et les commandes, puis te répond.</small>
       </div>
       <span class="pill green">IA</span>
+    </div>
+    <div class="builder-chat-counters" aria-label="Compteurs du serveur">
+      <span><b>${stats.roles || 0}</b> rôles</span>
+      <span><b>${stats.categories || 0}</b> catégories</span>
+      <span><b>${stats.channels || 0}</b> salons</span>
+      <span><b>${stats.textChannels || 0}</b> texte</span>
+      <span><b>${stats.voiceChannels || 0}</b> vocaux</span>
+      <span><b>${stats.commands || 0}</b> commandes</span>
     </div>
     <div class="builder-chat-thread" data-builder-chat-thread>
       ${announcement}
@@ -1401,6 +1411,7 @@ function builderChatHtml(bot, plan, draft) {
       }
     </div>
     <div class="builder-chat-chips">
+      <small class="builder-chat-chips-label">Demandes rapides</small>
       ${suggestions
         .map(
           ([label, text]) => `<button type="button" class="builder-chat-chip" data-action="builder-chat-chip" data-id="${esc(bot.id)}" data-text="${esc(text)}">${esc(label)}</button>`,
@@ -1563,7 +1574,7 @@ function builderPlanHtml(bot, plan, result, canBuild, syncError, content, conten
     ${builderIntentHtml(plan.intent)}
     ${
       plan.existing && (plan.existing.channels || plan.existing.roles)
-        ? `<p class="builder-existing-note">${icon('check')} Serveur analysé avant construction : <b>${plan.existing.channels || 0}</b> salon(s) et <b>${plan.existing.roles || 0}</b> rôle(s) déjà présents. ${plan.stats.reusedChannels || 0} salon(s) et ${plan.stats.reusedRoles || 0} rôle(s) seront réutilisés, pas dupliqués.</p>`
+        ? `<p class="builder-existing-note">${icon('check')} Serveur analysé avant construction${plan.existing.syncedAt ? ` (synchro du ${esc(String(plan.existing.syncedAt).slice(0, 10))})` : ''} : <b>${plan.existing.channels || 0}</b> salon(s) et <b>${plan.existing.roles || 0}</b> rôle(s) déjà présents. ${plan.stats.reusedChannels || 0} salon(s) et ${plan.stats.reusedRoles || 0} rôle(s) seront réutilisés, pas dupliqués.</p>`
         : ''
     }
     <p class="hint builder-preview-note">L’aperçu suit automatiquement tes options : décoche un élément pour le retirer du plan.</p>
@@ -3993,6 +4004,31 @@ function scrollBuilderChat() {
   if (thread) thread.scrollTop = thread.scrollHeight;
 }
 
+const BUILDER_QUESTION_START = /^(?:combien|il y a combien|total|recap|resume|bilan|quel|quelle|quels|quelles|c est quoi|qu est ce que)\b/;
+const BUILDER_CHANGE_WORDS = /(ajoute|rajoute|enleve|retire|supprime|change|modifie|mets|met |plus de|moins de|theme|ambiance)/;
+
+function builderIsQuestionOnly(text) {
+  const flat = String(text || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[’']/g, ' ')
+    .trim();
+  if (BUILDER_CHANGE_WORDS.test(flat)) return false;
+  return BUILDER_QUESTION_START.test(flat) || flat.endsWith('?');
+}
+
+function builderAnswerQuestion(text, plan) {
+  const stats = plan?.stats || {};
+  const flat = String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  if (/vocal|voix/.test(flat)) return `Tu as ${stats.voiceChannels || 0} salon(s) vocal(aux) sur ${stats.channels || 0} salons.`;
+  if (/salon|channel/.test(flat)) return `Tu as ${stats.channels || 0} salons : ${stats.textChannels || 0} texte et ${stats.voiceChannels || 0} vocaux.`;
+  if (/role|grade/.test(flat)) return `Tu as ${stats.roles || 0} rôles.`;
+  if (/commande/.test(flat)) return `Tu as ${stats.commands || 0} commandes.`;
+  if (/categorie/.test(flat)) return `Tu as ${stats.categories || 0} catégories.`;
+  return `Pour l’instant : ${stats.roles || 0} rôles, ${stats.categories || 0} catégories, ${stats.channels || 0} salons (${stats.textChannels || 0} texte, ${stats.voiceChannels || 0} vocaux) et ${stats.commands || 0} commandes.`;
+}
+
 async function sendBuilderChat(botId, text) {
   const message = String(text || '').trim();
   if (!message) return;
@@ -4004,6 +4040,14 @@ async function sendBuilderChat(botId, text) {
   }
   const draft = builderDraft(botId);
   if (draft.chatBusy) return;
+  if (draft.plan && builderIsQuestionOnly(message)) {
+    draft.chat.push({ role: 'user', text: message });
+    draft.chat.push({ role: 'ai', text: builderAnswerQuestion(message, draft.plan) });
+    saveBuilderStored(botId, draft);
+    render();
+    scrollBuilderChat();
+    return;
+  }
   draft.prompt = values.prompt;
   draft.serverName = values.serverName;
   draft.guildId = values.guildId;
