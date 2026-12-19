@@ -20,6 +20,9 @@ const APP_CHANGELOG = [
       'Assistants IA : ils respectent enfin tes mots — le texte entre guillemets part tel quel dans le message, le salon cité est recopié et seul ton dernier message décide des blocs (une ancienne demande ne reste plus collée à la nouvelle).',
       'Assistant codage : il remplit le nom du script et le déclencheur, et choisit la bonne « Façon » tout seul (« tous les jours à 18h » → Tâche répétée, « quand un membre arrive » → Événement du serveur) — fini les scripts qui répondaient à côté.',
       'Assistant des automatisations : le mot-clé et la réponse sont extraits proprement (plus de guillemets dans « salut=bonjour »), et le rôle demandé garde son nom exact.',
+      'Nouveau déclencheur « Ping / mention » dans les flux : la commande /ping propose l’option role (un rôle) et tous (tous les rôles), et le déclencheur peut viser un rôle précis, tous les rôles, @everyone ou @here — {{ping}} place la mention dans le message.',
+      'Assistant du flux : il prépare des flux beaucoup plus complets (jusqu’à 12 blocs, plusieurs messages à la suite « en déroulé », boutons, MP, rôles, conditions, attentes) et propose le déclencheur ping.',
+      'Assistants IA (flux et codage) : les questions s’affichent maintenant dans la discussion, avec l’information attendue en gras — les encarts jaunes ont disparu.',
       'Codage : un script enregistré tourne vraiment sur ton bot Discord. Les commandes slash sont publiées avec leurs options, les messages surveillés sont lus (mot entier, majuscules ignorées), les événements du serveur sont écoutés et les tâches répétées repartent à chaque connexion.',
       'Codage : ajouter, modifier ou supprimer un script republie les commandes et relance les tâches sans redémarrer le bot ; un bandeau prévient si le bot est hors ligne ou si l’intent « Message Content » manque.',
       'Codage : le bouton « Vérifier le code » affiche la liste des erreurs avec leur numéro de ligne, et l’assistant codage écrit le script à ta place — même sans clé IA : il reconnaît l’action demandée (ban, mute, rôle, sondage, ticket, concours, rappel…), le salon, le rôle et la durée.',
@@ -338,6 +341,13 @@ const esc = (value) =>
   String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const fmt = (n) => new Intl.NumberFormat('fr-FR').format(Number(n) || 0);
+
+// Repères dans les messages des assistants : **gras**, __souligné__, `code`.
+const richText = (value) =>
+  esc(value)
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/__([^_]+)__/g, '<u>$1</u>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>');
 
 const DISCORD_SNOWFLAKE = /^\d{17,20}$/;
 

@@ -105,23 +105,23 @@ function codeErrorList(check) {
 function codeChatBubble(entry) {
   return `<div class="code-msg ${entry.role === 'assistant' ? 'bot' : 'me'}">
     <span class="code-msg-role">${entry.role === 'assistant' ? 'Assistant codage' : 'Toi'}</span>
-    <p>${esc(entry.text)}</p>
+    <p>${richText(entry.text)}</p>
   </div>`;
 }
 
 function codeQuestionsForm(botId, entry) {
   if (!entry.questions?.length) return '';
   return `<div class="code-questions">
-    <b>${icon('quiz')} L’assistant a besoin de ${entry.questions.length > 1 ? 'ces informations' : 'cette information'}</b>
+    <b>${icon('quiz')} Réponds ici, ou écris simplement dans la discussion</b>
     ${entry.questions
       .map(
         (question) => `<label class="field">
-          <span>${esc(question.label)}</span>
+          <span>${richText(question.label)}</span>
           <input class="input" data-code-answer="${esc(question.key)}" placeholder="${esc(question.placeholder || '')}" value="${esc(entry.answers[question.key] || '')}">
         </label>`,
       )
       .join('')}
-    <small class="hint">Remplis les champs puis clique sur « Envoyer » : l’assistant les réutilise pour finir le script.</small>
+    <small class="hint">Ces réponses complètent le script quand tu cliques sur « Envoyer ».</small>
   </div>`;
 }
 

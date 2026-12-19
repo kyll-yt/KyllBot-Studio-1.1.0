@@ -17,7 +17,7 @@ const FLOW_BLOCK_TYPES = [
 
 const FLOW_TRIGGER_TYPES = [
   'slash', 'keyword', 'join', 'leave', 'reaction', 'button', 'schedule', 'dm', 'botJoin',
-  'booster', 'automation',
+  'booster', 'automation', 'ping',
 ];
 
 const STEP_KEYS = [
@@ -182,7 +182,7 @@ Réponds UNIQUEMENT en JSON :
   "questions": ["question précise si une info manque (0 à 3)"],
   "plan": {
     "name": "Nom court du flux",
-    "trigger": { "type": "slash|keyword|join|leave|reaction|button|schedule|dm|booster|botJoin|automation", "command": "nom", "keyword": "mot", "emoji": "✅", "cron": "tous les jours 18:00" },
+    "trigger": { "type": "slash|keyword|join|leave|reaction|button|schedule|dm|booster|botJoin|automation|ping", "command": "nom", "keyword": "mot", "emoji": "✅", "cron": "tous les jours 18:00", "pingTarget": "role|all|everyone|here", "role": "Membre" },
     "steps": [ { "block": "message", "text": "…", "channel": "#général" } ]
   }
 }
@@ -190,22 +190,29 @@ Réponds UNIQUEMENT en JSON :
 Règles :
 - Si l'utilisateur n'a pas dit QUAND le flux doit se lancer, pose la question et laisse "plan": null.
 - Si l'utilisateur n'a pas dit CE QUE le bot doit faire, pose la question et laisse "plan": null.
-- "steps" est une suite linéaire de 1 à 5 blocs, du premier au dernier.
+- "steps" est une suite linéaire de 1 à 12 blocs, du premier au dernier.
 - Blocs autorisés : ${FLOW_BLOCK_TYPES.join(', ')}.
-- Champs utiles : text, channel, title, description, color, role, action, minutes, seconds, emoji, question, options, prize, duration, message, buttons.
-- Variables utilisables : {{user.mention}}, {{user.name}}, {{server.name}}.
+- Champs utiles : text, channel, title, description, color, role, roles, action, minutes, seconds, emoji, question, options, prize, duration, message, buttons, url, amount.
+- Variables utilisables : {{user.mention}}, {{user.name}}, {{user.roles}}, {{server.name}}, {{message}}, {{ping}}.
 - Ne mets jamais de HTML ni de balisage Markdown complexe.
 - Respecte les mots exacts du membre : s'il dit « réponds salut » ou cite un texte entre guillemets, recopie ce texte dans "text" ; ne le remplace jamais par une phrase générique.
 - Recopie le salon cité (#salon) dans "channel" de chaque bloc qui envoie un message.
 - Un bloc par action demandée, dans l'ordre de la phrase. N'ajoute aucun bloc que le membre n'a pas demandé.
-- Le "reply" dit ce qui a été préparé, avec le texte et le salon réellement utilisés.`;
+- Si le membre demande plusieurs messages, ou « en déroulé », mets plusieurs blocs "message" à la suite, un par texte, dans l'ordre.
+- Si la demande est riche (message, rôle, MP, boutons, condition, attente, journal…), construis le flux complet avec tous les blocs nécessaires plutôt qu'un seul message.
+- Déclencheur "ping" : c'est /ping avec les options role (un rôle) et tous (tous les rôles). Renseigne "command", "pingTarget" (role, all, everyone ou here) et "role". Le ou les messages à envoyer doivent contenir {{ping}} pour placer la mention.
+- Le "reply" dit ce qui a été préparé, avec le texte et le salon réellement utilisés. Mets en **gras** l'information la plus importante (le texte exact, le salon, la commande) et, s'il manque quelque chose, pose la question dans le "reply" en mettant en **gras** ce que tu attends.`;
 
 function sanitizeTrigger(raw, fallbackText) {
   const type = FLOW_TRIGGER_TYPES.includes(raw?.type) ? raw.type : '';
   if (!type) return null;
   const trigger = { type };
-  if (type === 'slash') {
-    trigger.command = slugCommand(raw.command || '') || slugCommand(fallbackText.split(' ')[0]) || 'commande';
+  if (type === 'slash' || type === 'ping') {
+    trigger.command = slugCommand(raw.command || '') || slugCommand(fallbackText.split(' ')[0]) || (type === 'ping' ? 'ping' : 'commande');
+  }
+  if (type === 'ping') {
+    trigger.pingTarget = ['role', 'all', 'everyone', 'here'].includes(raw.pingTarget) ? raw.pingTarget : 'role';
+    if (trigger.pingTarget === 'role') trigger.role = clean(raw.role, 40) || 'Membre';
   }
   if (type === 'keyword') trigger.keyword = clean(raw.keyword, 40) || 'bonjour';
   if (type === 'reaction') trigger.emoji = clean(raw.emoji, 8) || '✅';
@@ -218,7 +225,7 @@ function sanitizeTrigger(raw, fallbackText) {
 function sanitizeSteps(raw) {
   if (!Array.isArray(raw)) return [];
   const steps = [];
-  for (const entry of raw.slice(0, 6)) {
+  for (const entry of raw.slice(0, 12)) {
     const block = clean(entry?.block || entry?.type, 30);
     if (!FLOW_BLOCK_TYPES.includes(block)) continue;
     const step = { block };
@@ -260,8 +267,28 @@ function sanitizeFlowPlan(raw, request) {
   };
 }
 
+function allQuoted(text) {
+  const matches = String(text || '').match(/«\s*[^»]{1,160}\s*»|"\s*[^"]{1,160}\s*"|“\s*[^”]{1,160}\s*”/g) || [];
+  return matches
+    .map((raw) => raw.replace(/^[«"“]\s*/, '').replace(/\s*[»"”]$/, '').trim())
+    .filter(Boolean);
+}
+
+function localPingTrigger(text) {
+  const lower = text.toLowerCase();
+  if (!/\bping\b|mentionn|@everyone|@here|tous les r[ôo]les/.test(lower)) return null;
+  const command = slugCommand((lower.match(/\/([a-z0-9_-]{2,32})/) || [])[1] || 'ping');
+  if (/@here|\bici seulement\b/.test(lower)) return { type: 'ping', command, pingTarget: 'here' };
+  if (/@everyone|tout le monde|tous les membres/.test(lower)) return { type: 'ping', command, pingTarget: 'everyone' };
+  if (/tous les r[ôo]les/.test(lower)) return { type: 'ping', command, pingTarget: 'all' };
+  const role = roleFrom(text);
+  return { type: 'ping', command, pingTarget: role ? 'role' : 'all', ...(role ? { role } : {}) };
+}
+
 function localTrigger(text) {
   const lower = text.toLowerCase();
+  const ping = localPingTrigger(text);
+  if (ping) return ping;
   const slash = text.match(/\/([a-z0-9_-]{2,32})/i);
   if (slash) return { type: 'slash', command: slugCommand(slash[1]) };
   const command = lower.match(/commande\s+([a-z0-9_-]{2,32})/);
@@ -292,7 +319,13 @@ function localSteps(text, trigger) {
   const channel = channelFrom(text);
   const role = roleFrom(text);
   const requested = replyTextFrom(text);
+  const quotes = allQuoted(text);
   const steps = [];
+
+  // Plusieurs textes cités = plusieurs messages à la suite (« en déroulé »).
+  if (quotes.length > 1) {
+    for (const quote of quotes.slice(0, 6)) steps.push({ block: 'message', text: quote, channel });
+  }
 
   if (/ticket|support/.test(lower)) {
     steps.push({ block: 'ticket', action: 'open', channel });
@@ -316,7 +349,7 @@ function localSteps(text, trigger) {
     const prize = text.match(/(?:gagner|pour|prix)\s+(.{3,40})/i)?.[1] || 'un cadeau';
     steps.push({ block: 'giveaway', prize: prize.slice(0, 60), duration: 60, channel });
   }
-  const wantsEmbed = /embed|carte|annonce/.test(lower.replace(/#[\p{L}0-9_-]+/gu, ''));
+  const wantsEmbed = trigger?.type !== 'ping' && /embed|carte|annonce/.test(lower.replace(/#[\p{L}0-9_-]+/gu, ''));
   const genericWelcome = /^(la\s+)?bienvenue$/i.test(requested);
   const body = requested && !genericWelcome
     ? requested
@@ -341,7 +374,8 @@ function localSteps(text, trigger) {
         : { block: 'message', text: body, channel },
     );
   }
-  if (role) steps.push({ block: 'role', role, action: /retir|enl[èe]ve/.test(lower) ? 'remove' : 'add' });
+  // En ping, le rôle cité est la cible de la mention : ce n'est pas un rôle à donner.
+  if (role && trigger?.type !== 'ping') steps.push({ block: 'role', role, action: /retir|enl[èe]ve/.test(lower) ? 'remove' : 'add' });
   if (wantsDm && trigger?.type !== 'dm') {
     const dmText = /bienvenue|accueil|arriv/.test(lower)
       ? 'Bienvenue sur **{{server.name}}** ! Si tu as une question, écris au staff.'
@@ -359,12 +393,39 @@ function localSteps(text, trigger) {
   if (/\bia\b|intelligence|r[ée]ponse automatique/.test(lower) && steps.length < 3) {
     steps.push({ block: 'ai', text: text.slice(0, 200) });
   }
+  if (/[ée]pingl/.test(lower)) steps.push({ block: 'pin' });
+  if (/\bfil\b|fil de discussion|thread/.test(lower)) steps.push({ block: 'thread', text: 'Suite de la discussion' });
+  if (/\br[ée]agis\b|\br[ée]agir\b|ajoute une r[ée]action/.test(lower) && trigger?.type !== 'reaction') {
+    const emoji = (String(text).match(/\p{Extended_Pictographic}/u) || [])[0] || '✅';
+    steps.push({ block: 'react', emoji });
+  }
+  if (/journal|log\b|trace/.test(lower)) steps.push({ block: 'log', text: 'Événement enregistré.' });
   if (/bannir|ban\b/.test(lower)) steps.push({ block: 'ban', action: 'ban' });
   else if (/expulser|kick/.test(lower)) steps.push({ block: 'kick', action: 'kick' });
   else if (/mute|exclure|timeout/.test(lower)) steps.push({ block: 'timeout', minutes: 10 });
   if (/supprimer|efface|nettoie/.test(lower)) steps.push({ block: 'delete', amount: 5 });
   if (!steps.length) return [];
-  return steps.slice(0, 5);
+  return steps.slice(0, 12);
+}
+
+// Le déclencheur ping n'a de sens que si un message porte {{ping}}.
+function ensurePingStep(steps, text) {
+  if (!steps.length) return;
+  const hasToken = steps.some((step) =>
+    ['text', 'description', 'message'].some((key) => String(step?.[key] || '').includes('{{ping}}')),
+  );
+  if (hasToken) return;
+  const target = steps.find(
+    (step) => ['message', 'embed', 'dm', 'reply'].includes(step.block) && (step.text || step.description || step.message),
+  );
+  if (target) {
+    if (target.text) target.text = `{{ping}} ${target.text}`;
+    else if (target.description) target.description = `{{ping}} ${target.description}`;
+    else target.message = `{{ping}} ${target.message}`;
+    return;
+  }
+  const body = replyTextFrom(text) || 'Petit rappel !';
+  steps.unshift({ block: 'message', text: `{{ping}} ${body}`, channel: channelFrom(text) });
 }
 
 function localFlowPlan(text, { history, flow }) {
@@ -372,39 +433,69 @@ function localFlowPlan(text, { history, flow }) {
   const latest = clean(text);
   const trigger = localTrigger(latest) || localTrigger(combined);
   const questions = [];
-  if (!trigger) questions.push('Quand le flux doit-il se lancer : une commande (/aide), un mot-clé, une arrivée de membre ou une heure précise ?');
+  if (!trigger) questions.push('**Quand** le flux doit-il se lancer : une commande (/aide), un mot-clé, une arrivée de membre ou une heure précise ?');
   // Les blocs viennent du dernier message dès qu'il en contient, sinon un ancien
   // « réponds salut » resterait collé à la nouvelle demande.
   const latestSteps = localSteps(latest, trigger);
   const steps = latestSteps.length ? latestSteps : localSteps(combined, trigger);
-  if (!steps.length) questions.push('Que doit faire le bot quand ça arrive : répondre un message, donner un rôle, ouvrir un ticket, envoyer un MP ?');
+  if (trigger?.type === 'ping') {
+    if (!steps.length) {
+      const fallback = trigger.pingTarget === 'all' ? 'Attention tout le monde !' : 'Mention du rôle.';
+      steps.push({ block: 'message', text: replyTextFrom(latest) || fallback, channel: channelFrom(latest) });
+    }
+    ensurePingStep(steps, latest);
+  }
+  if (!steps.length) questions.push('**Que** doit faire le bot quand ça arrive : répondre un message, donner un rôle, ouvrir un ticket, envoyer un MP ?');
   if (questions.length) {
     return {
-      reply: 'Il me manque une information pour préparer un flux correct.',
+      reply: `Il me manque **${questions.length > 1 ? `${questions.length} informations` : 'une information'}** pour préparer un flux correct.\n${questions.join('\n')}`,
       questions: questions.slice(0, 3),
       plan: null,
     };
   }
-  const name = trigger.type === 'slash'
-    ? `Réponse /${trigger.command}`
-    : trigger.type === 'join'
-      ? 'Accueil des nouveaux membres'
-      : trigger.type === 'leave'
-        ? 'Départs des membres'
-        : trigger.type === 'keyword'
-          ? `Réponse à « ${trigger.keyword} »`
-          : trigger.type === 'schedule'
-            ? 'Rappel planifié'
-            : trigger.type === 'reaction'
-              ? 'Rôle par réaction'
-              : trigger.type === 'booster'
-                ? 'Remerciement des boosts'
-                : 'Flux assisté';
+  const name = trigger.type === 'ping'
+    ? `Ping /${trigger.command}`
+    : trigger.type === 'slash'
+      ? `Réponse /${trigger.command}`
+      : trigger.type === 'join'
+        ? 'Accueil des nouveaux membres'
+        : trigger.type === 'leave'
+          ? 'Départs des membres'
+          : trigger.type === 'keyword'
+            ? `Réponse à « ${trigger.keyword} »`
+            : trigger.type === 'schedule'
+              ? 'Rappel planifié'
+              : trigger.type === 'reaction'
+                ? 'Rôle par réaction'
+                : trigger.type === 'booster'
+                  ? 'Remerciement des boosts'
+                  : 'Flux assisté';
+  const pingWho = trigger.type === 'ping'
+    ? trigger.pingTarget === 'all'
+      ? 'tous les rôles'
+      : trigger.pingTarget === 'everyone'
+        ? '@everyone'
+        : trigger.pingTarget === 'here'
+          ? '@here'
+          : `le rôle **${trigger.role}**`
+    : '';
   return {
-    reply: `Je prépare un flux avec ${steps.length} bloc(s). Tu pourras tout modifier après l’application.`,
+    reply: trigger.type === 'ping'
+      ? `Je prépare **/${trigger.command}** : il mentionne ${pingWho}, puis ${steps.length} bloc(s) s’enchaînent. Tu pourras tout modifier après l’application.`
+      : `Je prépare un flux avec **${steps.length} bloc(s)**. Tu pourras tout modifier après l’application.`,
     questions: [],
     plan: { name, trigger, steps },
   };
+}
+
+function withQuestions(reply, questions) {
+  const plain = (value) => String(value || '').replace(/\*/g, '').toLowerCase();
+  const words = (label) => plain(label).split(/[^\p{L}\p{N}]+/u).filter((word) => word.length >= 4);
+  const missing = (questions || []).filter((question) => {
+    const keys = words(question);
+    return !keys.length || !keys.some((word) => plain(reply).includes(word));
+  });
+  return missing.length ? `${reply} ${missing.map((question) => `• ${question}`).join(' ')}` : reply;
 }
 
 export async function flowAssist({ prompt = '', history = [], flow = null, ai = {} } = {}) {
@@ -424,8 +515,9 @@ export async function flowAssist({ prompt = '', history = [], flow = null, ai = 
     ? raw.questions.map((question) => clean(question, 160)).filter(Boolean).slice(0, 3)
     : [];
   if (raw && (plan || questions.length)) {
+    const reply = clean(raw.reply, 300) || 'Voilà ce que je propose.';
     return {
-      reply: clean(raw.reply, 300) || 'Voilà ce que je propose.',
+      reply: withQuestions(reply, questions),
       questions,
       plan,
       source: 'ai',

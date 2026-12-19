@@ -14,6 +14,7 @@ const FLOW_TRIGGERS = {
   botJoin: { label: 'Arrivée d’un bot', icon: 'bot' },
   booster: { label: 'Boost du serveur', icon: 'spark' },
   automation: { label: 'Automatisation', icon: 'zap' },
+  ping: { label: 'Ping / mention', icon: 'users' },
 };
 
 const FLOW_BLOCKS = {
@@ -1433,12 +1434,25 @@ const FLOW_AI_TRIGGER_LABELS = {
   booster: 'Boost',
   botJoin: 'Arrivée d’un bot',
   automation: 'Automatisation',
+  ping: 'Ping',
 };
 
 function flowAiTriggerText(trigger) {
   const data = trigger || {};
   const label = FLOW_AI_TRIGGER_LABELS[data.type] || data.type || '—';
   if (data.type === 'slash') return `${label} /${data.command || ''}`.trim();
+  if (data.type === 'ping') {
+    const who = data.pingTarget === 'all'
+      ? 'tous les rôles'
+      : data.pingTarget === 'everyone'
+        ? '@everyone'
+        : data.pingTarget === 'here'
+          ? '@here'
+          : data.role
+            ? `le rôle ${data.role}`
+            : 'un rôle au choix';
+    return `${label} /${data.command || 'ping'} · ${who}`;
+  }
   if (data.type === 'keyword') return `${label} « ${data.keyword || ''} »`;
   if (data.type === 'schedule') return `${label} ${data.cron || ''}`;
   if (data.type === 'reaction') return `${label} ${data.emoji || ''}`;
@@ -1446,7 +1460,7 @@ function flowAiTriggerText(trigger) {
 }
 
 function flowAiBubble(message) {
-  return `<div class="fai-msg${message.role === 'user' ? ' me' : ''}">${esc(message.text)}</div>`;
+  return `<div class="fai-msg${message.role === 'user' ? ' me' : ''}">${richText(message.text)}</div>`;
 }
 
 function flowAiStepLine(step) {
@@ -1479,10 +1493,9 @@ function flowAiPanel() {
       <button class="mini-btn" data-action="flow-ai-toggle" title="Fermer">${icon('x')}</button>
     </div>
     <div class="fai-log" id="flowAiLog">
-      ${messages || '<p class="fai-empty">Exemples : « quand un membre arrive, dis bienvenue dans #bienvenue et donne le rôle Membre » · « /regles envoie un embed avec les règles » · « tous les jours 18h, un rappel dans #annonces ».</p>'}
+      ${messages || '<p class="fai-empty">Exemples : « quand un membre arrive, dis bienvenue dans #bienvenue et donne le rôle Membre » · « /regles envoie un embed avec les règles » · « tous les jours 18h, un rappel dans #annonces » · « /ping mentionne tous les rôles puis annonce Maintenance à 20h dans #annonces » · « envoie trois messages en déroulé : Règle 1, Règle 2, Règle 3 ».</p>'}
       ${ai.busy ? '<div class="fai-typing">L’assistant réfléchit…</div>' : ''}
     </div>
-    ${ai.questions.length ? `<div class="fai-questions">${ai.questions.map((question) => `<span>${esc(question)}</span>`).join('')}</div>` : ''}
     ${ai.plan ? flowAiPlanCard(ai.plan) : ''}
     ${ai.undo ? `<button class="btn btn-ghost btn-sm fai-undo" data-action="flow-ai-undo">${icon('arrowLeft')} Annuler la dernière application</button>` : ''}
     <div class="fai-composer">
@@ -1705,9 +1718,28 @@ function renderTriggerCard(flow) {
         ${options.map(([value, label]) => `<option value="${value}" ${trigger.automationType === value ? 'selected' : ''}>${label}</option>`).join('')}
       </select></div>
       <p class="hint">Le flux démarre quand cette automatisation est déclenchée (ou manuellement avec le bouton « Déclencher »).</p>`;
+  } else if (type === 'ping') {
+    const roles = flowDiscord().roles.map((role) => role.name).filter(Boolean);
+    fields = `<div class="field"><label>Commande</label>
+        <div class="input-prefix"><span>/</span><input class="input" data-trigger="command" value="${esc(trigger.command || 'ping')}" placeholder="ping"></div></div>
+      <div class="field"><label>Qui mentionner</label>
+        <select class="select" data-trigger="pingTarget">
+          <option value="role" ${trigger.pingTarget !== 'all' && trigger.pingTarget !== 'everyone' && trigger.pingTarget !== 'here' ? 'selected' : ''}>Un rôle précis</option>
+          <option value="all" ${trigger.pingTarget === 'all' ? 'selected' : ''}>Tous les rôles</option>
+          <option value="everyone" ${trigger.pingTarget === 'everyone' ? 'selected' : ''}>@everyone</option>
+          <option value="here" ${trigger.pingTarget === 'here' ? 'selected' : ''}>@here</option>
+        </select></div>
+      ${
+        trigger.pingTarget === 'all' || trigger.pingTarget === 'everyone' || trigger.pingTarget === 'here'
+          ? ''
+          : `<div class="field"><label>Rôle</label>
+        <input class="input" data-trigger="role" list="flowRoleSuggestions" value="${esc(trigger.role || '')}" placeholder="Membre">
+        <datalist id="flowRoleSuggestions">${roles.map((name) => `<option value="${esc(name)}"></option>`).join('')}</datalist></div>`
+      }
+      <p class="hint">Sur Discord, <code>/${esc(trigger.command || 'ping')}</code> accepte deux options : <b>role</b> (choisir un rôle) et <b>tous</b> (tous les rôles). Le texte <code>{{ping}}</code> dans un message est remplacé par la mention.</p>`;
   }
 
-  if (['slash', 'keyword', 'join', 'leave', 'reaction', 'button', 'booster'].includes(type)) {
+  if (['slash', 'keyword', 'join', 'leave', 'reaction', 'button', 'booster', 'ping'].includes(type)) {
     fields += `<div class="form-row">
       <div class="field"><label>Salon (optionnel)</label>
         <input class="input" data-trigger="channel" list="flowChannelSuggestions" value="${esc(trigger.channel || '')}" placeholder="#général">
@@ -1734,7 +1766,7 @@ function renderTriggerCard(flow) {
         </select>
       </div>
       ${fields}
-      <p class="hint">Variables : <code>{{user.name}}</code>, <code>{{user.mention}}</code>, <code>{{user.roles}}</code>, <code>{{server.name}}</code>, <code>{{message}}</code>.</p>
+      <p class="hint">Variables : <code>{{user.name}}</code>, <code>{{user.mention}}</code>, <code>{{user.roles}}</code>, <code>{{server.name}}</code>, <code>{{message}}</code>, <code>{{ping}}</code>.</p>
     </div>
   </div>`;
 }
@@ -6077,13 +6109,13 @@ document.addEventListener('input', (event) => {
 
 document.addEventListener('change', (event) => {
   const el = event.target;
-  if (!el.matches('[data-node], [data-trigger="type"]')) return;
+  if (!el.matches('[data-node], [data-trigger="type"], [data-trigger="pingTarget"]')) return;
 
   if (el.matches('[data-trigger="type"]')) {
     const previous = flowEditor.flow.trigger || {};
     flowEditor.flow.trigger = {
       type: el.value,
-      command: previous.command || 'mon-flux',
+      command: el.value === 'ping' ? 'ping' : previous.command || 'mon-flux',
       keyword: previous.keyword || '',
       match: previous.match || 'contains',
       channel: '',
@@ -6092,7 +6124,16 @@ document.addEventListener('change', (event) => {
       emoji: '',
       botName: previous.botName || '',
       automationType: previous.automationType || '',
+      pingTarget: previous.pingTarget || 'role',
+      role: previous.role || '',
     };
+    flowEditor.dirty = true;
+    render();
+    return;
+  }
+
+  if (el.matches('[data-trigger="pingTarget"]')) {
+    flowEditor.flow.trigger.pingTarget = el.value;
     flowEditor.dirty = true;
     render();
     return;

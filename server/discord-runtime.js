@@ -5125,12 +5125,20 @@ async function handleInteraction(botId, interaction) {
         normalizeCommandName(flow.trigger?.command) === commandName &&
         itemMatchesGuild(bot, flow, interaction.guildId),
     );
+    const pingFlows = (bot.flows || []).filter(
+      (flow) =>
+        flow.enabled !== false &&
+        flow.trigger?.type === 'ping' &&
+        normalizeCommandName(flow.trigger?.command) === commandName &&
+        itemMatchesGuild(bot, flow, interaction.guildId),
+    );
+    const commandFlows = [...slashFlows, ...pingFlows];
     const slashScript = findScriptForCommand(bot, commandName);
     if (slashScript) {
       await runSlashScript(botId, bot, slashScript, interaction, { guild, channel, member });
       return;
     }
-    if (!command && !slashFlows.length) {
+    if (!command && !commandFlows.length) {
       await interaction.reply({ content: 'Cette commande n’est pas active sur ce serveur.', ephemeral: true });
       return;
     }
@@ -5142,9 +5150,9 @@ async function handleInteraction(botId, interaction) {
       }
       await replyInteractionInChunks(interaction, commandPayload(command, { guild, member, interaction, client: ensureRuntime(botId).client }));
       bumpCommand(ws, bot, command, 'discord:slash', interaction.user);
-    } else if (slashFlows.length) {
+    } else if (commandFlows.length) {
       // Deferring kills the window in which a modal can be opened, so flows with a form stay undeferred.
-      const hasModal = slashFlows.some((entry) => (entry.blocks || []).some((item) => item.type === 'modal'));
+      const hasModal = commandFlows.some((entry) => (entry.blocks || []).some((item) => item.type === 'modal'));
       if (!hasModal) {
         // Acknowledge immediately so a flow that only sends channel messages does not leave the slash command hanging.
         await interaction.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
@@ -5152,13 +5160,24 @@ async function handleInteraction(botId, interaction) {
     }
     let flowUsedInteraction = false;
     let flowSent = false;
-    for (const flow of slashFlows) {
-      const result = await executeFlow({ bot, ws, flow, guild, member, channel, message: null, interaction });
+    for (const flow of commandFlows) {
+      const mention = flow.trigger?.type === 'ping' ? pingMentionFor(flow.trigger, interaction, guild) : '';
+      const result = await executeFlow({
+        bot,
+        ws,
+        flow: mention ? withPingMention(flow, mention) : flow,
+        guild,
+        member,
+        channel,
+        message: null,
+        interaction,
+        vars: mention ? { ping: mention } : {},
+      });
       if (result?.interactionUsed) flowUsedInteraction = true;
       if (result?.sent) flowSent = true;
-      bumpFlow(ws, bot, flow, 'discord:slash', interaction.user);
+      bumpFlow(ws, bot, flow, `discord:${flow.trigger?.type === 'ping' ? 'ping' : 'slash'}`, interaction.user);
     }
-    if (!command && slashFlows.length && !flowUsedInteraction) {
+    if (!command && commandFlows.length && !flowUsedInteraction) {
       if (interaction.deferred) {
         if (flowSent) await interaction.deleteReply().catch(() => {});
         else await interaction.editReply({ content: 'Flux exécuté.' }).catch(() => {});
@@ -7732,6 +7751,61 @@ function normalizeCommandName(value) {
     .slice(0, 32);
 }
 
+const PING_COMMAND_OPTIONS = [
+  { type: 8, name: 'role', description: 'Rôle à mentionner', required: false },
+  { type: 5, name: 'tous', description: 'Mentionner tous les rôles', required: false },
+];
+
+function pingRolesMention(guild) {
+  const roles = guild?.roles?.cache?.filter((role) => !role.managed && role.id !== guild.id);
+  const mentions = roles ? [...roles.values()].slice(0, 20).map((role) => `<@&${role.id}>`) : [];
+  return mentions.join(' ') || '@everyone';
+}
+
+// /ping role:@Membre → cette mention ; /ping tous:true → tous les rôles ;
+// sinon on retombe sur le réglage du déclencheur (rôle, tous, @everyone, @here).
+function pingMentionFor(trigger, interaction, guild) {
+  const all = interaction?.options?.getBoolean?.('tous');
+  const picked = interaction?.options?.getRole?.('role');
+  if (all) return pingRolesMention(guild);
+  if (picked) return `<@&${picked.id}>`;
+  const target = trigger?.pingTarget || 'role';
+  if (target === 'everyone') return '@everyone';
+  if (target === 'here') return '@here';
+  if (target === 'all') return pingRolesMention(guild);
+  const wanted = String(trigger?.role || '').trim().toLowerCase();
+  const found = wanted
+    ? guild?.roles?.cache?.find((role) => String(role.id) === wanted || role.name.toLowerCase() === wanted)
+    : null;
+  return found ? `<@&${found.id}>` : '@everyone';
+}
+
+function flowHasPingToken(flow) {
+  return (flow.blocks || []).some((block) =>
+    ['text', 'description', 'title', 'message', 'question'].some((key) => String(block?.[key] || '').includes('{{ping}}')),
+  );
+}
+
+// Un flux ping qui n'utilise pas {{ping}} reçoit quand même la mention en tête
+// de son premier message : le déclencheur sert à quelque chose sans réglage.
+function withPingMention(flow, mention) {
+  if (!mention || flowHasPingToken(flow)) return flow;
+  const blocks = (flow.blocks || []).map((block) => ({ ...block }));
+  const target = blocks.find(
+    (block) =>
+      ['message', 'reply', 'embed', 'dm', 'thread', 'ai'].includes(block.type) &&
+      (String(block.text || '') || String(block.description || '') || String(block.message || '')),
+  );
+  if (!target) return flow;
+  for (const key of ['text', 'description', 'message']) {
+    if (String(target[key] || '').trim()) {
+      target[key] = `${mention} ${target[key]}`;
+      break;
+    }
+  }
+  return { ...flow, blocks };
+}
+
 function commandList(bot, serverId) {
   const commands = new Map();
   for (const command of bot.commands || []) {
@@ -7741,11 +7815,14 @@ function commandList(bot, serverId) {
     commands.set(name, { name, description: String(command.description || 'Commande KyllBot').slice(0, 100) });
   }
   for (const flow of bot.flows || []) {
-    if (flow.enabled === false || flow.trigger?.type !== 'slash') continue;
+    const type = flow.trigger?.type;
+    if (flow.enabled === false || (type !== 'slash' && type !== 'ping')) continue;
     if (scopedServerId(bot, flow) !== serverId) continue;
     const name = normalizeCommandName(flow.trigger?.command);
     if (!name || commands.has(name)) continue;
-    commands.set(name, { name, description: String(flow.description || flow.name || 'Flux KyllBot').slice(0, 100) });
+    const entry = { name, description: String(flow.description || flow.name || 'Flux KyllBot').slice(0, 100) };
+    if (type === 'ping') entry.options = PING_COMMAND_OPTIONS;
+    commands.set(name, entry);
   }
   for (const script of scriptCommands(bot)) {
     if (commands.has(script.name)) continue;
@@ -8155,3 +8232,5 @@ export async function shutdownBots() {
 export { getBotContext };
 
 export { advanceModalPage, buildModal, buildServicePenaltyModal, parseModalFields, executeFlow, modalVariableKeys };
+
+export { commandList, pingMentionFor, withPingMention };

@@ -3857,8 +3857,8 @@ body:has(.code-fs) #view { animation: none; transform: none; }
 .code-msg.bot { border-color: rgba(124, 92, 255, 0.3); background: rgba(124, 92, 255, 0.07); }
 .code-msg-role { display: block; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted-2); margin-bottom: 3px; }
 .code-msg p { margin: 0; white-space: pre-wrap; }
-.code-questions { display: grid; gap: 8px; margin-bottom: 10px; padding: 12px; border-radius: 12px; border: 1px solid rgba(251, 191, 36, 0.35); background: rgba(251, 191, 36, 0.06); }
-.code-questions b { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: #fcd34d; }
+.code-questions { display: grid; gap: 8px; margin-bottom: 10px; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.03); }
+.code-questions b { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text); font-weight: 600; }
 .code-chat-form { display: flex; gap: 8px; align-items: flex-end; }
 .code-chat-form .input { flex: 1; }
 .code-chat-form .textarea { flex: 1; min-height: 96px; }
@@ -4045,11 +4045,15 @@ body:has(.code-fs) #view { animation: none; transform: none; }
 }
 .fai-msg.me { align-self: flex-end; background: rgba(124, 92, 255, 0.18); border-color: rgba(124, 92, 255, 0.35); }
 .fai-empty { font-size: 12px; color: var(--muted); line-height: 1.6; }
+.fai-questions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.fai-questions span { font-size: 11px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); background: rgba(255, 255, 255, 0.03); }
 .fai-typing { font-size: 11.5px; color: var(--muted); font-style: italic; }
-.fai-questions { display: flex; flex-direction: column; gap: 6px; }
-.fai-questions span {
-  font-size: 11.5px; padding: 7px 10px; border-radius: 10px;
-  background: rgba(251, 191, 36, 0.1); border: 1px solid rgba(251, 191, 36, 0.28); color: #fde68a;
+/* Mise en valeur des mots importants dans les messages des assistants. */
+.fai-msg strong, .code-msg strong { color: #fff; font-weight: 700; }
+.fai-msg u, .code-msg u { text-decoration: underline; text-decoration-color: var(--violet-2); text-underline-offset: 2px; }
+.fai-msg code, .code-msg code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px;
+  padding: 1px 5px; border-radius: 5px; background: rgba(124, 92, 255, 0.16); color: #ddd6fe;
 }
 .fai-plan {
   border: 1px solid rgba(124, 92, 255, 0.35); background: rgba(124, 92, 255, 0.08);

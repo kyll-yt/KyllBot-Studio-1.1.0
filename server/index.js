@@ -3126,7 +3126,16 @@ app.post(
     const bot = findOr404(ws.bots, req.params.id, 'Bot');
     const flows = ensureBotFlows(bot);
     const flow = findOr404(flows, req.params.flowId, 'Flux');
-    const result = await runFlow(flow, { ...req.body, bot: bot.name });
+    const vars = { ...(req.body?.vars || {}) };
+    if (flow.trigger?.type === 'ping' && !vars.ping) {
+      const target = flow.trigger.pingTarget || 'role';
+      vars.ping = target === 'everyone' || target === 'here'
+        ? `@${target}`
+        : target === 'all'
+          ? '@tous-les-rôles'
+          : `@${str(flow.trigger.role, 40) || 'Membre'}`;
+    }
+    const result = await runFlow(flow, { ...req.body, vars, bot: bot.name });
     if (req.body?.live) {
       flow.runs = (flow.runs || 0) + 1;
       flow.lastRunAt = new Date().toISOString();

@@ -19,6 +19,14 @@ export const TRIGGERS = {
   botJoin: { label: 'Arrivée d’un bot' },
   booster: { label: 'Boost du serveur' },
   automation: { label: 'Automatisation' },
+  ping: { label: 'Ping / mention' },
+};
+
+export const PING_TARGETS = {
+  role: 'Un rôle précis',
+  all: 'Tous les rôles',
+  everyone: '@everyone',
+  here: '@here',
 };
 
 export const BLOCKS = {
@@ -1352,7 +1360,9 @@ function normalizeGraph(rawBlocks, rawStart) {
 function normalizeTrigger(trigger) {
   return {
     type: Object.prototype.hasOwnProperty.call(TRIGGERS, trigger?.type) ? trigger.type : 'slash',
-    command: str(trigger?.command, 40).toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9_-]/g, '') || 'mon-flux',
+    command:
+      str(trigger?.command, 40).toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9_-]/g, '') ||
+      (trigger?.type === 'ping' ? 'ping' : 'mon-flux'),
     keyword: str(trigger?.keyword, 120),
     match: ['contains', 'exact', 'startsWith'].includes(trigger?.match) ? trigger.match : 'contains',
     channel: str(trigger?.channel, 60),
@@ -1361,6 +1371,8 @@ function normalizeTrigger(trigger) {
     emoji: str(trigger?.emoji, 8),
     botName: str(trigger?.botName, 60),
     automationType: str(trigger?.automationType, 40),
+    pingTarget: Object.prototype.hasOwnProperty.call(PING_TARGETS, trigger?.pingTarget) ? trigger.pingTarget : 'role',
+    role: str(trigger?.role, 40),
   };
 }
 
@@ -1400,6 +1412,18 @@ export function describeTrigger(trigger) {
       return trigger.automationType
         ? `Déclenché par l’automatisation « ${trigger.automationType} »`
         : 'Déclenché par une automatisation';
+    case 'ping':
+      return `Déclenché par /${trigger.command || 'ping'} · mentionne ${
+        trigger.pingTarget === 'all'
+          ? 'tous les rôles'
+          : trigger.pingTarget === 'everyone'
+            ? '@everyone'
+            : trigger.pingTarget === 'here'
+              ? '@here'
+              : trigger.role
+                ? `le rôle « ${trigger.role} »`
+                : 'un rôle au choix'
+      }`;
     default:
       return 'Déclencheur à définir';
   }

@@ -261,6 +261,7 @@ Règles :
 - Sinon, garde la façon choisie et ne mets pas "mode".
 - questions est vide [] si tu as tout ce qu'il faut.
 - Pose au maximum 3 questions, seulement pour des infos indispensables (nom du salon, nom du rôle, identifiant du serveur, mot-clé, heure).
+- Quand tu poses une question, écris-la aussi dans "reply" sous forme de phrase, en mettant en **gras** l'information attendue (ex. « Il me manque le **nom du rôle** : comment s'appelle-t-il ? »). Le membre répond dans la discussion.
 - Si l'utilisateur ne donne pas d'identifiant de serveur, ne l'invente jamais : cherche par nom (guild.channels.cache.find) ou demande-le.
 - Si la liste des serveurs connus est fournie, utilise l'identifiant réel de la liste au lieu de poser la question.
 - Réutilise les réponses déjà fournies (answers) au lieu de reposer la question.
@@ -335,11 +336,24 @@ export function parseCodingReply(raw, fallbackCode = '') {
     }));
   const mode = SCRIPT_MODE_KEYS.has(String(data.mode || '').trim()) ? String(data.mode).trim() : '';
   return {
-    reply: String(data.reply || '').trim().slice(0, 1200),
+    reply: withQuestions(String(data.reply || '').trim().slice(0, 1200), questions),
     questions,
     mode,
     code: typeof data.code === 'string' && data.code.trim() ? data.code.slice(0, MAX_CODE) : fallbackCode,
   };
+}
+
+// Les questions vivent dans le message de l'assistant (en gras) : plus de
+// panneau jaune séparé. On les ajoute seulement si le modèle les a oubliées.
+function withQuestions(reply, questions) {
+  const plain = (value) => String(value || '').replace(/\*/g, '').toLowerCase();
+  const words = (label) => plain(label).split(/[^\p{L}\p{N}]+/u).filter((word) => word.length >= 4);
+  const missing = (questions || []).filter((question) => {
+    const keys = words(question.label);
+    return !keys.length || !keys.some((word) => plain(reply).includes(word));
+  });
+  const text = missing.map((question) => `**${question.label}** ?`).join(' ');
+  return missing.length ? `${reply}${reply ? ' ' : ''}Il me manque ${text}`.trim() : reply;
 }
 
 // ---------------------------------------------------------------------------
@@ -880,7 +894,7 @@ export function localCodingReply({ script = {}, message = '', answers = {}, hist
       role: { key: 'role', label: 'Nom exact du rôle à donner', placeholder: 'Membre' },
     };
     return {
-      reply: 'Il me manque juste le nom du rôle pour écrire le script.',
+      reply: 'Il me manque juste le **nom du rôle** pour écrire le script : comment s’appelle-t-il ?',
       questions: composed.needs.map((key) => labels[key] || { key, label: key, placeholder: '' }),
       code: script.code || meta.starter,
       source: 'local',
