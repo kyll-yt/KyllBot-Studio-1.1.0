@@ -316,6 +316,66 @@ const TEMPLATES = [
   },
 ];
 
+let templateAI = { prompt: '', kind: 'bot', busy: false, draft: null };
+
+function templateAIPreview(draft) {
+  if (!draft) return '';
+  const isCourse = draft.kind === 'course';
+  const detail = isCourse
+    ? `<ul class="ai-list">
+        ${draft.modules
+          .map(
+            (module) => `<li><b>${esc(module.title)}</b><span>${module.lessons.length} leçon(s)</span></li>`,
+          )
+          .join('')}
+      </ul>
+      <div class="ai-meta">${draft.modules.length} modules · ${draft.modules.reduce((sum, m) => sum + m.lessons.length, 0)} leçons · ${draft.quiz.length} question(s) de quiz · niveau ${esc(draft.level)}</div>`
+    : `<ul class="ai-list">
+        ${draft.commands
+          .map(
+            (command) => `<li><b>/${esc(command.name)}</b><span>${esc(command.description)}</span></li>`,
+          )
+          .join('')}
+      </ul>
+      <div class="ai-meta">${draft.commands.length} commande(s) · préfixe ${esc(draft.prefix)}</div>`;
+
+  return `<div class="ai-preview">
+      <div class="ai-preview-head">
+        <span class="pill violet">${isCourse ? 'Formation' : 'Bot Discord'}</span>
+        <b>${esc(isCourse ? draft.title : draft.name)}</b>
+        <small>${draft.source === 'local' ? 'Généré avec les modèles du studio' : 'Généré par l’IA'}</small>
+      </div>
+      <p>${esc(draft.description)}</p>
+      ${detail}
+      <div class="bot-actions" style="margin-top:12px">
+        <button class="btn btn-primary btn-sm" data-action="install-ai-template">${icon('download')} ${isCourse ? 'Créer la formation' : 'Installer ce modèle'}</button>
+        <button class="btn btn-ghost btn-sm" data-action="discard-ai-template">${icon('x')} Recommencer</button>
+      </div>
+    </div>`;
+}
+
+function templateAIPanel() {
+  return `<div class="panel ai-panel">
+    <div class="panel-head">
+      <h3 class="code-head">${icon('spark')} Créer un modèle avec l’IA</h3>
+      <span class="pill gray">facultatif</span>
+    </div>
+    <div class="panel-body">
+      <p class="hint">Décris ton projet en une phrase : l’assistant prépare un modèle de bot (commandes prêtes)
+      ou une formation (modules, leçons et quiz). Tu peux tout modifier ensuite.</p>
+      <form class="ai-form" data-form="template-ai">
+        <select class="select" name="kind">
+          <option value="bot" ${templateAI.kind === 'course' ? '' : 'selected'}>Modèle de bot</option>
+          <option value="course" ${templateAI.kind === 'course' ? 'selected' : ''}>Formation</option>
+        </select>
+        <input class="input" name="prompt" maxlength="600" placeholder="Ex. un bot Minecraft avec tickets, rôles et annonces d’événements" value="${esc(templateAI.prompt)}">
+        <button class="btn btn-primary" type="submit" ${templateAI.busy ? 'disabled' : ''}>${templateAI.busy ? 'L’IA prépare…' : 'Générer'}</button>
+      </form>
+      ${templateAIPreview(templateAI.draft)}
+    </div>
+  </div>`;
+}
+
 function viewTemplates() {
   return `<div class="page-head">
       <div>
@@ -323,6 +383,7 @@ function viewTemplates() {
         <p class="sub">Démarrez avec une base solide : dupliquez, adaptez, publiez.</p>
       </div>
     </div>
+    ${templateAIPanel()}
     <div class="tpl-grid">
       ${TEMPLATES.map(
         (template) => `<article class="tpl-card">
@@ -339,52 +400,108 @@ function viewTemplates() {
     </div>`;
 }
 
+async function installTemplate(template) {
+  if (template.kind === 'bot') {
+    const { bot } = await api('/api/bots', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: template.name,
+        description: template.description,
+        prefix: template.prefix,
+        color: template.color,
+        tags: [template.name.split(' ')[0]],
+      }),
+    });
+    for (const command of template.commands) {
+      await api(`/api/bots/${bot.id}/commands`, { method: 'POST', body: JSON.stringify(command) });
+    }
+    await refresh();
+    return `#/bots/${bot.id}`;
+  }
+  const { course } = await api('/api/courses', {
+    method: 'POST',
+    body: JSON.stringify({
+      title: template.title || template.name,
+      description: template.description,
+      category: template.category,
+      level: template.level,
+    }),
+  });
+  for (const module of template.modules) {
+    const created = await api(`/api/courses/${course.id}/modules`, {
+      method: 'POST',
+      body: JSON.stringify({ title: module.title }),
+    });
+    for (const lesson of module.lessons) {
+      await api(`/api/courses/${course.id}/modules/${created.module.id}/lessons`, {
+        method: 'POST',
+        body: JSON.stringify(lesson),
+      });
+    }
+  }
+  for (const question of template.quiz) {
+    await api(`/api/courses/${course.id}/quiz`, { method: 'POST', body: JSON.stringify(question) });
+  }
+  const leftover = course.modules?.[0];
+  if (leftover && !leftover.lessons?.length) {
+    await api(`/api/courses/${course.id}/modules/${leftover.id}`, { method: 'DELETE' });
+  }
+  await refresh();
+  return `#/courses/${course.id}`;
+}
+
+onForm('template-ai', async (form, formData) => {
+  const prompt = String(formData.get('prompt') || '').trim();
+  if (prompt.length < 6) {
+    toast('Décris ton projet en quelques mots.', 'error');
+    return;
+  }
+  templateAI = { prompt, kind: String(formData.get('kind') || 'bot'), busy: true, draft: null };
+  render();
+  try {
+    const { template } = await api('/api/ai/template', {
+      method: 'POST',
+      body: JSON.stringify({ prompt, kind: templateAI.kind }),
+    });
+    templateAI = { ...templateAI, busy: false, draft: template };
+  } catch (error) {
+    templateAI = { ...templateAI, busy: false, draft: null };
+    toast(error.message, 'error');
+  }
+  render();
+});
+
+onAction('install-ai-template', async (el) => {
+  const template = templateAI.draft;
+  if (!template) return;
+  el.disabled = true;
+  el.textContent = 'Installation…';
+  try {
+    const hash = await installTemplate(template);
+    toast(`Modèle « ${template.title || template.name} » installé.`);
+    templateAI = { prompt: '', kind: 'bot', busy: false, draft: null };
+    window.location.hash = hash;
+  } catch (error) {
+    toast(error.message, 'error');
+    el.disabled = false;
+    el.textContent = template.kind === 'course' ? 'Créer la formation' : 'Installer ce modèle';
+  }
+});
+
+onAction('discard-ai-template', () => {
+  templateAI = { prompt: '', kind: 'bot', busy: false, draft: null };
+  render();
+});
+
 onAction('use-template', async (el) => {
   const template = TEMPLATES.find((entry) => entry.key === el.dataset.key);
   if (!template) return;
   el.disabled = true;
   el.textContent = 'Installation…';
   try {
-    if (template.kind === 'bot') {
-      const { bot } = await api('/api/bots', {
-        method: 'POST',
-        body: JSON.stringify({
-          name: template.name,
-          description: template.description,
-          prefix: template.prefix,
-          color: template.color,
-          tags: [template.name.split(' ')[0]],
-        }),
-      });
-      for (const command of template.commands) {
-        await api(`/api/bots/${bot.id}/commands`, { method: 'POST', body: JSON.stringify(command) });
-      }
-      await refresh();
-      toast(`Modèle « ${template.name} » installé.`);
-      window.location.hash = `#/bots/${bot.id}`;
-    } else {
-      const { course } = await api('/api/courses', {
-        method: 'POST',
-        body: JSON.stringify({
-          title: template.name,
-          description: template.description,
-          category: template.category,
-          level: template.level,
-        }),
-      });
-      for (const module of template.modules) {
-        const created = await api(`/api/courses/${course.id}/modules`, { method: 'POST', body: JSON.stringify({ title: module.title }) });
-        for (const lesson of module.lessons) {
-          await api(`/api/courses/${course.id}/modules/${created.module.id}/lessons`, { method: 'POST', body: JSON.stringify(lesson) });
-        }
-      }
-      for (const question of template.quiz) {
-        await api(`/api/courses/${course.id}/quiz`, { method: 'POST', body: JSON.stringify(question) });
-      }
-      await refresh();
-      toast(`Modèle « ${template.name} » installé.`);
-      window.location.hash = `#/courses/${course.id}`;
-    }
+    const hash = await installTemplate(template);
+    toast(`Modèle « ${template.name} » installé.`);
+    window.location.hash = hash;
   } finally {
     el.disabled = false;
     el.textContent = 'Utiliser ce modèle';

@@ -452,3 +452,13 @@ Champ `postNext` du bloc inscription (`sanitizeFlow`, `runFlow`, éditeur, résu
 - Route `docs` déclarée dans `LABELS` et `routes` de core.js ; lien dans `public/app.html` (groupe « Aide », `data-nav="docs"`).
 - Recherche : listener `input` sur `[data-docs-search]` qui masque via l'attribut `hidden`. `.docs-toc-link` étant `display: flex`, il faut `.docs-toc-link[hidden] { display: none; }` sinon les entrées filtrées restent visibles.
 - Navigation interne par `data-action="docs-jump"` (scrollIntoView) et non par ancre `#` : le hash porte la route SPA.
+
+## Assistants IA (1.1.7)
+- `server/studio-ai.js` : `templateAssist()` (modèle de bot ou formation) et `courseAssist()` (formation complète). Les deux appellent `chatComplete()` en JSON strict, puis passent le résultat dans un nettoyeur (`sanitizeBotTemplate` / `sanitizeCourse`) ; si l'IA est absente ou répond mal, un générateur local prend le relais (`source: 'local'`).
+- `AI_BUILDER=local` (ou provider `local`) force le mode local : pratique pour tester sans clé ni réseau.
+- Choix du thème local : `bestTheme()` note chaque thème (`hits × weight`, égalité → thème le plus précis, puis première mention). Le thème générique « Communauté & accueil » a `weight: 0.5` pour ne pas voler la vedette à Minecraft/boutique/etc.
+- Piège regex : `d[ée]` sans frontière matchait « de » dans toute phrase (thème jeux déclenché partout) — ne pas réintroduire d'alternative courte sans `\p{L}` autour.
+- Routes : `POST /api/ai/template` `{ prompt, kind: 'bot'|'course' }` → `{ template }` ; `POST /api/ai/course` `{ prompt, level }` → `{ course }`. Les deux sont protégées par `requireAuth` et utilisent `workspaceAIConfig(ws)`.
+- Rien n'est enregistré tant que l'utilisateur ne clique pas sur « Installer ce modèle » / « Créer la formation » : les écrans réutilisent les routes existantes (`/api/bots`, `/api/bots/:id/commands`, `/api/courses`, `/modules`, `/lessons`, `/quiz`).
+- `POST /api/courses` crée toujours un module « Module 1 — Introduction » vide : après une création assistée, le front le supprime (`DELETE /api/courses/:id/modules/:moduleId`) sinon il reste un module fantôme dans le programme.
+- Éditeur de code : bouton `Assistant IA` (`data-action="code-toggle-ai"`, `.code-fs.no-ai`) — préférence dans `localStorage['kyllbot.code.assistant']` (`on`/`off`), lue via `codeAssistantEnabled()` ; la colonne `<aside>` n'est pas rendue quand c'est désactivé.

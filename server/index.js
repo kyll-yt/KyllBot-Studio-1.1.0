@@ -104,6 +104,7 @@ import {
 } from './owner.js';
 import { describeTrigger, ensureBotFlows, flowTemplate, runFlow, sanitizeFlow } from './flows.js';
 import { SCRIPT_MODES, checkScript, codingAssist, ensureBotScripts, sanitizeScript } from './coding.js';
+import { courseAssist, templateAssist } from './studio-ai.js';
 import {
   DEFAULT_PLAN,
   PLAN_NAMES,
@@ -2328,6 +2329,39 @@ app.post(
       ai: workspaceAIConfig(ws),
     });
     res.json({ ...result, check: checkScript(result.code, draft.mode) });
+  }),
+);
+
+app.post(
+  '/api/ai/template',
+  requireAuth,
+  wrap(async (req, res) => {
+    const ws = getWorkspace(req.user.id);
+    const kind = req.body?.kind === 'course' ? 'course' : 'bot';
+    const draft = await templateAssist({
+      prompt: str(req.body?.prompt, 600),
+      kind,
+      ai: workspaceAIConfig(ws),
+    });
+    if (draft?.error) throw bad(draft.error);
+    res.json({ template: draft });
+  }),
+);
+
+app.post(
+  '/api/ai/course',
+  requireAuth,
+  wrap(async (req, res) => {
+    const ws = getWorkspace(req.user.id);
+    const level = ['Débutant', 'Intermédiaire', 'Avancé'].includes(req.body?.level) ? req.body.level : '';
+    const draft = await courseAssist({
+      prompt: str(req.body?.prompt, 600),
+      level,
+      category: str(req.body?.category, 40),
+      ai: workspaceAIConfig(ws),
+    });
+    if (draft?.error) throw bad(draft.error);
+    res.json({ course: draft });
   }),
 );
 

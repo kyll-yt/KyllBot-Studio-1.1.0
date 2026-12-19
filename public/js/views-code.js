@@ -174,6 +174,22 @@ function codeScriptWarnings(bot, mode) {
   return `<div class="code-warnings">${notes.map((note) => `<p>⚠️ ${esc(note)}</p>`).join('')}</div>`;
 }
 
+function codeAssistantEnabled() {
+  try {
+    return localStorage.getItem('kyllbot.code.assistant') !== 'off';
+  } catch {
+    return true;
+  }
+}
+
+function codeSetAssistantEnabled(on) {
+  try {
+    localStorage.setItem('kyllbot.code.assistant', on ? 'on' : 'off');
+  } catch {
+    // Mode navigation privée : la préférence ne sera pas retenue.
+  }
+}
+
 function codeEditorPanel(bot, entry) {
   const draft = entry.draft;
   const mode = codeMode(draft.mode);
@@ -181,7 +197,8 @@ function codeEditorPanel(bot, entry) {
   const triggers = Array.isArray(mode.triggers) && mode.triggers.length
     ? `<datalist id="codeTriggerOptions">${mode.triggers.map((name) => `<option value="${esc(name)}"></option>`).join('')}</datalist>`
     : '';
-  return `<div class="code-fs" data-code-editor="${esc(bot.id)}" role="dialog" aria-modal="true" aria-label="Éditeur de script">
+  const assistant = codeAssistantEnabled();
+  return `<div class="code-fs${assistant ? '' : ' no-ai'}" data-code-editor="${esc(bot.id)}" role="dialog" aria-modal="true" aria-label="Éditeur de script">
     <header class="code-fs-head">
       <div class="code-fs-title">
         <span class="code-fs-ic">${icon('code')}</span>
@@ -191,6 +208,7 @@ function codeEditorPanel(bot, entry) {
         </div>
       </div>
       <div class="code-fs-actions">
+        <button class="btn btn-ghost btn-sm ai-toggle${assistant ? ' is-on' : ''}" data-action="code-toggle-ai" aria-pressed="${assistant ? 'true' : 'false'}" title="${assistant ? 'Masquer' : 'Afficher'} l’assistant IA">${icon('spark')} <span>Assistant IA</span></button>
         <button class="btn btn-ghost btn-sm" data-action="code-check" data-id="${esc(bot.id)}">${icon('shield')} Vérifier</button>
         <button class="btn btn-primary btn-sm" data-action="code-save" data-id="${esc(bot.id)}">${icon('check')} Enregistrer</button>
         <button class="code-fs-close" data-action="code-back" data-id="${esc(bot.id)}" aria-label="Fermer l’éditeur" title="Fermer (Échap)">✕</button>
@@ -232,7 +250,7 @@ function codeEditorPanel(bot, entry) {
         </div>
         ${codeErrorList(entry.check)}
       </section>
-      <aside class="code-fs-side">
+      ${assistant ? `<aside class="code-fs-side">
         <div class="code-chat">
           <div class="code-chat-head">
             <b>${icon('spark')} Assistant codage</b>
@@ -251,7 +269,7 @@ function codeEditorPanel(bot, entry) {
             <button class="btn btn-primary btn-sm" type="submit" ${entry.aiBusy ? 'disabled' : ''}>${entry.aiBusy ? 'L’assistant écrit…' : 'Envoyer'}</button>
           </form>
         </div>
-      </aside>
+      </aside>` : ''}
     </div>
   </div>`;
 }
@@ -324,6 +342,11 @@ onAction('code-open', (el) => {
   entry.chat = [];
   entry.questions = [];
   entry.answers = {};
+  render();
+});
+
+onAction('code-toggle-ai', () => {
+  codeSetAssistantEnabled(!codeAssistantEnabled());
   render();
 });
 

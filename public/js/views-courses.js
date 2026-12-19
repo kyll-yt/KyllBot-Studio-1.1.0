@@ -31,6 +31,58 @@ function courseHelpPanel() {
   </div>`;
 }
 
+let courseAI = { prompt: '', level: 'Débutant', busy: false, draft: null };
+
+function courseAIPreview(draft) {
+  if (!draft) return '';
+  const lessons = draft.modules.reduce((sum, module) => sum + module.lessons.length, 0);
+  return `<div class="ai-preview">
+      <div class="ai-preview-head">
+        <span class="pill violet">Formation</span>
+        <b>${esc(draft.title)}</b>
+        <small>${draft.source === 'local' ? 'Généré avec les modèles du studio' : 'Généré par l’IA'}</small>
+      </div>
+      <p>${esc(draft.description)}</p>
+      <ul class="ai-list">
+        ${draft.modules
+          .map(
+            (module) => `<li><b>${esc(module.title)}</b><span>${module.lessons
+              .map((lesson) => esc(lesson.title))
+              .join(' · ')}</span></li>`,
+          )
+          .join('')}
+      </ul>
+      <div class="ai-meta">${draft.modules.length} modules · ${lessons} leçons · ${draft.quiz.length} question(s) de quiz · ${esc(draft.category)} · ${esc(draft.level)}</div>
+      <div class="bot-actions" style="margin-top:12px">
+        <button class="btn btn-primary btn-sm" data-action="install-ai-course">${icon('download')} Créer la formation</button>
+        <button class="btn btn-ghost btn-sm" data-action="discard-ai-course">${icon('x')} Recommencer</button>
+      </div>
+    </div>`;
+}
+
+function courseAIPanel() {
+  return `<div class="panel ai-panel">
+    <div class="panel-head">
+      <h3 class="code-head">${icon('spark')} Créer une formation avec l’IA</h3>
+      <span class="pill gray">facultatif</span>
+    </div>
+    <div class="panel-body">
+      <p class="hint">Décris ce que les apprenants doivent savoir faire à la fin : l’assistant prépare le titre,
+      les modules, les leçons et un quiz. Tu modifies ensuite chaque partie dans l’éditeur.</p>
+      <form class="ai-form" data-form="course-ai">
+        <select class="select" name="level">
+          ${['Débutant', 'Intermédiaire', 'Avancé']
+            .map((level) => `<option ${courseAI.level === level ? 'selected' : ''}>${level}</option>`)
+            .join('')}
+        </select>
+        <input class="input" name="prompt" maxlength="600" placeholder="Ex. apprendre à modérer un serveur Discord sans abuser" value="${esc(courseAI.prompt)}">
+        <button class="btn btn-primary" type="submit" ${courseAI.busy ? 'disabled' : ''}>${courseAI.busy ? 'L’IA prépare…' : 'Générer'}</button>
+      </form>
+      ${courseAIPreview(courseAI.draft)}
+    </div>
+  </div>`;
+}
+
 function viewCourses() {
   const query = state.search.toLowerCase();
   const courses = state.ws.courses.filter(
@@ -81,6 +133,7 @@ function viewCourses() {
         <button class="btn btn-primary" data-action="new-course">${icon('plus')} Nouvelle formation</button>
       </div>
     </div>
+    ${courseAIPanel()}
     ${courseHelpPanel()}
     ${
       courses.length
@@ -354,6 +407,77 @@ onAction('new-course', () => {
       window.location.hash = `#/courses/${data.course.id}`;
     },
   });
+});
+
+onForm('course-ai', async (form, formData) => {
+  const prompt = String(formData.get('prompt') || '').trim();
+  if (prompt.length < 6) {
+    toast('Décris la formation en quelques mots.', 'error');
+    return;
+  }
+  courseAI = { prompt, level: String(formData.get('level') || 'Débutant'), busy: true, draft: null };
+  render();
+  try {
+    const { course } = await api('/api/ai/course', {
+      method: 'POST',
+      body: JSON.stringify({ prompt, level: courseAI.level }),
+    });
+    courseAI = { ...courseAI, busy: false, draft: course };
+  } catch (error) {
+    courseAI = { ...courseAI, busy: false, draft: null };
+    toast(error.message, 'error');
+  }
+  render();
+});
+
+onAction('install-ai-course', async (el) => {
+  const draft = courseAI.draft;
+  if (!draft) return;
+  el.disabled = true;
+  el.textContent = 'Création…';
+  try {
+    const { course } = await api('/api/courses', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: draft.title,
+        description: draft.description,
+        category: draft.category,
+        level: draft.level,
+      }),
+    });
+    for (const module of draft.modules) {
+      const created = await api(`/api/courses/${course.id}/modules`, {
+        method: 'POST',
+        body: JSON.stringify({ title: module.title }),
+      });
+      for (const lesson of module.lessons) {
+        await api(`/api/courses/${course.id}/modules/${created.module.id}/lessons`, {
+          method: 'POST',
+          body: JSON.stringify(lesson),
+        });
+      }
+    }
+    for (const question of draft.quiz) {
+      await api(`/api/courses/${course.id}/quiz`, { method: 'POST', body: JSON.stringify(question) });
+    }
+    const leftover = course.modules?.[0];
+    if (leftover && !leftover.lessons?.length) {
+      await api(`/api/courses/${course.id}/modules/${leftover.id}`, { method: 'DELETE' });
+    }
+    await refresh();
+    toast(`Formation « ${draft.title} » créée.`);
+    courseAI = { prompt: '', level: 'Débutant', busy: false, draft: null };
+    window.location.hash = `#/courses/${course.id}`;
+  } catch (error) {
+    toast(error.message, 'error');
+    el.disabled = false;
+    el.textContent = 'Créer la formation';
+  }
+});
+
+onAction('discard-ai-course', () => {
+  courseAI = { prompt: '', level: 'Débutant', busy: false, draft: null };
+  render();
 });
 
 onAction('delete-course', (el) => {

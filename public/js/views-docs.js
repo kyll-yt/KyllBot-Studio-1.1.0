@@ -125,6 +125,8 @@ const DOCS_SECTIONS = [
       <span class="docs-kbd">guild</span>, <span class="docs-kbd">channel</span>, <span class="docs-kbd">config</span>
       (nom du serveur, identifiant, nom du bot) et <span class="docs-kbd">log()</span> pour écrire dans les journaux du studio.</p>
       <ul>
+        <li><b>Assistant IA</b> (en haut à droite) affiche ou masque la colonne de l’assistant. Cache-la si tu
+        préfères écrire seul : le code prend alors toute la largeur. Ton choix est retenu pour la prochaine fois.</li>
         <li><b>Vérifier</b> contrôle la syntaxe et affiche les erreurs avec leur numéro de ligne.</li>
         <li><b>Enregistrer</b> publie la commande et active le script immédiatement, même si le bot est déjà connecté.</li>
         <li><b>Télécharger .js</b> garde une copie du fichier sur ton ordinateur.</li>
@@ -174,7 +176,13 @@ const DOCS_SECTIONS = [
         <li><b>Certificats</b> : un certificat est délivré quand le parcours est terminé à 100 %.</li>
       </ul>
       <p>Quatre usages courants : accueillir les nouveaux membres, former une équipe de modération,
-      certifier des bénévoles, suivre une classe.</p>`,
+      certifier des bénévoles, suivre une classe.</p>
+      <p><b>Créer une formation avec l’IA</b> (facultatif) : en haut de la page Formations, écris ce que les
+      apprenants doivent savoir faire, choisis un niveau, puis clique sur « Générer ». L’assistant propose un titre,
+      une description, des modules, des leçons et un quiz. Tu relis, puis « Créer la formation » enregistre le tout :
+      chaque leçon et chaque question restent modifiables dans l’éditeur.</p>
+      <div class="docs-callout"><b>À savoir :</b> sans clé IA dans les Réglages, le studio utilise ses propres
+      modèles (Discord, JavaScript, modération, design). Avec une clé, le résultat est écrit sur mesure.</div>`,
   },
   {
     id: 'modeles',
@@ -183,7 +191,13 @@ const DOCS_SECTIONS = [
     html: `
       <p>Un modèle est une configuration prête à copier : un serveur complet, une série de commandes ou une formation.
       Ouvre « Modèles », choisis celui qui ressemble à ton projet, puis applique-le à un bot.
-      Tu gagnes le temps de tout recréer à la main, et tu modifies ensuite ce qui ne te plaît pas.</p>`,
+      Tu gagnes le temps de tout recréer à la main, et tu modifies ensuite ce qui ne te plaît pas.</p>
+      <p><b>Créer un modèle avec l’IA</b> (facultatif) : décris ton projet en une phrase, par exemple
+      « un bot Minecraft avec tickets et annonces ». Choisis « Modèle de bot » ou « Formation », clique sur
+      « Générer », vérifie l’aperçu, puis « Installer ce modèle ». Un modèle de bot crée le bot et ses commandes ;
+      une formation crée les modules, les leçons et le quiz.</p>
+      <div class="docs-callout"><b>Bon réflexe :</b> l’aperçu n’installe rien tant que tu ne cliques pas.
+      « Recommencer » efface la proposition.</div>`,
   },
   {
     id: 'statistiques',
