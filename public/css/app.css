@@ -3776,23 +3776,24 @@ body:has(.code-fs) #view { animation: none; transform: none; }
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
   grid-auto-rows: minmax(0, 1fr);
   gap: 16px;
   padding: 16px 18px 18px;
 }
-.code-fs-main { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.code-fs-main { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; padding-right: 4px; }
 .code-fs-main .code-fields { flex: 0 0 auto; }
 .code-fs-main .code-context { margin: 0; }
 .code-fs-main .code-warnings { margin: 0; }
-.code-fs-main .code-editor { flex: 1; min-height: 140px; resize: none; }
+.code-fs-main .code-editor { flex: 1 1 auto; min-height: 380px; font-size: 13.5px; resize: none; }
 .code-fs-main .code-toolbar { flex: 0 0 auto; margin: 0; }
 .code-fs-main .code-check { flex: 0 0 auto; margin: 0; max-height: 132px; overflow-y: auto; }
 .code-fs-side { display: flex; min-height: 0; overflow: hidden; }
 .code-fs-side .code-chat { flex: 1; display: flex; flex-direction: column; min-height: 0; margin: 0; overflow: hidden; }
-.code-fs-side .code-chat-log { flex: 1; min-height: 60px; max-height: none; }
+.code-fs-side .code-chat-log { flex: 1; min-height: 140px; max-height: none; }
 @media (max-width: 980px) {
-  .code-fs-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1.35fr) minmax(170px, 0.75fr); gap: 12px; }
+  .code-fs-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1.35fr) minmax(200px, 0.75fr); gap: 12px; }
+  .code-fs-main .code-editor { min-height: 260px; }
 }
 @media (max-width: 620px) {
   .code-fs-head { padding: 9px 12px; gap: 8px; }
@@ -3858,8 +3859,9 @@ body:has(.code-fs) #view { animation: none; transform: none; }
 .code-msg p { margin: 0; white-space: pre-wrap; }
 .code-questions { display: grid; gap: 8px; margin-bottom: 10px; padding: 12px; border-radius: 12px; border: 1px solid rgba(251, 191, 36, 0.35); background: rgba(251, 191, 36, 0.06); }
 .code-questions b { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: #fcd34d; }
-.code-chat-form { display: flex; gap: 8px; }
+.code-chat-form { display: flex; gap: 8px; align-items: flex-end; }
 .code-chat-form .input { flex: 1; }
+.code-chat-form .textarea { flex: 1; min-height: 96px; }
 .code-check svg,
 .code-chat-head svg,
 .code-questions b svg { width: 15px; height: 15px; flex: 0 0 auto; }
@@ -3975,9 +3977,10 @@ body:has(.code-fs) #view { animation: none; transform: none; }
   display: grid;
   grid-template-columns: minmax(140px, 180px) minmax(0, 1fr) auto;
   gap: 9px;
-  align-items: center;
+  align-items: end;
   margin-top: 6px;
 }
+.ai-form .textarea { min-height: 78px; }
 .ai-preview {
   margin-top: 14px;
   padding: 14px;
@@ -4012,7 +4015,7 @@ body:has(.code-fs) #view { animation: none; transform: none; }
   top: 78px;
   right: 18px;
   bottom: 18px;
-  width: min(400px, calc(100vw - 32px));
+  width: min(440px, calc(100vw - 32px));
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -4061,11 +4064,23 @@ body:has(.code-fs) #view { animation: none; transform: none; }
 .fai-plan-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .fai-note { font-size: 10.5px; color: var(--muted-2); }
 .fai-composer { display: flex; gap: 8px; align-items: flex-end; }
-.fai-composer .textarea { flex: 1; min-height: 44px; }
+.fai-composer .textarea { flex: 1; min-height: 104px; }
 .fai-undo { align-self: flex-start; }
 .ai-chat-shell { display: flex; flex-direction: column; gap: 12px; }
 .ai-chat-shell .fai-log { max-height: 320px; min-height: 140px; }
 .btn.is-on { border-color: rgba(124, 92, 255, 0.5); color: #d8ccff; background: rgba(124, 92, 255, 0.14); }
+/* L'assistant ouvert ne recouvre plus le canvas : la zone de travail se rétrécit. */
+@media (min-width: 1280px) {
+  .flow-body.has-ai { padding-right: 462px; }
+}
+/* Éditeur plein écran : les bandeaux du bas ne recouvrent plus les boutons. */
+body:has(.code-fs) .demo-banner { display: none; }
+body:has(.code-fs) .toast-root { bottom: 84px; }
+.builder-chat-form { display: flex; gap: 8px; align-items: flex-end; }
+.builder-chat-form .textarea { flex: 1; min-height: 86px; }
 @media (max-width: 720px) {
   .flow-ai-drawer { top: auto; height: 72vh; left: 12px; right: 12px; width: auto; }
+  .flow-body.has-ai { padding-right: 0; }
+  .fai-composer .textarea { min-height: 76px; }
+  .code-chat-form { flex-direction: column; align-items: stretch; }
 }

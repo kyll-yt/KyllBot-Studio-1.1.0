@@ -1352,7 +1352,7 @@ function viewFlowEditor(botId, flowId) {
     </div>
   </div>
   </div>
-  <div class="flow-body">
+  <div class="flow-body${flowAiState().open ? ' has-ai' : ''}">
   <div class="flow-layout${flowEditor.sideOpen ? ' side-open' : ''}" id="flowLayout">
     <section class="flow-canvas2d">
       <div class="canvas-toolbar">
@@ -1486,7 +1486,7 @@ function flowAiPanel() {
     ${ai.plan ? flowAiPlanCard(ai.plan) : ''}
     ${ai.undo ? `<button class="btn btn-ghost btn-sm fai-undo" data-action="flow-ai-undo">${icon('arrowLeft')} Annuler la dernière application</button>` : ''}
     <div class="fai-composer">
-      <textarea class="textarea" id="flowAiInput" rows="2" placeholder="Écris ce que le flux doit faire…"${ai.busy ? ' disabled' : ''}></textarea>
+      <textarea class="textarea" id="flowAiInput" rows="4" placeholder="Écris ce que le flux doit faire… (Entrée pour envoyer, Maj+Entrée pour une nouvelle ligne)"${ai.busy ? ' disabled' : ''}></textarea>
       <button class="btn btn-primary btn-sm" data-action="flow-ai-send"${ai.busy ? ' disabled' : ''}>${ai.busy ? '…' : 'Envoyer'}</button>
     </div>
   </aside>`;

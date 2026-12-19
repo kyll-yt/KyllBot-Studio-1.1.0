@@ -463,13 +463,20 @@ Champ `postNext` du bloc inscription (`sanitizeFlow`, `runFlow`, éditeur, résu
 - `POST /api/courses` crée toujours un module « Module 1 — Introduction » vide : après une création assistée, le front le supprime (`DELETE /api/courses/:id/modules/:moduleId`) sinon il reste un module fantôme dans le programme.
 - Éditeur de code : bouton `Assistant IA` (`data-action="code-toggle-ai"`, `.code-fs.no-ai`) — préférence dans `localStorage['kyllbot.code.assistant']` (`on`/`off`), lue via `codeAssistantEnabled()` ; la colonne `<aside>` n'est pas rendue quand c'est désactivé.
 
-## Assistants IA flux et automatisations (1.1.7, cache live-20261219-141)
+## Assistants IA flux et automatisations (1.1.7, cache live-20261219-144)
 - `server/flow-ai.js` : `flowAssist({ prompt, history, flow, ai })` → `{ reply, questions, plan, source }` et `automationAssist({ prompt, history, automations, ai })` → `{ reply, questions, automation, targetId, source }`.
 - Le plan de flux est **linéaire** (`{ name, trigger, steps[] }`) : le serveur valide le déclencheur et les types de blocs (`FLOW_BLOCK_TYPES`), le **client** construit les blocs (`flowAiBlockFromStep`) et les relie dans l'ordre (`next`, `thenId` pour `condition`, `buttons[].next`). Ne pas renvoyer de blocs complets depuis le serveur : ids, positions et champs par défaut sont gérés côté client.
 - Sans clé IA (`AI_BUILDER=local` ou réponse invalide), `localFlowPlan` / `localAutomationPlan` prennent le relais : détection du déclencheur, du salon (`#salon`), du rôle et de l'intention. S'il manque le « quand » ou le « quoi », la réponse contient `questions` et `plan: null`.
 - Routes protégées : `POST /api/ai/flow` `{ botId, flowId, prompt, history }` et `POST /api/ai/automation` `{ botId, prompt, history }`.
 - Éditeur de flux : bouton `data-action="flow-ai-toggle"` + tiroir `.flow-ai-drawer` (`flowAiPanel()`), état dans `flowEditor.ai` (remis à `null` par `flowEnsureLoaded`). « Appliquer au flux » enregistre via `flowSave({ silent: true })` après avoir mémorisé `ai.undo` ; « Annuler la dernière application » restaure nom, déclencheur, blocs et `start`.
 - Automatisations : bouton `data-action="automation-ai"` dans l'en-tête du panneau → `openAutomationAssistant(bot)` (modale `hideFooter`, chat local). Le brouillon s'applique par `POST /api/bots/:id/automations` ou `PATCH …/:automationId` ; un panneau `reactionRoles`/`ticketPanel` est envoyé aussitôt via `/run`. Ces automatisations ne créent **jamais** de flux.
+
+## Grands éditeurs et grandes zones IA (1.1.7, cache live-20261219-144)
+- Éditeur de code plein écran : `.code-fs-main` défile (`overflow-y: auto`) et `.code-fs-main .code-editor` garde `min-height: 380px` (260px sous 980px) avec `font-size: 13.5px`. La colonne assistant est `minmax(280px, 360px)`.
+- Zones de saisie IA : toutes des `textarea` — assistant codage (`data-code-ai-input`), tiroir de flux (`#flowAiInput`), assistant automatisations (`#autoAiInput`), chat du constructeur (`data-builder-chat-input`), modèles et formations (`name="prompt"`).
+- Envoi clavier : Entrée envoie, Maj+Entrée revient à la ligne (écouteurs `keydown` + `form.requestSubmit()`), sauf pour `#flowAiInput` qui appelle `flowAiSend()`.
+- Tiroir de l'assistant de flux : `.flow-body.has-ai` ajoute `padding-right: 462px` au-delà de 1280px pour que le canvas ne soit plus recouvert ; en dessous, le tiroir reste superposé.
+- Bandeaux du bas (`#demoBanner`, `.toast-root`) masqués/décalés quand `.code-fs` est ouvert (`body:has(.code-fs)`).
 
 ## Nouvelles automatisations exécutées par le bot
 - `autoResponder` : `handleMessage` lit `config.triggers` (`mot-clé=réponse` par ligne, 40 max), respecte `channel` et `cooldownSeconds`, répond puis déclenche les flux `automation`/`autoResponder`.

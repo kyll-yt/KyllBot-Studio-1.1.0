@@ -1551,7 +1551,7 @@ function builderChatHtml(bot, plan, draft) {
         .join('')}
     </div>
     <form class="builder-chat-form" data-form="builder-chat" data-bot="${esc(bot.id)}">
-      <input class="input" name="message" data-builder-chat-input maxlength="400" autocomplete="off" placeholder="Ex : ajoute des vocaux, moins de salons, thème anime…">
+      <textarea class="textarea builder-chat-input" name="message" data-builder-chat-input rows="3" maxlength="400" placeholder="Ex : ajoute des vocaux, moins de salons, thème anime… (Entrée pour envoyer, Maj+Entrée pour une nouvelle ligne)"></textarea>
       <button type="submit" class="btn btn-primary">Envoyer</button>
     </form>
   </div>`;
@@ -4216,6 +4216,14 @@ onAction('builder-chat-chip', (el) => {
   void sendBuilderChat(el.dataset.id, el.dataset.text || '');
 });
 
+document.addEventListener('keydown', (event) => {
+  const field = event.target;
+  if (!field?.matches?.('[data-builder-chat-input]')) return;
+  if (event.key !== 'Enter' || event.shiftKey) return;
+  event.preventDefault();
+  field.closest('form')?.requestSubmit?.();
+});
+
 onForm('builder-chat', async (form, formData) => {
   const text = String(formData.get('message') || '').trim();
   if (!text) return;
@@ -4620,7 +4628,7 @@ function openAutomationAssistant(bot) {
       <div class="fai-log" id="autoAiLog"></div>
       <div id="autoAiExtra"></div>
       <div class="fai-composer">
-        <textarea class="textarea" id="autoAiInput" rows="2" placeholder="Ex. réponds « bonjour » quand un membre dit salut dans #général"></textarea>
+        <textarea class="textarea" id="autoAiInput" rows="4" placeholder="Ex. réponds « bonjour » quand un membre dit salut dans #général (Entrée pour envoyer, Maj+Entrée pour une nouvelle ligne)"></textarea>
         <button type="button" class="btn btn-primary btn-sm" id="autoAiSend">Envoyer</button>
       </div>
       <p class="hint">Les automatisations créées ici vivent dans l’onglet Automatisations : elles n’apparaissent pas dans les flux.</p>

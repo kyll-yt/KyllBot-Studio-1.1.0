@@ -101,7 +101,8 @@ const DOCS_SECTIONS = [
       <p><b>Assistant IA du flux :</b> le bouton « Assistant IA » en haut de l’éditeur ouvre une discussion. Tu écris
       ce que tu veux (« quand un membre arrive, dis bienvenue dans #bienvenue et donne le rôle Membre »). S’il manque une
       information, l’assistant pose ses questions ; sinon il affiche le plan des blocs. Rien n’est enregistré avant
-      « Appliquer au flux », et le bouton « Annuler la dernière application » remet le flux précédent.</p>`,
+      « Appliquer au flux », et le bouton « Annuler la dernière application » remet le flux précédent.
+      Sur grand écran, le panneau de discussion ne recouvre pas le canvas : la zone de travail se rétrécit.</p>`,
   },
   {
     id: 'codage',

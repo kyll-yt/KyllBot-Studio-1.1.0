@@ -265,7 +265,7 @@ function codeEditorPanel(bot, entry) {
           </div>
           ${codeQuestionsForm(bot.id, entry)}
           <form data-form="code-ai" data-bot="${esc(bot.id)}" class="code-chat-form">
-            <input class="input" name="message" maxlength="1500" placeholder="Décris le script ou la modification…" autocomplete="off" ${entry.aiBusy ? 'disabled' : ''}>
+            <textarea class="textarea" name="message" data-code-ai-input rows="4" maxlength="1500" placeholder="Décris le script ou la modification… (Entrée pour envoyer, Maj+Entrée pour une nouvelle ligne)" ${entry.aiBusy ? 'disabled' : ''}></textarea>
             <button class="btn btn-primary btn-sm" type="submit" ${entry.aiBusy ? 'disabled' : ''}>${entry.aiBusy ? 'L’assistant écrit…' : 'Envoyer'}</button>
           </form>
         </div>
@@ -491,6 +491,12 @@ onForm('code-ai', async (form, formData) => {
 });
 
 document.addEventListener('keydown', (event) => {
+  const field = event.target;
+  if (field?.matches?.('[data-code-ai-input]') && event.key === 'Enter' && !event.shiftKey) {
+    event.preventDefault();
+    field.closest('form')?.requestSubmit?.();
+    return;
+  }
   if (event.key !== 'Escape') return;
   const overlay = document.querySelector('.code-fs');
   if (!overlay) return;

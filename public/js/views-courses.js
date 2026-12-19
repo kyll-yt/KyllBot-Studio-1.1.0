@@ -75,7 +75,7 @@ function courseAIPanel() {
             .map((level) => `<option ${courseAI.level === level ? 'selected' : ''}>${level}</option>`)
             .join('')}
         </select>
-        <input class="input" name="prompt" maxlength="600" placeholder="Ex. apprendre à modérer un serveur Discord sans abuser" value="${esc(courseAI.prompt)}">
+        <textarea class="textarea" name="prompt" rows="3" maxlength="600" placeholder="Ex. apprendre à modérer un serveur Discord sans abuser">${esc(courseAI.prompt)}</textarea>
         <button class="btn btn-primary" type="submit" ${courseAI.busy ? 'disabled' : ''}>${courseAI.busy ? 'L’IA prépare…' : 'Générer'}</button>
       </form>
       ${courseAIPreview(courseAI.draft)}

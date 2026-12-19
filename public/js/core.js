@@ -14,6 +14,9 @@ const APP_CHANGELOG = [
     items: [
       'Nouvel onglet « Codage » : un espace pour écrire ton propre JavaScript, avec quatre façons (commande slash, message surveillé, événement du serveur, tâche répétée), sans passer par les automatisations ni par l’éditeur visuel.',
       'Codage : l’éditeur s’ouvre en plein écran — code, réglages et assistant côte à côte, sans faire défiler la page ; la touche Échap referme l’éditeur.',
+      'Codage : la zone de code est bien plus haute (380 px minimum, jusqu’à tout l’écran) avec une police plus lisible, et l’éditeur défile proprement sur les petits écrans — plus rien ne se chevauche.',
+      'Assistants IA : les zones où tu écris à l’IA sont agrandies partout (éditeur de code, assistant du flux, assistant des automatisations, constructeur, modèles, formations) — Entrée envoie, Maj+Entrée va à la ligne.',
+      'Assistant du flux : ouvert, il ne recouvre plus le canvas — la zone de travail se rétrécit et les blocs restent visibles.',
       'Codage : un script enregistré tourne vraiment sur ton bot Discord. Les commandes slash sont publiées avec leurs options, les messages surveillés sont lus (mot entier, majuscules ignorées), les événements du serveur sont écoutés et les tâches répétées repartent à chaque connexion.',
       'Codage : ajouter, modifier ou supprimer un script republie les commandes et relance les tâches sans redémarrer le bot ; un bandeau prévient si le bot est hors ligne ou si l’intent « Message Content » manque.',
       'Codage : le bouton « Vérifier le code » affiche la liste des erreurs avec leur numéro de ligne, et l’assistant codage écrit le script à ta place — même sans clé IA : il reconnaît l’action demandée (ban, mute, rôle, sondage, ticket, concours, rappel…), le salon, le rôle et la durée.',

@@ -368,7 +368,7 @@ function templateAIPanel() {
           <option value="bot" ${templateAI.kind === 'course' ? '' : 'selected'}>Modèle de bot</option>
           <option value="course" ${templateAI.kind === 'course' ? 'selected' : ''}>Formation</option>
         </select>
-        <input class="input" name="prompt" maxlength="600" placeholder="Ex. un bot Minecraft avec tickets, rôles et annonces d’événements" value="${esc(templateAI.prompt)}">
+        <textarea class="textarea" name="prompt" rows="3" maxlength="600" placeholder="Ex. un bot Minecraft avec tickets, rôles et annonces d’événements">${esc(templateAI.prompt)}</textarea>
         <button class="btn btn-primary" type="submit" ${templateAI.busy ? 'disabled' : ''}>${templateAI.busy ? 'L’IA prépare…' : 'Générer'}</button>
       </form>
       ${templateAIPreview(templateAI.draft)}
