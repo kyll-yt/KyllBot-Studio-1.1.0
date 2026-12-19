@@ -122,6 +122,20 @@ Champ `postNext` du bloc inscription (`sanitizeFlow`, `runFlow`, éditeur, résu
 - Le plan IA est normalisé, fusionné avec le plan local (automations/panneaux réalignés sur les salons IA), puis `filterServerPlan` valide le tout.
 - `mergePlan` + `organiseChannels` dans `ai-plan.js` : ne jamais les supprimer, le plan IA échoue silencieusement sans eux.
 
+## Conversation du constructeur (`server/builder-chat.js`)
+- `POST /api/bots/:id/server-builder/chat` : `composeChatPrompt(prompt, historique + message)` place **la dernière consigne en tête** du prompt effectif, donc elle prime sur le prompt initial (counts, thème).
+- `detectThemeChange(message)` (« thème anime », « ambiance chill ») force le thème via l'option `theme` de `buildServerPlan` ; sans ça, les mots-clés du prompt initial gagnent.
+- `buildChatIntro(plan)` = carte « état actuel » ; le client la rafraîchit à chaque nouveau plan (premier message marqué `intro: true`).
+- `buildChatReply({ message, plan, previous })` liste les rôles/salons ajoutés ou retirés et rappelle les totaux.
+- Côté client (`views-bots.js`) : `builderDraft().chat`, handlers `builder-chat-*`, formulaire `data-form="builder-chat"` ; le fil est rendu **au-dessus** du détail du plan.
+
+## Nombres demandés (règle)
+- `detectRequestedCounts` lit rôles / salons / vocaux / catégories (caps 40 / 200 / 40 / 20).
+- `shapeChannels` = `topUpChannels` → `trimToRequest` → `topUpChannels` : le total ne dépasse jamais la demande et les vocaux **comptent dans le total** (un vocal ajouté libère un salon texte, `freeTextSlot`).
+- `trimRoles` supprime les rôles en trop en gardant admin/mod/support/bot/membre/fondateur.
+- `pickTheme` et `findThemeByText` comparent des mots entiers (`keywordIndex`) : « ia » ne matche pas « ambiance ». À score égal, le thème nommé le plus tôt gagne.
+- Formats de noms pondérés (`ROLE_/CATEGORY_/CHANNEL_STYLE_FORMATS`, `SERVER_STYLE_FORMATS`) : un seul emoji par nom, jamais de nom de serveur en minuscules/capitales (`makeRecipe(format, false)`).
+
 ## Catalogue de jeux et cohérence
 - `GAME_PRESETS` (server-builder.js) : 14 jeux avec `roles`, `features`, `categories` (catégories + salons propres au jeu).
 - Un jeu reconnu remplace la catégorie gaming générique et gagne les doublons de salons.
