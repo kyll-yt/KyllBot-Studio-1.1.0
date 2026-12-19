@@ -127,11 +127,17 @@ Champ `postNext` du bloc inscription (`sanitizeFlow`, `runFlow`, éditeur, résu
 - `detectThemeChange(message)` (« thème anime », « ambiance chill ») force le thème via l'option `theme` de `buildServerPlan` ; sans ça, les mots-clés du prompt initial gagnent.
 - `buildChatIntro(plan)` = carte « état actuel » ; le client la rafraîchit à chaque nouveau plan (premier message marqué `intro: true`).
 - `buildChatReply({ message, plan, previous })` répond en phrases naturelles : `plural`/`countPhrase`/`listNames` gèrent les accords et les listes « a, b et c ». Les totaux ne s'affichent que s'ils sont demandés (`asksForTotals`).
-- `stateFragment` ajoute `thème <label>` : sans ça, un message suivant (« combien de salons ? ») revenait au thème du prompt initial.
+- `stateFragment` ajoute `thème <label>` : sans ça, un message suivant (« combien de salons ? ») revenait au thème du prompt initial. Le thème réel est aussi transmis via `previous.themeKey` (`builderPlanSummary`) : le libellé seul ne suffit pas (« Opérations » n'est pas un mot-clé).
+- `chatContribution` ne gonfle plus les compteurs quand la demande nomme déjà la cible : « ajoute des salons pour les matchs » n'ajoute pas 5 salons, « ajoute un rôle pour les coachs » fait grandir le plan d'un rôle (`previous.explicitRoles` renvoyé par le client, option `keepRoles`) au lieu d'en remplacer un.
+- `keepRoles` (option de `buildServerPlan`) réinjecte les rôles explicitement demandés dans les messages précédents : sans ça, « plus de rôles » effaçait « Coach ».
+- `keywordText` (option de `buildServerPlan`) = prompt d'origine pour les salons facultatifs (`trimCategoriesForRequest`) : les messages du chat ne doivent pas changer la structure du plan.
 - Côté client (`views-bots.js`) : `builderDraft().chat`, handlers `builder-chat-*`, formulaire `data-form="builder-chat"` ; le fil est rendu **au-dessus** du détail du plan.
 
 ## Nombres demandés (règle)
-- `detectRequestedCounts` lit rôles / salons / vocaux / catégories (caps 40 / 200 / 40 / 20).
+- `detectRequestedCounts` lit rôles / salons / vocaux / catégories (caps 40 / 200 / 40 / 20) sur 1 à 3 chiffres (« 120 salons »).
+- Exclusions : « sans vocaux », « sans commandes », « sans rôles », « sans permissions », « sans panneaux », « sans automatisations », « sans flux » → `filterServerPlan` coupe la section (rôles sans permissions, `access` vidé, etc.).
+- `THEME_FILLER` (salons de complément par thème, placés dans la catégorie du thème) puis `EXTRA_CHANNEL_NAMES` : au-delà de deux tours de liste, `topUpChannels` s'arrête (pas de `memes-4`) et la qualité explique l'écart.
+- `THEME_PAD_ROLES` : rôles utiles quand on demande « plus de rôles » (Arbitre, Caster, Tuteur…), avec un emoji distinct par rôle.
 - `shapeChannels` = `topUpChannels` → `trimToRequest` → `topUpChannels` : le total ne dépasse jamais la demande et les vocaux **comptent dans le total** (un vocal ajouté libère un salon texte, `freeTextSlot`).
 - `trimRoles` supprime les rôles en trop en gardant admin/mod/support/bot/membre/fondateur.
 - `pickTheme` et `findThemeByText` comparent des mots entiers (`keywordIndex`) : « ia » ne matche pas « ambiance ». À score égal, le thème nommé le plus tôt gagne.

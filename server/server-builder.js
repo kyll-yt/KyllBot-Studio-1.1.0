@@ -61,7 +61,7 @@ const THEMES = [
     emoji: '🎭',
     accent: '#b45cff',
     tagline: 'Un univers immersif avec des espaces pour le lore, les personnages et les scènes.',
-    keywords: ['roleplay', 'role play', 'jeu de role', 'jdr', 'lore', 'personnage', 'personnages', 'donjon', 'mj', 'univers', 'rp', 'medieval', 'fantasy', 'heroic fantasy', 'surnaturel'],
+    keywords: ['roleplay', 'role play', 'jeu de role', 'jeu de role grandeur nature', 'jdr', 'lore', 'personnage', 'personnages', 'donjon', 'donjons', 'mj', 'maitre du jeu', 'univers', 'rp', 'medieval', 'fantasy', 'heroic fantasy', 'surnaturel', 'quete', 'quetes', 'aventure', 'aventures'],
     member: '🎭 Joueur RP',
     extraRoles: [
       { name: '🎭 Maître du jeu', style: 'gm' },
@@ -107,7 +107,7 @@ const THEMES = [
     emoji: '💼',
     accent: '#fbbf24',
     tagline: 'Une vitrine pro pour vendre, accompagner tes clients et gérer tes commandes.',
-    keywords: ['business', 'boutique', 'vente', 'vendre', 'client', 'clients', 'entreprise', 'freelance', 'service', 'prestation', 'commande', 'commandes', 'shop', 'marketing', 'commerce'],
+    keywords: ['business', 'boutique', 'vente', 'vendre', 'client', 'clients', 'entreprise', 'freelance', 'service', 'services', 'prestation', 'prestations', 'commande', 'commandes', 'shop', 'marketing', 'commerce', 'ecommerce', 'e-commerce', 'produit', 'produits', 'devis', 'tarif', 'tarifs', 'artisan', 'artisanat'],
     member: '🛍️ Client',
     extraRoles: [
       { name: '🤝 Partenaire', style: 'partner' },
@@ -200,7 +200,7 @@ const THEMES = [
     emoji: '🌸',
     accent: '#f472b6',
     tagline: 'Un coin pour les animés, les mangas, les cosplays et les théories.',
-    keywords: ['anime', 'animes', 'manga', 'mangas', 'otaku', 'cosplay', 'japon', 'naruto', 'one piece', 'dragon ball', 'jujutsu', 'demon slayer'],
+    keywords: ['anime', 'animes', 'manga', 'mangas', 'otaku', 'cosplay', 'japon', 'naruto', 'one piece', 'dragon ball', 'jujutsu', 'demon slayer', 'animation japonaise', 'shonen', 'seinen', 'webtoon', 'webtoons', 'convention', 'conventions', 'openings'],
     member: '🌸 Otaku',
     extraRoles: [
       { name: '📖 Lecteur', style: 'member' },
@@ -223,7 +223,7 @@ const THEMES = [
     emoji: '💻',
     accent: '#22d3ee',
     tagline: 'Un espace technique pour coder, déboguer et construire des projets ensemble.',
-    keywords: ['dev', 'developpeur', 'developpement', 'code', 'coder', 'programmation', 'programmeur', 'python', 'javascript', 'web', 'html', 'css', 'ia', 'intelligence artificielle', 'hacking', 'cyber', 'robot'],
+    keywords: ['dev', 'developpeur', 'developpeuse', 'developpement', 'code', 'coder', 'coding', 'programmation', 'programmeur', 'python', 'javascript', 'typescript', 'java', 'node', 'web', 'site web', 'html', 'css', 'api', 'github', 'ia', 'intelligence artificielle', 'hacking', 'cyber', 'cybersecurite', 'robot', 'robotique', 'arduino', 'algorithme'],
     member: '💻 Développeur',
     extraRoles: [
       { name: '🧑‍💻 Codeur', style: 'dev' },
@@ -246,7 +246,7 @@ const THEMES = [
     emoji: '🎮',
     accent: '#7c5cff',
     tagline: 'Une base nerveuse pour rassembler ta communauté de joueurs et lancer des sessions.',
-    keywords: ['gaming', 'game', 'gamer', 'jeu', 'jeux', 'jeu video', 'esport', 'fps', 'rpg', 'minecraft', 'roblox', 'fortnite', 'valorant', 'gta', 'lol', 'league of legends', 'apex', 'clash', 'pokemon', 'serveur de jeu'],
+    keywords: ['gaming', 'game', 'gamer', 'jeu', 'jeux', 'jeu video', 'jeux video', 'esport', 'fps', 'rpg', 'mmo', 'minecraft', 'roblox', 'fortnite', 'valorant', 'gta', 'lol', 'league of legends', 'apex', 'clash', 'pokemon', 'serveur de jeu', 'twitch', 'stream', 'streaming', 'youtubeur', 'console', 'playstation', 'xbox', 'nintendo', 'switch', 'pc gamer', 'team de jeu', 'speedrun', 'speedruns', 'speedrunner', 'speedrunning'],
     member: '🎮 Joueur',
     extraRoles: [
       { name: '🎯 Compétiteur', style: 'player' },
@@ -332,7 +332,7 @@ const THEMES = [
     emoji: '🌙',
     accent: '#38bdf8',
     tagline: 'Un serveur calme et chaleureux pour discuter, partager et se détendre.',
-    keywords: ['chill', 'detente', 'zen', 'calme', 'amis', 'amitie', 'lounge', 'discussion', 'discuter', 'papoter', 'communauté', 'communaute'],
+    keywords: ['chill', 'detente', 'zen', 'calme', 'amis', 'amie', 'amities', 'amitie', 'potes', 'copains', 'copines', 'famille', 'familial', 'lounge', 'discussion', 'discuter', 'papoter', 'communauté', 'communaute', 'decontracte', 'relax'],
     member: '🌙 Membre',
     extraRoles: [
       { name: '☕ Habitué', style: 'member' },
@@ -355,7 +355,7 @@ const THEMES = [
     emoji: '✨',
     accent: '#7c5cff',
     tagline: 'Une structure claire et accueillante pour lancer une communauté qui vit bien.',
-    keywords: ['communaute', 'community', 'serveur', 'discord', 'groupe', 'association'],
+    keywords: ['communaute', 'community', 'serveur', 'discord', 'groupe', 'association', 'club', 'collectif', 'public'],
     member: '✨ Membre',
     extraRoles: [
       { name: '🌟 Actif', style: 'member' },
@@ -414,7 +414,7 @@ const STYLISH_THEME_CATEGORIES = {
     name: '💼 Vitrine & Commandes',
     channels: [
       { name: 'vitrine-produits', type: 'text', topic: 'Présente tes produits et services.' },
-      { name: 'commandes-express', type: 'text', topic: 'Passe et suis tes commandes.' },
+      { name: 'suivi-des-commandes', type: 'text', topic: 'Passe et suis tes commandes clients.' },
       { name: 'devis-sur-mesure', type: 'text', topic: 'Demande un devis personnalisé.' },
       { name: 'avis-clients', type: 'text', topic: 'Les retours et preuves de satisfaction.' },
       { name: 'partenariats', type: 'text', topic: 'Propose une collaboration ou un partenariat.' },
@@ -1167,7 +1167,7 @@ function extractList(prompt, pattern, { stripArticles = false } = {}) {
     })
     .map((entry) =>
       stripArticles
-        ? entry.replace(/^(?:(?:et|puis|avec|pour|sur|dans|de|du|des|la|le|les|un|une)\s+)+/i, '')
+        ? entry.replace(/^(?:(?:et|puis|avec|pour|sur|dans|de|du|des|la|le|les|un|une)\s+|d['\u2019]|l['\u2019])+/i, '')
         : entry,
     )
     .filter(
@@ -1236,7 +1236,7 @@ function roleStyleFor(name, fallback = 'member') {
   if (/fondateur|owner|proprietaire|directeur|chef/.test(key)) return 'owner';
   if (/admin|administrateur|gerant|manager/.test(key)) return 'admin';
   if (/modo|moderateur|staff|surveillant|responsable|gestion/.test(key)) return 'mod';
-  if (/prof|professeur|teacher|formateur|mentor|coach|mj|maitre/.test(key)) return 'teacher';
+  if (/prof|professeur|teacher|formateur|mentor|mj|maitre/.test(key)) return 'teacher';
   if (/bot|robot/.test(key)) return 'bot';
   if (/artiste|createur|designer|graphiste|cosplay/.test(key)) return 'artist';
   if (/etudiant|eleve|apprenti/.test(key)) return 'student';
@@ -1247,6 +1247,17 @@ function roleStyleFor(name, fallback = 'member') {
   if (/otaku|manga|anime/.test(key)) return 'otaku';
   if (/melomane|musique|dj/.test(key)) return 'music';
   return fallback;
+}
+
+// « coachs » → « coach » : un nom de rôle se lit au singulier.
+function singularRoleName(name) {
+  const words = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return '';
+  const last = words[words.length - 1];
+  if (/^[\p{L}]{4,}s$/u.test(last) && !/(?:ss|us|is|as|os)$/i.test(last)) {
+    words[words.length - 1] = last.slice(0, -1);
+  }
+  return words.join(' ');
 }
 
 function makeRole(name, styleKey) {
@@ -1305,6 +1316,23 @@ const EXTRA_ROLE_NAMES = [
   'Responsable événements', 'Responsable partenariats', 'Modérateur junior', 'Curieux',
 ];
 
+// Rôles de complément utiles quand on demande « plus de rôles » : ils ont un
+// vrai rôle sur le serveur, contrairement à des rôles fourre-tout.
+const THEME_PAD_ROLES = {
+  sport: ['Arbitre', 'Capitaine', 'Remplaçant', 'Kiné', 'Buteur'],
+  gaming: ['Coach e-sport', 'Caster', 'Créateur de contenu', 'Testeur', 'Recrue'],
+  study: ['Délégué', 'Tuteur', 'Bibliothécaire', 'Ancien'],
+  business: ['Commercial', 'Livreur', 'Support client', 'Partenaire'],
+  creative: ['Client commande', 'Mécène', 'Critique', 'Modèle'],
+  music: ['Ingé son', 'Beatmaker', 'Choriste', 'Fan'],
+  anime: ['Subber', 'Traducteur', 'Cosplayer', 'Collectionneur'],
+  dev: ['Reviewer', 'Mainteneur', 'Testeur QA', 'Contributeur'],
+  military: ['Instructeur', 'Recrue', 'Vétéran', 'Médecin'],
+  chill: ['Habitué', 'Animateur', 'Nouveau'],
+  community: ['Animateur', 'Bénévole', 'Partenaire', 'Membre actif'],
+  roleplay: ['Conteur', 'Chroniqueur', 'Cartographe', 'Spectateur'],
+};
+
 const EXTRA_CHANNEL_TOPICS = {
   discussions: 'Les discussions du quotidien entre membres.',
   entraide: 'Un coup de main quand quelqu’un bloque.',
@@ -1352,8 +1380,110 @@ const EXTRA_CHANNEL_NAMES = [
   'ressources', 'suggestions', 'memes', 'musique', 'cinéma', 'lecture', 'cuisine', 'voyages',
   'sport', 'technologie', 'rétro', 'café', 'photo', 'sorties', 'bons-plans', 'quiz',
   'blagues', 'art', 'jeux', 'vlogs', 'podcasts', 'bien-être', 'motivation', 'collabs',
-  'anniversaires', 'découvertes',
+  'anniversaires', 'découvertes', 'animaux', 'jardinage', 'bricolage', 'mode', 'voitures',
+  'science', 'histoire', 'langues', 'astronomie', 'gaming-retro', 'citations', 'devoirs',
+  'entraide-code', 'astuces-maison', 'playlists', 'debats', 'defis-photo', 'challenges',
 ];
+
+// Salons de complément : quand la demande dépasse le plan de base, on ajoute
+// des salons utiles au thème plutôt que des « discussions-2 » génériques.
+const THEME_FILLER = {
+  roleplay: [
+    { name: 'quêtes', topic: 'Les quêtes en cours et les prochaines aventures.' },
+    { name: 'rumeurs', topic: 'Les rumeurs qui circulent dans l’univers.' },
+    { name: 'fiches-pnj', topic: 'Les personnages secondaires et leurs histoires.' },
+    { name: 'lore-étendu', topic: 'Les détails de l’univers et son histoire.' },
+    { name: 'objets-magiques', topic: 'Les objets, reliques et artefacts à découvrir.' },
+    { name: 'carte-du-monde', topic: 'Les lieux, régions et cartes de l’univers.' },
+  ],
+  study: [
+    { name: 'annales', topic: 'Les sujets d’examens des années précédentes.' },
+    { name: 'méthodes', topic: 'Des méthodes de travail qui marchent vraiment.' },
+    { name: 'exposés', topic: 'Prépare et partage tes exposés.' },
+    { name: 'orientation', topic: 'Questions sur les études et les métiers.' },
+    { name: 'quiz-révisions', topic: 'Des quiz rapides pour réviser.' },
+    { name: 'bibliographie', topic: 'Les livres et ressources à consulter.' },
+  ],
+  business: [
+    { name: 'nouveautés', topic: 'Les nouveaux produits et services.' },
+    { name: 'suivi-commandes', topic: 'Où en est ma commande ?' },
+    { name: 'promotions', topic: 'Les offres et promotions du moment.' },
+    { name: 'témoignages', topic: 'Les retours de clients satisfaits.' },
+    { name: 'catalogue', topic: 'Le catalogue complet des offres.' },
+    { name: 'facturation', topic: 'Factures, paiements et justificatifs.' },
+  ],
+  creative: [
+    { name: 'portfolio', topic: 'Ton portfolio et tes meilleures pièces.' },
+    { name: 'commandes-art', topic: 'Passe et suis une commande de création.' },
+    { name: 'croquis', topic: 'Les croquis et travaux en cours.' },
+    { name: 'concours-art', topic: 'Les concours et votes de créations.' },
+    { name: 'matériel', topic: 'Matériel, logiciels et réglages utiles.' },
+    { name: 'palette', topic: 'Les palettes de couleurs et styles partagés.' },
+  ],
+  music: [
+    { name: 'sorties', topic: 'Les nouvelles sorties musicales.' },
+    { name: 'collabs-musicales', topic: 'Trouve un partenaire pour créer.' },
+    { name: 'matos', topic: 'Instruments, matériel et home studio.' },
+    { name: 'cours-de-musique', topic: 'Apprends et partage des conseils.' },
+    { name: 'karaoké', topic: 'Chante et partage tes reprises.' },
+    { name: 'concerts', topic: 'Les concerts et dates à venir.' },
+  ],
+  sport: [
+    { name: 'tactique', topic: 'Les schémas de jeu et les idées tactiques.' },
+    { name: 'transferts', topic: 'Les arrivées, départs et rumeurs de transfert.' },
+    { name: 'blessures', topic: 'Les blessures et les retours à l’entraînement.' },
+    { name: 'statistiques-joueurs', topic: 'Les stats et performances de l’équipe.' },
+    { name: 'débriefs', topic: 'Les débriefs d’après-match.' },
+    { name: 'pronostics', topic: 'Les pronostics et les paris amicaux.' },
+  ],
+  anime: [
+    { name: 'saisons', topic: 'Les saisons et épisodes en cours.' },
+    { name: 'recommandations', topic: 'Les animés et mangas à découvrir.' },
+    { name: 'fanarts', topic: 'Les fanarts et créations de la communauté.' },
+    { name: 'conventions', topic: 'Les conventions et rencontres IRL.' },
+    { name: 'goodies', topic: 'Figurines, goodies et collections.' },
+    { name: 'classements', topic: 'Les tops et classements de la communauté.' },
+  ],
+  dev: [
+    { name: 'snippets', topic: 'Des bouts de code prêts à réutiliser.' },
+    { name: 'pull-requests', topic: 'Les contributions et relectures de code.' },
+    { name: 'tutoriels', topic: 'Des tutoriels pas à pas.' },
+    { name: 'outils', topic: 'Les outils et extensions à connaître.' },
+    { name: 'architecture', topic: 'Les choix techniques et l’architecture des projets.' },
+    { name: 'open-source', topic: 'Les projets open source à soutenir.' },
+  ],
+  gaming: [
+    { name: 'speedrun', topic: 'Les runs, records et tentatives de la communauté.' },
+    { name: 'streams', topic: 'Qui streame quoi et quand.' },
+    { name: 'lfg', topic: 'Trouve une équipe en quelques secondes.' },
+    { name: 'patch-notes', topic: 'Les mises à jour et équilibrages des jeux.' },
+    { name: 'configs', topic: 'Réglages, sensibilité et optimisation.' },
+    { name: 'challenges', topic: 'Les défis et parties à contraintes.' },
+  ],
+  military: [
+    { name: 'entraînements', topic: 'Les entraînements et exercices de l’unité.' },
+    { name: 'recrutement', topic: 'Les candidatures et le recrutement.' },
+    { name: 'matériel', topic: 'Équipement, matériel et procédures.' },
+    { name: 'opérations', topic: 'Le suivi des opérations en cours.' },
+    { name: 'débriefs', topic: 'Les retours d’opération et débriefs.' },
+  ],
+  chill: [
+    { name: 'films-et-séries', topic: 'Films et séries : avis et recommandations.' },
+    { name: 'lectures', topic: 'Livres et lectures du moment.' },
+    { name: 'photos', topic: 'Tes photos et celles de la communauté.' },
+    { name: 'cuisine', topic: 'Recettes et bonnes adresses.' },
+    { name: 'sorties', topic: 'Les sorties et activités à partager.' },
+    { name: 'bonnes-nouvelles', topic: 'Les petites victoires et bonnes nouvelles.' },
+  ],
+  community: [
+    { name: 'rencontres', topic: 'Présente-toi et rencontre les autres membres.' },
+    { name: 'événements', topic: 'Les événements de la communauté.' },
+    { name: 'projets', topic: 'Les projets portés par les membres.' },
+    { name: 'débats', topic: 'Les débats et discussions sérieuses.' },
+    { name: 'anniversaires', topic: 'Les anniversaires de la communauté.' },
+    { name: 'mèmes', topic: 'Les mèmes et l’humour du serveur.' },
+  ],
+};
 
 function detectRequestedCounts(prompt) {
   const text = normalize(prompt);
@@ -1362,11 +1492,11 @@ function detectRequestedCounts(prompt) {
     return match ? Number(match[1]) || 0 : 0;
   };
   return {
-    roles: Math.min(40, grab(/(\d{1,2})\s*(?:roles?|grades?)\b/)),
-    channels: Math.min(200, grab(/(\d{1,2})\s*(?:salons?|channels?|canaux)\b/)),
-    voice: Math.min(40, grab(/(\d{1,2})\s*(?:vocaux?|vocales?|voice)\b/)),
-    categories: Math.min(20, grab(/(\d{1,2})\s*(?:categories?)\b/)),
-    commands: Math.min(40, grab(/(\d{1,2})\s*(?:commandes?)\b/)),
+    roles: Math.min(40, grab(/(\d{1,3})\s*(?:roles?|grades?)\b/)),
+    channels: Math.min(200, grab(/(\d{1,3})\s*(?:salons?|channels?|canaux)\b/)),
+    voice: Math.min(40, grab(/(\d{1,3})\s*(?:vocaux?|vocales?|voice)\b/)),
+    categories: Math.min(20, grab(/(\d{1,3})\s*(?:categories?)\b/)),
+    commands: Math.min(40, grab(/(\d{1,3})\s*(?:commandes?)\b/)),
   };
 }
 
@@ -1393,7 +1523,11 @@ function padRoles(roles, target, theme) {
   if (!target || roles.length >= target) return roles;
   const padded = [...roles];
   const seen = new Set(padded.map((role) => normalizePlanName(role.name)));
-  const pool = [...(theme.extraRoles || []).map((role) => role.name), ...EXTRA_ROLE_NAMES];
+  const pool = [
+    ...(THEME_PAD_ROLES[theme?.key] || []),
+    ...(theme.extraRoles || []).map((role) => role.name),
+    ...EXTRA_ROLE_NAMES,
+  ];
   for (const name of pool) {
     if (padded.length >= target) break;
     const key = normalizePlanName(name);
@@ -1401,10 +1535,26 @@ function padRoles(roles, target, theme) {
     seen.add(key);
     padded.push(makeRole(name, roleStyleFor(name)));
   }
-  return padded;
+  // Deux rôles ne doivent pas porter le même emoji : on en donne un libre
+  // aux rôles ajoutés pour compléter.
+  const used = new Set();
+  let cursor = 0;
+  return padded.map((role) => {
+    const emoji = leadingNameEmoji(role.name);
+    if (emoji && !used.has(emoji)) {
+      used.add(emoji);
+      return role;
+    }
+    while (cursor < ROLE_EMOJI_POOL.length && used.has(ROLE_EMOJI_POOL[cursor])) cursor += 1;
+    const next = ROLE_EMOJI_POOL[cursor];
+    if (!next) return role;
+    used.add(next);
+    cursor += 1;
+    return { ...role, name: `${next} ${stripNameEmoji(role.name)}` };
+  });
 }
 
-function topUpChannels(categories, counts, limits, styles, wantsVoice = true) {
+function topUpChannels(categories, counts, limits, styles, wantsVoice = true, theme = null) {
   const target = Math.min(counts.channels || 0, limits.channels);
   const voiceTarget = wantsVoice ? Math.min(counts.voice || 0, limits.channels) : 0;
   const out = categories.map((category) => ({ ...category, channels: [...(category.channels || [])] }));
@@ -1439,23 +1589,42 @@ function topUpChannels(categories, counts, limits, styles, wantsVoice = true) {
     names.add(normalizePlanName(name));
     return name;
   };
+  const themeCategory = () => out.find((category) => category.key === 'theme');
+  const pool = [
+    ...(THEME_FILLER[theme?.key] || []).map((entry) => ({ ...entry, themed: true })),
+    ...EXTRA_CHANNEL_NAMES.map((base) => ({ name: base, topic: EXTRA_CHANNEL_TOPICS[base], themed: false })),
+  ];
   let cursor = 0;
-  for (let guard = 0; target && total() < target && guard < 400; guard += 1) {
-    const base = EXTRA_CHANNEL_NAMES[cursor % EXTRA_CHANNEL_NAMES.length];
-    const lap = Math.floor(cursor / EXTRA_CHANNEL_NAMES.length);
+  let stall = 0;
+  // Un tour complet sans pouvoir ajouter de nom = on s'arrête, au lieu de
+  // tourner en boucle sur des suffixes « -2, -3 » sans intérêt.
+  // Les vocaux demandés occupent une place dans le total : on ne remplit pas
+  // tous les salons texte avant de les ajouter, sinon on les supprime ensuite.
+  const voiceRoom = () => Math.max(0, voiceTarget - voiceTotal());
+  for (let guard = 0; target && total() < target - voiceRoom() && guard < 600 && stall < pool.length * 2; guard += 1) {
+    const entry = pool[cursor % pool.length];
+    const lap = Math.floor(cursor / pool.length);
+    // Au-delà de deux tours, les noms se répètent : mieux vaut un plan plus
+    // court qu'une série de « memes-4 » sans intérêt.
+    if (lap > 1) break;
     const emoji = CHANNEL_EMOJI_POOL[cursor % CHANNEL_EMOJI_POOL.length];
     cursor += 1;
-    const label = lap ? `${base}-${lap + 1}` : base;
+    const label = lap ? `${entry.name}-${lap + 1}` : entry.name;
     const name = styles
       ? styleChannelName(`${emoji} ${label}`, styles.channels, '✨', styles.custom, styles.recipes?.channels, 'text')
       : label;
     const key = normalizePlanName(name);
-    if (!key || names.has(key)) continue;
+    if (!key || names.has(key)) {
+      stall += 1;
+      continue;
+    }
+    stall = 0;
     names.add(key);
-    bucket().channels.push({
+    const destination = entry.themed && themeCategory() ? themeCategory() : bucket();
+    destination.channels.push({
       name,
       type: 'text',
-      topic: EXTRA_CHANNEL_TOPICS[base] || 'Espace pour échanger avec les autres membres.',
+      topic: entry.topic || 'Espace pour échanger avec les autres membres.',
       custom: true,
     });
   }
@@ -1484,10 +1653,10 @@ function topUpChannels(categories, counts, limits, styles, wantsVoice = true) {
   return out;
 }
 
-function shapeChannels(categories, requested, limits, styles, wantsVoice) {
-  const padded = topUpChannels(categories, requested, limits, styles, wantsVoice);
+function shapeChannels(categories, requested, limits, styles, wantsVoice, theme = null) {
+  const padded = topUpChannels(categories, requested, limits, styles, wantsVoice, theme);
   const trimmed = trimToRequest(padded, requested, wantsVoice);
-  return topUpChannels(trimmed, requested, limits, styles, wantsVoice);
+  return topUpChannels(trimmed, requested, limits, styles, wantsVoice, theme);
 }
 
 const CORE_CHANNEL_KEYS = new Set(['annonces', 'regles', 'general', 'bienvenue', 'verification', 'support', 'logs', 'signalements', 'presentations']);
@@ -1556,6 +1725,24 @@ function detectExclusions(prompt) {
   }
   if (/\b(?:sans|pas de|aucun|aucune)\s+(?:salons?\s+)?(?:texte|textuel|textuels|ecrit|ecrits)\b/.test(text)) {
     exclusions.push({ key: 'text', label: 'Salons texte' });
+  }
+  if (/\b(?:sans|pas de|aucune?)\s+(?:commandes?|slash\s*commandes?)\b/.test(text)) {
+    exclusions.push({ key: 'commands', label: 'Commandes' });
+  }
+  if (/\b(?:sans|pas de|aucune?)\s+(?:roles?|grades?)\b/.test(text)) {
+    exclusions.push({ key: 'roles', label: 'Rôles' });
+  }
+  if (/\b(?:sans|pas de|aucune?)\s+(?:permissions?)\b/.test(text)) {
+    exclusions.push({ key: 'permissions', label: 'Permissions' });
+  }
+  if (/\b(?:sans|pas de|aucune?)\s+(?:panneaux?|boutons?)\b/.test(text)) {
+    exclusions.push({ key: 'panels', label: 'Panneaux' });
+  }
+  if (/\b(?:sans|pas de|aucune?)\s+(?:automatisations?|automod)\b/.test(text)) {
+    exclusions.push({ key: 'automations', label: 'Automatisations' });
+  }
+  if (/\b(?:sans|pas de|aucune?)\s+(?:flux|bienvenue automatique)\b/.test(text)) {
+    exclusions.push({ key: 'flows', label: 'Flux' });
   }
   return exclusions;
 }
@@ -1775,6 +1962,10 @@ function buildPlanQuality(plan, options = {}) {
   const score = active.length ? Math.max(40, Math.round(55 + (ok / active.length) * 45)) : 100;
   const warnings = [...new Set(active.filter((check) => check.status === 'warn').map((check) => check.detail))];
   const suggestions = [...warnings];
+  const wantedChannels = Number(plan.requested?.channels || 0);
+  if (wantedChannels && wantedChannels > plan.stats.channels) {
+    suggestions.push(`${plan.stats.channels} salons nommés clairement valent mieux que ${wantedChannels} dont la moitié se répète : ajoute-les à la main si besoin.`);
+  }
   if (plan.intent?.scale === 'mini') suggestions.push('Mode compact : tu pourras ajouter des salons et des rôles plus tard.');
   if (plan.intent?.scale === 'full') suggestions.push('Mode complet : vérifie que le bot a « Gérer les rôles » et « Gérer les salons ».');
   return {
@@ -1804,7 +1995,11 @@ export function filterServerPlan(plan, options = {}) {
         ...category,
         channels: (category.channels || [])
           .filter((channel) => (channel.type === 'voice' ? keepVoice : keepText))
-          .map((channel) => (options.permissions === false ? { ...channel, access: '' } : channel)),
+          .map((channel) => {
+            const clean = options.permissions === false ? { ...channel, access: '' } : { ...channel };
+            if (clean.type !== 'voice' && !clean.topic) clean.topic = 'Espace pour échanger avec la communauté.';
+            return clean;
+          }),
       }))
       .filter((category) => category.channels.length);
   }
@@ -2530,6 +2725,7 @@ function buildCategories(theme, game, explicitChannels, explicitCategories, vari
   const variant = (key, fallback) => (variationRng ? pickRng(variationRng, CATEGORY_VARIANTS[key] || [fallback]) : fallback);
   const themedCategory = {
     ...(STYLISH_THEME_CATEGORIES[theme.key] || theme.category),
+    key: 'theme',
     priority: 3,
     name: styleSeparator((STYLISH_THEME_CATEGORIES[theme.key] || theme.category).name),
   };
@@ -2589,9 +2785,9 @@ function buildCategories(theme, game, explicitChannels, explicitCategories, vari
       name: variant('events', '🎁・Événements'),
       priority: 8,
       channels: [
-        { name: 'giveaways', type: 'text', topic: 'Les cadeaux et tirages du serveur.' },
+        { name: 'giveaways', type: 'text', topic: 'Les cadeaux et tirages du serveur.', access: 'readonly' },
         { name: 'sondages', type: 'text', topic: 'Les sondages de la communauté.' },
-        { name: 'calendrier', type: 'text', topic: 'Les prochains événements à ne pas rater.' },
+        { name: 'calendrier', type: 'text', topic: 'Les prochains événements à ne pas rater.', access: 'readonly' },
         { name: 'soirées', type: 'text', topic: 'Les soirées et sorties de la communauté.' },
         { name: 'concours', type: 'text', topic: 'Les concours, défis et participations.' },
       ],
@@ -3203,6 +3399,8 @@ function trimCategoriesForRequest(categories, plainText, wantsVoice) {
     events: /evenement|event|giveaway|concours|tournoi|sondage|calendrier/.test(plainText),
     resources: /ressource|guide|lien|astuce|archive|tutoriel/.test(plainText),
   };
+  // « sans commandes » : le salon des commandes du bot n'a plus de raison d'être.
+  const noCommands = /\b(sans|pas de|aucune?|zero)\b[^.]{0,24}\bcommandes?\b/.test(plainText);
   return (categories || [])
     .filter((category) => {
       if (category.key === 'voice') return wantsVoice;
@@ -3217,6 +3415,7 @@ function trimCategoriesForRequest(categories, plainText, wantsVoice) {
         if (channel.custom) return true;
         const key = plainName(channel.name).replace(/\s+/g, '-');
         if (required.has(key)) return true;
+        if (noCommands && key === 'commandes-bot') return false;
         const pattern = optional[key];
         return pattern ? pattern.test(plainText) : false;
       });
@@ -3270,16 +3469,17 @@ export function findThemeByText(text) {
   return best;
 }
 
-export function buildServerPlan(prompt, { botName = 'KyllBot', serverName = '', styles = {}, styleSeed = '', existing = null, theme: themeKey = '' } = {}) {
+export function buildServerPlan(prompt, { botName = 'KyllBot', serverName = '', styles = {}, styleSeed = '', existing = null, theme: themeKey = '', keywordText = '', keepRoles = [] } = {}) {
   const text = String(prompt || '').trim();
   const game = detectGame(text);
   const forced = themeKey ? THEMES.find((entry) => entry.key === themeKey) : null;
   const theme = forced || (game ? THEMES.find((entry) => entry.key === 'gaming') || pickTheme(text) : pickTheme(text));
   const explicitRoleNames = extractList(
     text,
-    /(?:^|[\s,;:;])(?:r[ôo]les?|grades?)(?=\s|:|$)\s*(?::|=|sont|avec)?\s*([^.;\n]+?)(?=(?:,?\s*(?:et\s+)?(?:des\s+)?(?:salons?|vocaux?|cat[ée]gories?|commandes?|flux|automatisations?)\b)|[.;\n]|$)/i,
+    /(?:^|[\s,;:;])(?:r[ôo]les?|grades?)(?=\s|:|$)\s*(?::|=|sont|avec|pour|comme)?\s*([^.;\n]+?)(?=(?:,?\s*(?:et\s+)?(?:des\s+)?(?:salons?|vocaux?|cat[ée]gories?|commandes?|flux|automatisations?|th[èe]me|avec|sans|dont)\b)|[.;\n]|$)/i,
+    { stripArticles: true },
   )
-    .filter((name) => !/^(?:salons?|vocaux?|cat[ée]gories?|commandes?|flux|automatisations?)\b/i.test(name))
+    .filter((name) => !/^(?:salons?|vocaux?|cat[ée]gories?|commandes?|flux|automatisations?|th[èe]me|avec|sans|dont|serveur|plus|moins)\b/i.test(name))
     .filter((name) => !isJunkPlanName(name));
   const explicitChannelNames = dedupeBy(
     [
@@ -3343,7 +3543,10 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', serverName = '', 
   };
   const limits = SCALE_LIMITS[scale] || SCALE_LIMITS.standard;
 
+  // Les mots-clés du prompt d'origine décident des salons facultatifs : sans
+  // ça, « combien de salons ? » dans le chat changeait la structure du plan.
   const plainText = normalize(text);
+  const plainKeywords = keywordText ? normalize(keywordText) : plainText;
   const wantsOwner = /\b(?:fondateur|owner|proprietaire|directeur|direction)\b/.test(plainText);
   const wantsGuest = /\b(?:invite|invites|guest|visiteur|public)\b/.test(plainText);
   const wantsAnnouncements = /\b(?:annonce|annonces|news|actualite|actualites)\b/.test(plainText);
@@ -3371,6 +3574,16 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', serverName = '', 
   const catalogLookup = new Set(
     theme.roleCatalog ? [...theme.roleCatalog.grades, ...theme.roleCatalog.specialties].map((name) => singularName(name)) : [],
   );
+  const canonicalRoleName = new Map();
+  for (const name of [
+    theme.member,
+    ...(theme.extraRoles || []).map((role) => role.name),
+    ...(theme.roleCatalog ? [...theme.roleCatalog.grades, ...theme.roleCatalog.specialties] : []),
+    ...(game?.roles || []).map((role) => role.name),
+  ]) {
+    const key = singularName(name);
+    if (key && !canonicalRoleName.has(key)) canonicalRoleName.set(key, name);
+  }
   const seenCustomKeys = new Set();
   const customRoles = explicitRoleNames
     .filter((name) => {
@@ -3380,7 +3593,23 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', serverName = '', 
       seenCustomKeys.add(key);
       return true;
     })
-    .map((name) => makeRole(name, catalogLookup.has(singularName(name)) ? 'grade' : roleStyleFor(name)));
+    .map((name) => {
+      const canonical = canonicalRoleName.get(singularName(name)) || capitalizeFr(singularRoleName(name));
+      return makeRole(canonical, catalogLookup.has(singularName(canonical)) ? 'grade' : roleStyleFor(canonical));
+    });
+  // Rôles demandés dans un message précédent du chat : ils survivent aux
+  // messages suivants (« plus de rôles » ne doit pas effacer « Coach »).
+  const keptRoles = dedupeBy(
+    (Array.isArray(keepRoles) ? keepRoles : [])
+      .map((name) => String(name || '').trim())
+      .filter(Boolean)
+      .map((name) => canonicalRoleName.get(singularName(name)) || capitalizeFr(singularRoleName(stripNameEmoji(name)))),
+    (name) => singularName(name),
+  ).map((name) => makeRole(name, catalogLookup.has(singularName(name)) ? 'grade' : roleStyleFor(name)));
+  intent.explicitRoles = dedupeBy(
+    [...explicitRoleNames, ...keptRoles.map((role) => stripNameEmoji(role.name))],
+    (name) => singularName(name),
+  ).slice(0, 12);
   const needs = game && !WANTS_ALL_ROLES.test(normalize(text)) ? promptNeeds(text) : null;
   const allowRole = (name) => !needs || roleNeedAllowed(name, needs, game?.features);
   const catalogNames = theme.roleCatalog && scale !== 'mini'
@@ -3389,7 +3618,7 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', serverName = '', 
         .filter(allowRole)
     : [];
   const catalogRoles = catalogNames.map((name) => makeRole(name, 'grade'));
-  const themeRoles = explicitRoleNames.length || catalogNames.length || game
+  const themeRoles = catalogNames.length || game
     ? []
     : (theme.extraRoles || []).map((role) => makeRole(role.name, role.style));
   const gameRoles = (game?.roles || [])
@@ -3407,7 +3636,7 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', serverName = '', 
   const roles = trimRoles(
     padRoles(
       dedupeBy(
-        [...essentialRoles, ...customRoles, ...catalogRoles, ...optionalRoles, ...themeRoles, ...gameRoles],
+        [...essentialRoles, ...customRoles, ...keptRoles, ...catalogRoles, ...optionalRoles, ...themeRoles, ...gameRoles],
         (role) => singularName(role.name),
       ).slice(0, roleBudget),
       requested.roles,
@@ -3418,7 +3647,9 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', serverName = '', 
   intent.requiredRoles = requiredRoleNames.slice(0, 40);
   intent.requested = requested;
 
-  const variationRng = makeRng(hashString(`${styleSeed}|${text}|${theme.key}|${scale}|categories`));
+  // La graine du brouillon (et non le texte du prompt) décide des variantes :
+  // sans ça, chaque message du chat remélangeait les salons du plan.
+  const variationRng = makeRng(hashString(`${styleSeed || text}|${theme.key}|${scale}|categories`));
   const rawCategories = limitPlanCategories(
     buildCategories(theme, game, explicitChannelNames, explicitCategories, variationRng),
     intent,
@@ -3427,11 +3658,12 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', serverName = '', 
   const styledRoles = styled.roles;
   const cleanStyles = styled.styles || sanitizePlanStyles(autoStyles);
   const categories = shapeChannels(
-    trimCategoriesForRequest(styled.categories, plainText, wantsVoice),
+    trimCategoriesForRequest(styled.categories, plainKeywords, wantsVoice),
     requested,
     limits,
     cleanStyles,
     wantsVoice,
+    theme,
   );
   const memberRole = styledRoles.find((role) => plainName(role.name) === plainName(theme.member))?.name
     || styledRoles.find((role) => !(role.permissions || []).length)?.name
@@ -3468,6 +3700,13 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', serverName = '', 
     ? `${cleanLabel(text, 150)}${text.length > 150 ? '…' : ''}`
     : `Une base ${theme.label.toLowerCase()} prête pour ${botName}.`;
 
+  const planOptions = {};
+  if (excludedKeys.has('roles')) planOptions.roles = false;
+  if (excludedKeys.has('commands')) planOptions.commands = false;
+  if (excludedKeys.has('permissions')) planOptions.permissions = false;
+  if (excludedKeys.has('panels')) planOptions.panels = false;
+  if (excludedKeys.has('automations')) planOptions.automations = false;
+  if (excludedKeys.has('flows')) planOptions.flows = false;
   return filterServerPlan({
     botName,
     requested,
@@ -3494,5 +3733,5 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', serverName = '', 
     automations: reconciled.automations,
     panels,
     live,
-  });
+  }, planOptions);
 }

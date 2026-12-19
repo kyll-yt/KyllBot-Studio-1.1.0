@@ -1346,6 +1346,8 @@ function builderPlanSummary(plan) {
   if (!plan) return null;
   return {
     theme: plan.theme?.label || '',
+    themeKey: plan.theme?.key || '',
+    explicitRoles: plan.intent?.explicitRoles || [],
     roles: (plan.roles || []).map((role) => role.name),
     channels: (plan.categories || []).flatMap((category) => (category.channels || []).map((channel) => channel.name)),
     stats: plan.stats || {},

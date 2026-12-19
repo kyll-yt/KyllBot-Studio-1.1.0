@@ -2109,7 +2109,17 @@ app.post(
     const existing = await builderExistingFresh(bot, guildId);
     const history = builderChatHistory(req.body);
     const previous = req.body?.previous && typeof req.body.previous === 'object' ? req.body.previous : null;
-    const effectivePrompt = composeChatPrompt(prompt, [...history, { role: 'user', text: message }], { previous });
+    // « ajoute un rôle de coach » ne doit pas faire disparaître un rôle existant :
+// les rôles du plan courant sont conservés en plus des rôles nommés.
+function chatKeepRoles(message, previous) {
+  const keep = Array.isArray(previous?.explicitRoles) ? [...previous.explicitRoles] : [];
+  if (/\b(ajoute|ajouter|rajoute|rajouter|plus|encore)\b/i.test(String(message || ''))) {
+    keep.push(...(Array.isArray(previous?.roles) ? previous.roles : []));
+  }
+  return keep;
+}
+
+const effectivePrompt = composeChatPrompt(prompt, [...history, { role: 'user', text: message }], { previous });
     const plan = filterServerPlan(
       await generateServerPlan(effectivePrompt, {
         botName: bot.name,
@@ -2117,7 +2127,9 @@ app.post(
         serverName,
         styleSeed,
         existing,
-        theme: detectThemeChange(message),
+        theme: detectThemeChange(message) || String(previous?.themeKey || ''),
+        keywordText: prompt,
+        keepRoles: chatKeepRoles(message, previous),
         cacheKey: `${req.user.id}:${bot.id}:chat:${aiCacheTag(ws)}`,
         ai: workspaceAIConfig(ws),
       }),

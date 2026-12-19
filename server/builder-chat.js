@@ -40,6 +40,22 @@ const FALLBACK_RULES = [
   { test: /(plus|ajoute|ajouter|rajoute|rajouter|beaucoup|plein)\b.{0,20}\b(role|roles|grade)/, add: 'avec 14 rôles' },
 ];
 
+// « un rôle pour les coachs », « un rôle d'arbitre » : le rôle nommé dans le
+// message, sinon ''. Les mots génériques (« plus de rôles ») ne comptent pas.
+const ROLE_STOP = new Set([
+  'plus', 'moins', 'autre', 'autres', 'nouveau', 'nouveaux', 'supplementaire', 'supplementaires',
+  'utile', 'utiles', 'simple', 'simples', 'joli', 'jolis', 'cool', 'sympa', 'bien', 'different', 'differents',
+  'pareil', 'memes', 'meme', 'tous', 'toutes', 'tout', 'encore', 'beaucoup', 'plein',
+]);
+
+export function namedRoleWord(message) {
+  const flat = ascii(message).replace(/[\u2019\u02bc`]/g, "'");
+  const match = flat.match(/\b(?:roles?|grades?)\s*(?:pour|comme|de|d'|:)?\s*(?:les?|la|des|un|une|mon|ma|mes)?\s*([a-z0-9-]{3,})/);
+  if (!match) return '';
+  const word = match[1];
+  return ROLE_STOP.has(word) ? '' : word;
+}
+
 function previousCounts(previous) {
   const stats = previous?.stats || {};
   if (!stats || !Object.keys(stats).length) return null;
@@ -56,7 +72,7 @@ function previousCounts(previous) {
 // absolues : on ne les additionne pas aux compteurs courants.
 const ABSOLUTE_COUNT = /\bavec\s+\d+\s*(?:salons?|vocaux?|voix|roles?|grades?|commandes?|categories?)\b/;
 
-function deltaParts(text, counts) {
+function deltaParts(text, counts, flags = {}) {
   const flat = ascii(text);
   if (ABSOLUTE_COUNT.test(flat)) return [];
   const wantsAdd = ADD_WORDS.test(flat);
@@ -68,7 +84,9 @@ function deltaParts(text, counts) {
   let voiceDelta = 0;
   for (const target of COUNT_TARGETS) {
     if (!target.test.test(flat)) continue;
-    if (target.key === 'channels' && onlyVoice) continue;
+    if (target.key === 'channels' && (onlyVoice || flags.namedChannels)) continue;
+    if (target.key === 'roles' && flags.namedRoles) continue;
+    if (target.key === 'voice' && flags.excludeVoice) continue;
     const base = counts[target.key] || 0;
     const step = explicit || target.step;
     const value = wantsRemove ? Math.max(target.floor, base - step) : Math.min(200, base + step);
@@ -78,7 +96,8 @@ function deltaParts(text, counts) {
   }
   // Un vocal ajouté ou retiré change aussi le total de salons : sinon le
   // constructeur complète avec des salons texte pour garder le même total.
-  if (voiceDelta && !COUNT_TARGETS[1].test.test(flat)) {
+  // « sans vocaux » ne doit pas, lui, ajouter des salons pour compenser.
+  if (voiceDelta && !flags.excludeVoice && !COUNT_TARGETS[1].test.test(flat)) {
     const total = Math.max(8, Math.min(200, (counts.channels || 0) + voiceDelta));
     const part = `avec ${total} salons`;
     if (!parts.includes(part)) parts.push(part);
@@ -100,8 +119,24 @@ export function chatContribution(message, previous = null) {
   if (!text) return '';
   const flat = ascii(text);
   const counts = previousCounts(previous);
-  const additions = counts ? deltaParts(text, counts) : [];
-  if (!additions.length) {
+  const namedChannels = /\bsalons?\b/.test(flat)
+    && /\b(pour|sur|autour de|consacr)/.test(flat)
+    && !/\d/.test(flat);
+  const namedRoles = Boolean(namedRoleWord(text)) && !/\d/.test(flat);
+  const excludeVoice = /\b(sans|pas de|aucun|aucune)\b[^.]{0,24}\b(vocal|vocaux|voix|voice)\b/.test(flat);
+  const additions = counts ? deltaParts(text, counts, { namedChannels, namedRoles, excludeVoice }) : [];
+  // « ajoute un rôle de coach » : un rôle nommé qui n'existe pas encore fait
+  // grandir le plan d'un rôle, au lieu de remplacer un rôle existant.
+  if (namedRoles && counts && ADD_WORDS.test(flat)) {
+    const word = namedRoleWord(text);
+    const exists = word && (previous?.roles || []).some((name) => {
+      const current = plain(name);
+      return current && (current.startsWith(plain(word)) || plain(word).startsWith(current));
+    });
+    if (word && !exists) additions.push(`avec ${Number(counts.roles || 0) + 1} rôles`);
+    if (!additions.includes(text)) additions.unshift(text);
+  }
+  if (!additions.length && !namedChannels && !namedRoles) {
     for (const rule of FALLBACK_RULES) {
       if (rule.test.test(flat) && !additions.includes(rule.add)) additions.push(rule.add);
     }
@@ -138,11 +173,14 @@ function stateFragment(previous, message = '', contributions = []) {
   // salons ? » revenait au thème écrit dans le prompt de départ.
   if (previous?.theme) parts.push(`thème ${previous.theme}`);
   const askedVoice = contributions.some((part) => /voca|voix|voice/.test(part));
+  const dropVoice = /\b(sans|pas de|aucun|aucune)\b[^.]{0,24}\b(vocal|vocaux|voix|voice)\b/.test(ascii(message));
   // « petit serveur » ou « version compacte » doivent pouvoir réduire le
   // volume : on ne réimpose alors ni le total de salons ni celui des vocaux.
   if (!SHRINK_WORDS.test(ascii(message))) {
-    if (stats.channels) parts.push(`avec ${stats.channels} salons`);
-    if (!askedVoice) {
+    const channelTarget = dropVoice ? Math.max(0, Number(stats.channels || 0) - Number(stats.voiceChannels || 0)) : Number(stats.channels || 0);
+    if (channelTarget) parts.push(`avec ${channelTarget} salons`);
+    if (dropVoice) parts.push('sans vocaux');
+    else if (!askedVoice) {
       if (stats.voiceChannels) parts.push(`avec ${stats.voiceChannels} vocaux`);
       else parts.push('sans vocaux');
     }
@@ -252,6 +290,19 @@ function explainNoChange(message, plan) {
   if (VOICE_WORDS.test(flat) && (stats.voiceChannels || 0) === 0) {
     return 'Il n’y a déjà plus de salon vocal à retirer.';
   }
+  const namedChannel = flat.match(/\b(?:salons?|channels?|canaux)\s+(?:pour|sur|de|comme)\s+(?:les?\s+|la\s+|des\s+|un\s+|une\s+|mon\s+|ma\s+|mes\s+)?([a-z0-9-]{3,})/);
+  const target = plain((namedChannel && namedChannel[1]) || namedRoleWord(message));
+  if (target) {
+    const channels = (plan?.categories || []).flatMap((category) => category.channels || []);
+    const matches = (name) => {
+      const current = plain(name);
+      return current && (current.includes(target) || target.includes(current));
+    };
+    const foundChannel = channels.find((channel) => matches(channel.name));
+    if (foundChannel) return `Le salon #${prettyPlanName(foundChannel.name)} existe déjà : je n’en crée pas un deuxième.`;
+    const foundRole = (plan?.roles || []).find((role) => matches(role.name));
+    if (foundRole) return `Le rôle ${prettyPlanName(foundRole.name)} existe déjà, rien à ajouter.`;
+  }
   if (/\bsalons?\b/.test(flat)) {
     return `Il y a déjà ${countPhrase(Number(stats.channels || 0), 'salon')} : donne-moi un nombre précis, par exemple « 30 salons », et je change.`;
   }
@@ -266,8 +317,14 @@ export function buildChatReply({ message, plan, previous }) {
   const before = previous && typeof previous === 'object'
     ? {
         theme: String(previous.theme || ''),
-        roles: (previous.roles || []).map((name) => ({ key: plain(name), label: prettyPlanName(name) })),
-        channels: (previous.channels || []).map((name) => ({ key: plain(name), label: channelLabel(name) })),
+        roles: (previous.roles || []).map((entry) => {
+          const name = typeof entry === 'string' ? entry : String(entry?.label || entry?.name || '');
+          return { key: plain(name), label: prettyPlanName(name) };
+        }),
+        channels: (previous.channels || []).map((entry) => {
+          const name = typeof entry === 'string' ? entry : String(entry?.label || entry?.name || '');
+          return { key: plain(name), label: channelLabel(name) };
+        }),
         commands: Number(previous.stats?.commands || 0),
       }
     : null;

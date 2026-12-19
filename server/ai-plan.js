@@ -941,8 +941,8 @@ async function requestJSON(messages, maxTokens, label, { retryEmpty = false, tim
 }
 
 export async function generateServerPlan(prompt, options = {}) {
-  const { botName = 'KyllBot', serverName = '', styles = {}, styleSeed = '', cacheKey: scope = '', useAI = true, ai = null, existing = null, theme = '' } = options;
-  const base = buildServerPlan(prompt, { botName, styles, serverName, styleSeed, existing, theme });
+  const { botName = 'KyllBot', serverName = '', styles = {}, styleSeed = '', cacheKey: scope = '', useAI = true, ai = null, existing = null, theme = '', keywordText = '', keepRoles = [] } = options;
+  const base = buildServerPlan(prompt, { botName, styles, serverName, styleSeed, existing, theme, keywordText, keepRoles });
   if (!aiEnabled(useAI)) return base;
   const preferAI = ai?.provider === 'openai';
 
