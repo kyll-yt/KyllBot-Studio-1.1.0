@@ -7,9 +7,9 @@ const MAX_FLOWS = 16;
 const MAX_AUTOMATIONS = 16;
 
 const SCALE_LIMITS = {
-  mini: { maxPriority: 4, categories: 6, channelsPerCategory: 99, channels: 40, commands: 7, flows: 3, automations: 4, panels: 3 },
-  standard: { maxPriority: 9, categories: 12, channelsPerCategory: 99, channels: 120, commands: 10, flows: 5, automations: 6, panels: 5 },
-  full: { maxPriority: 99, categories: 50, channelsPerCategory: 99, channels: 200, commands: 14, flows: 8, automations: 10, panels: 6 },
+  mini: { maxPriority: 4, categories: 6, channelsPerCategory: 99, channels: 40, commands: 10, flows: 3, automations: 4, panels: 3 },
+  standard: { maxPriority: 9, categories: 12, channelsPerCategory: 99, channels: 120, commands: 16, flows: 5, automations: 6, panels: 5 },
+  full: { maxPriority: 99, categories: 50, channelsPerCategory: 99, channels: 200, commands: 22, flows: 8, automations: 10, panels: 6 },
 };
 
 export const ROLE_LIMITS = { mini: 6, standard: 9, full: 13 };
@@ -1228,6 +1228,141 @@ function detectScale(prompt) {
   return 'standard';
 }
 
+const PLAN_STOP_WORDS = new Set([
+  'dont', 'avec', 'et', 'de', 'des', 'du', 'pour', 'sur', 'dans', 'un', 'une', 'le', 'la', 'les',
+  'serveur', 'serveurs', 'complet', 'complete', 'petit', 'petite', 'grand', 'grande', 'moyen',
+  'environ', 'maximum', 'minimum', 'plus', 'moins', 'beaucoup', 'tres', 'aussi',
+]);
+
+function isJunkPlanName(name) {
+  const words = String(name || '').toLowerCase().split(/[\s\-_]+/).filter(Boolean);
+  if (!words.length) return true;
+  if (/^\d+$/.test(words[0])) return true;
+  return words.every((word) => PLAN_STOP_WORDS.has(word) || /^\d+$/.test(word));
+}
+
+const EXTRA_ROLE_NAMES = [
+  'Invité', 'Annonces', 'Événements', 'Partenaire', 'Créateur', 'Vétéran', 'Nouveau', 'Aidant',
+  'Supporter', 'Artiste', 'Gamer', 'Musique', 'Détente', 'Booster', 'Testeur', 'Traducteur',
+  'Responsable événements', 'Responsable partenariats', 'Modérateur junior', 'Curieux',
+];
+
+const EXTRA_CHANNEL_NAMES = [
+  'discussions', 'entraide', 'coulisses', 'projets', 'idées', 'partage', 'défis', 'créations',
+  'ressources', 'suggestions', 'memes', 'musique', 'cinéma', 'lecture', 'cuisine', 'voyages',
+  'sport', 'technologie', 'rétro', 'café',
+];
+
+function detectRequestedCounts(prompt) {
+  const text = normalize(prompt);
+  const grab = (pattern) => {
+    const match = text.match(pattern);
+    return match ? Number(match[1]) || 0 : 0;
+  };
+  return {
+    roles: Math.min(40, grab(/(\d{1,2})\s*(?:roles?|grades?)\b/)),
+    channels: Math.min(200, grab(/(\d{1,2})\s*(?:salons?|channels?|canaux)\b/)),
+    voice: Math.min(40, grab(/(\d{1,2})\s*(?:vocaux?|vocales?|voice)\b/)),
+    categories: Math.min(20, grab(/(\d{1,2})\s*(?:categories?)\b/)),
+  };
+}
+
+function padRoles(roles, target, theme) {
+  if (!target || roles.length >= target) return roles;
+  const padded = [...roles];
+  const seen = new Set(padded.map((role) => normalizePlanName(role.name)));
+  const pool = [...(theme.extraRoles || []).map((role) => role.name), ...EXTRA_ROLE_NAMES];
+  for (const name of pool) {
+    if (padded.length >= target) break;
+    const key = normalizePlanName(name);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    padded.push(makeRole(name, roleStyleFor(name)));
+  }
+  return padded;
+}
+
+function padPlanChannels(categories, counts, limits) {
+  const total = () => categories.reduce((sum, category) => sum + (category.channels || []).length, 0);
+  const voiceTotal = () => categories.reduce(
+    (sum, category) => sum + (category.channels || []).filter((channel) => channel.type === 'voice').length,
+    0,
+  );
+  const out = categories.map((category) => ({ ...category, channels: [...(category.channels || [])] }));
+  const bucket = () => {
+    let extras = out.find((category) => category.key === 'extras');
+    if (!extras) {
+      extras = { key: 'extras', name: '✨ Extras', priority: 60, channels: [], custom: true };
+      out.push(extras);
+    }
+    return extras;
+  };
+  const channelTarget = Math.min(counts.channels || 0, limits.channels);
+  for (let index = 0; channelTarget && total() < channelTarget && index < 80; index += 1) {
+    const base = EXTRA_CHANNEL_NAMES[index % EXTRA_CHANNEL_NAMES.length];
+    const round = Math.floor(index / EXTRA_CHANNEL_NAMES.length);
+    bucket().channels.push({ name: round ? `${base}-${round + 1}` : base, type: 'text', topic: 'Salon ajouté pour compléter ton serveur.', custom: true });
+  }
+  const voiceTarget = Math.min(counts.voice || 0, limits.channels);
+  for (let index = 0; voiceTotal() < voiceTarget && index < 40; index += 1) {
+    bucket().channels.push({ name: `🔊 Salon vocal ${voiceTotal() + 1}`, type: 'voice', custom: true });
+  }
+  return out;
+}
+
+function topUpChannels(categories, counts, limits, styles) {
+  const target = Math.min(counts.channels || 0, limits.channels);
+  const voiceTarget = Math.min(counts.voice || 0, limits.channels);
+  const out = categories.map((category) => ({ ...category, channels: [...(category.channels || [])] }));
+  const total = () => out.reduce((sum, category) => sum + (category.channels || []).length, 0);
+  const voiceTotal = () => out.reduce(
+    (sum, category) => sum + (category.channels || []).filter((channel) => channel.type === 'voice').length,
+    0,
+  );
+  const names = new Set(out.flatMap((category) => (category.channels || []).map((channel) => normalizePlanName(channel.name))));
+  const bucket = () => {
+    let extras = out.find((category) => category.key === 'extras');
+    if (!extras) {
+      extras = { key: 'extras', name: '✨ Extras', priority: 60, channels: [], custom: true };
+      out.push(extras);
+    }
+    return extras;
+  };
+  const styled = (base, type) => {
+    let name = styles ? styleChannelName(base, styles.channels, '✨', styles.custom, styles.recipes?.channels, type) : base;
+    let suffix = 2;
+    while (names.has(normalizePlanName(name))) {
+      name = `${base}-${suffix}`;
+      if (styles) name = styleChannelName(name, styles.channels, '✨', styles.custom, styles.recipes?.channels, type);
+      suffix += 1;
+    }
+    names.add(normalizePlanName(name));
+    return name;
+  };
+  for (let index = 0; target && total() < target && index < 200; index += 1) {
+    const base = EXTRA_CHANNEL_NAMES[index % EXTRA_CHANNEL_NAMES.length];
+    bucket().channels.push({ name: styled(base, 'text'), type: 'text', topic: 'Salon ajouté pour compléter ton serveur.', custom: true });
+  }
+  for (let index = 0; voiceTarget && voiceTotal() < voiceTarget && index < 60; index += 1) {
+    bucket().channels.push({ name: styled(`vocal-${voiceTotal() + 1}`, 'voice'), type: 'voice', custom: true });
+  }
+  return out;
+}
+
+function normalizeExistingItems(existing) {
+  const roleKeys = new Set();
+  const channelKeys = new Set();
+  for (const role of existing?.roles || []) {
+    const key = normalizePlanName(typeof role === 'string' ? role : role?.name);
+    if (key) roleKeys.add(key);
+  }
+  for (const channel of existing?.channels || []) {
+    const key = normalizePlanName(typeof channel === 'string' ? channel : channel?.name);
+    if (key) channelKeys.add(key);
+  }
+  return { roleKeys, channelKeys, roles: roleKeys.size, channels: channelKeys.size };
+}
+
 function detectExclusions(prompt) {
   const text = normalize(prompt);
   const exclusions = [];
@@ -1284,8 +1419,52 @@ export function recomputePlanStats(plan) {
     panels: (plan.panels || []).length,
     live: (plan.live || []).length,
     buttons: (plan.panels || []).reduce((total, panel) => total + (panel.buttons || []).length, 0),
+    reusedRoles: (plan.roles || []).filter((role) => role.reused).length,
+    reusedChannels: channels.filter((channel) => channel.reused).length,
+    requestedRoles: plan.requested?.roles || 0,
+    requestedChannels: plan.requested?.channels || 0,
+    requestedVoice: plan.requested?.voice || 0,
   };
   return plan;
+}
+
+function buildBuilderAnnouncement(plan) {
+  const stats = plan.stats || {};
+  const existing = plan.existing || {};
+  const theme = plan.theme || {};
+  const botName = plan.botName || 'KyllBot';
+  const guildName = plan.guildName || 'ton serveur';
+  const alreadyThere = existing.channels || existing.roles
+    ? `J’ai d’abord regardé ce qu’il y avait déjà : ${existing.channels || 0} salon(s) et ${existing.roles || 0} rôle(s). Je les garde tels quels et je complète sans rien dupliquer.`
+    : 'Le serveur était presque vide, donc je pars d’une base propre et complète.';
+  return [
+    `👋 Salut tout le monde ! Ici **${botName}**, l’assistant qui vient de préparer **${guildName}**.`,
+    '',
+    alreadyThere,
+    '',
+    `Au programme : ${stats.roles || 0} rôles, ${stats.categories || 0} catégories, ${stats.channels || 0} salons (${stats.textChannels || 0} texte et ${stats.voiceChannels || 0} vocaux), ${stats.commands || 0} commandes, ${stats.flows || 0} flux et ${stats.automations || 0} automatisations.`,
+    `Thème : ${theme.emoji || '✨'} ${theme.label || 'Communauté'} — ${theme.tagline || 'une base prête à vivre.'}`,
+    '',
+    'Dis-moi ce que tu veux changer (plus de salons, moins de vocaux, plus de rôles…) et je reconstruis aussitôt.',
+  ].join('\n');
+}
+
+function buildBuilderQuestions(plan) {
+  const stats = plan.stats || {};
+  const questions = [];
+  if ((stats.channels || 0) < 30) {
+    questions.push({ label: 'Plus de salons', add: 'serveur complet avec 30 salons' });
+  } else {
+    questions.push({ label: 'Version compacte', add: 'petit serveur' });
+  }
+  if ((stats.voiceChannels || 0) < 4) {
+    questions.push({ label: 'Ajouter des vocaux', add: 'avec 5 salons vocaux' });
+  } else {
+    questions.push({ label: 'Moins de vocaux', add: 'sans salons vocaux' });
+  }
+  if ((stats.roles || 0) < 12) questions.push({ label: 'Plus de rôles', add: 'avec 14 rôles' });
+  if ((stats.commands || 0) < 16) questions.push({ label: 'Plus de commandes', add: 'serveur complet' });
+  return questions.slice(0, 3);
 }
 
 function buildPlanQuality(plan, options = {}) {
@@ -1436,8 +1615,20 @@ export function filterServerPlan(plan, options = {}) {
   if (options.automations === false && options.flows === false && options.panels === false) {
     filtered.live = (filtered.live || []).filter((system) => system.key !== 'tickets');
   }
+  const existingKeys = plan.existingKeys || null;
+  if (existingKeys) {
+    const roleKeys = new Set(existingKeys.roles || []);
+    const channelKeys = new Set(existingKeys.channels || []);
+    filtered.roles = (filtered.roles || []).map((role) => ({ ...role, reused: roleKeys.has(normalizePlanName(role.name)) }));
+    filtered.categories = (filtered.categories || []).map((category) => ({
+      ...category,
+      channels: (category.channels || []).map((channel) => ({ ...channel, reused: channelKeys.has(normalizePlanName(channel.name)) })),
+    }));
+  }
   recomputePlanStats(filtered);
   filtered.quality = buildPlanQuality(filtered, options);
+  filtered.announcement = buildBuilderAnnouncement(filtered);
+  filtered.questions = buildBuilderQuestions(filtered);
   return filtered;
 }
 
@@ -2782,14 +2973,16 @@ function reconcileChannelRefs(plan) {
   };
 }
 
-export function buildServerPlan(prompt, { botName = 'KyllBot', serverName = '', styles = {}, styleSeed = '' } = {}) {
+export function buildServerPlan(prompt, { botName = 'KyllBot', serverName = '', styles = {}, styleSeed = '', existing = null } = {}) {
   const text = String(prompt || '').trim();
   const game = detectGame(text);
   const theme = game ? THEMES.find((entry) => entry.key === 'gaming') || pickTheme(text) : pickTheme(text);
   const explicitRoleNames = extractList(
     text,
     /(?:^|[\s,;:;])(?:r[ôo]les?|grades?)(?=\s|:|$)\s*(?::|=|sont|avec)?\s*([^.;\n]+?)(?=(?:,?\s*(?:et\s+)?(?:des\s+)?(?:salons?|vocaux?|cat[ée]gories?|commandes?|flux|automatisations?)\b)|[.;\n]|$)/i,
-  ).filter((name) => !/^(?:salons?|vocaux?|cat[ée]gories?|commandes?|flux|automatisations?)\b/i.test(name));
+  )
+    .filter((name) => !/^(?:salons?|vocaux?|cat[ée]gories?|commandes?|flux|automatisations?)\b/i.test(name))
+    .filter((name) => !isJunkPlanName(name));
   const explicitChannelNames = dedupeBy(
     [
       ...[...text.matchAll(/#([\p{L}\p{N}_-]{2,32})/gu)].map((match) => match[1]),
@@ -2799,7 +2992,7 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', serverName = '', 
         /(?:avec\s+)?(?:des\s+)?salons?\s+(?!:|=)([^.;\n]+?)(?=(?:,?\s*(?:et\s+)?(?:des\s+)?(?:r[ôo]les?|grades?|cat[ée]gories?|commandes?|vocaux?|flux|automatisations?)\b)|[.;\n]|$)/i,
         { stripArticles: true },
       ),
-    ],
+    ].filter((name) => !isJunkPlanName(name)),
     (name) => plainName(name),
   );
   const explicitCategories = dedupeBy(
@@ -2813,6 +3006,8 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', serverName = '', 
     (name) => plainName(name),
   );
   const scale = detectScale(text);
+  const requested = detectRequestedCounts(text);
+  const existingItems = normalizeExistingItems(existing);
   const exclusions = detectExclusions(text);
   const excludedKeys = new Set(exclusions.map((entry) => entry.key));
   const wantsVoice = !excludedKeys.has('voice') && /\b(?:vocal|vocaux|voix|voice)\b/.test(normalize(text));
@@ -2902,18 +3097,32 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', serverName = '', 
     (name) => singularName(name),
   );
   const roleBudget = Math.min(40, Math.max(ROLE_LIMITS[scale] || ROLE_LIMITS.standard, requiredRoleNames.length + optionalRoles.length + 4));
-  const roles = dedupeBy(
-    [...essentialRoles, ...customRoles, ...catalogRoles, ...optionalRoles, ...themeRoles, ...gameRoles],
-    (role) => singularName(role.name),
-  ).slice(0, roleBudget);
+  const roles = padRoles(
+    dedupeBy(
+      [...essentialRoles, ...customRoles, ...catalogRoles, ...optionalRoles, ...themeRoles, ...gameRoles],
+      (role) => singularName(role.name),
+    ).slice(0, roleBudget),
+    requested.roles,
+    theme,
+  );
   intent.requiredRoles = requiredRoleNames.slice(0, 40);
+  intent.requested = requested;
 
   const variationRng = makeRng(hashString(`${styleSeed}|${text}|${theme.key}|${scale}|categories`));
-  const rawCategories = limitPlanCategories(buildCategories(theme, game, explicitChannelNames, explicitCategories, variationRng), intent);
+  const rawCategories = padPlanChannels(
+    limitPlanCategories(buildCategories(theme, game, explicitChannelNames, explicitCategories, variationRng), intent),
+    requested,
+    limits,
+  );
   const styled = applyPlanStyles({ roles, categories: rawCategories }, autoStyles);
   const styledRoles = styled.roles;
-  const categories = trimCategoriesForRequest(styled.categories, plainText, wantsVoice);
   const cleanStyles = styled.styles || sanitizePlanStyles(autoStyles);
+  const categories = topUpChannels(
+    trimCategoriesForRequest(styled.categories, plainText, wantsVoice),
+    requested,
+    limits,
+    cleanStyles,
+  );
   const memberRole = styledRoles.find((role) => plainName(role.name) === plainName(theme.member))?.name
     || styledRoles.find((role) => !(role.permissions || []).length)?.name
     || 'Membre';
@@ -2947,6 +3156,13 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', serverName = '', 
     : `Une base ${theme.label.toLowerCase()} prête pour ${botName}.`;
 
   return filterServerPlan({
+    botName,
+    requested,
+    existing: { roles: existingItems.roles, channels: existingItems.channels },
+    existingKeys: {
+      roles: [...existingItems.roleKeys],
+      channels: [...existingItems.channelKeys],
+    },
     theme: {
       key: theme.key,
       label: theme.label,

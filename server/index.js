@@ -2003,6 +2003,18 @@ app.delete(
   }),
 );
 
+function builderExistingFromBot(bot, guildId) {
+  const discord = bot.discord || {};
+  const servers = Array.isArray(discord.servers) && discord.servers.length ? discord.servers : discord.guildId ? [discord] : [];
+  const server = servers.find((entry) => String(entry.guildId || entry.id || '') === String(guildId));
+  if (!server) return null;
+  return {
+    categories: Array.isArray(server.categories) ? server.categories : [],
+    channels: (server.channels || []).map((channel) => ({ name: channel.name, type: channel.type })),
+    roles: (server.roles || []).map((role) => ({ name: role.name })),
+  };
+}
+
 app.post(
   '/api/bots/:id/server-builder/preview',
   requireAuth,
@@ -2017,18 +2029,21 @@ app.post(
     const styleSeed = str(req.body?.styleSeed, 80);
     const serverName = str(req.body?.serverName, 100);
     const options = builderOptionsFromBody(req.body);
+    const existing = builderExistingFromBot(bot, guildId);
     const plan = filterServerPlan(
       await generateServerPlan(prompt, {
         botName: bot.name,
         styles,
         serverName,
         styleSeed,
+        existing,
         cacheKey: `${req.user.id}:${bot.id}:preview:${aiCacheTag(ws)}`,
         ai: workspaceAIConfig(ws),
       }),
       options,
     );
-    res.json({ plan, guildId });
+    delete plan.existingKeys;
+    res.json({ plan, guildId, existing });
   }),
 );
 
@@ -2048,12 +2063,14 @@ app.post(
     const styles = req.body?.styles && typeof req.body.styles === 'object' ? req.body.styles : {};
     const styleSeed = str(req.body?.styleSeed, 80);
     const serverName = str(req.body?.serverName, 100);
+    const existing = builderExistingFromBot(bot, guildId);
     const plan = filterServerPlan(
       await generateServerPlan(prompt, {
         botName: bot.name,
         styles,
         serverName,
         styleSeed,
+        existing,
         cacheKey: `${req.user.id}:${bot.id}:preview:${aiCacheTag(ws)}`,
         ai: workspaceAIConfig(ws),
       }),
@@ -2158,6 +2175,7 @@ app.post(
     pushActivity(ws, 'bot', `KyllBot a supprimé ${counts} sur « ${result.guildName || 'un serveur'} »`);
     recordEvent(ws, 'bot.server-builder-delete', { botId: bot.id, guildId, counts: result, content });
     persist();
+    delete plan.existingKeys;
     res.json({ plan, result, content, commandSync, commandSyncError });
   }),
 );

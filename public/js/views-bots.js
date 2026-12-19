@@ -1301,6 +1301,64 @@ function builderOptionsModalBody(options) {
     ).join('')}`;
 }
 
+function builderAiText(value) {
+  return esc(value || '')
+    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+    .replace(/\n/g, '<br>');
+}
+
+function builderActionLines(draft) {
+  const result = draft.result;
+  if (!result) return [];
+  const content = draft.content;
+  const lines = [];
+  if (result.guildRenamed) lines.push(`Serveur renommé en « ${result.guildRenamed.to} »`);
+  lines.push(`${result.roles.created} rôle(s) créé(s) · ${result.roles.reused} réutilisé(s)`);
+  lines.push(`${result.categories.created} catégorie(s) créée(s) · ${result.categories.reused} réutilisée(s)`);
+  lines.push(`${result.channels.created} salon(s) créé(s) · ${result.channels.reused} réutilisé(s)`);
+  if (content) {
+    lines.push(`${content.commands.created} commande(s) ajoutée(s) au bot`);
+    lines.push(`${content.flows.created} flux · ${content.automations.created} automatisation(s)`);
+    if (content.panels?.created) lines.push(`${content.panels.created} panneau(x) prêt(s), ${content.panels.sent || 0} envoyé(s) dans Discord`);
+  }
+  for (const problem of (result.errors || []).slice(0, 3)) {
+    lines.push(`⚠️ ${problem.name} : ${problem.message}`);
+  }
+  return lines;
+}
+
+function builderAiHtml(bot, plan, draft) {
+  const actions = builderActionLines(draft);
+  const questions = Array.isArray(plan.questions) ? plan.questions : [];
+  return `<div class="builder-ai">
+    <div class="builder-ai-head">
+      <span class="builder-ai-avatar">🤖</span>
+      <div>
+        <b>${esc(plan.botName || 'KyllBot')} · assistant de construction</b>
+        <small>Le message que le bot envoie à tout le serveur</small>
+      </div>
+      <span class="pill green">IA</span>
+    </div>
+    <div class="builder-ai-thread">
+      <div class="builder-ai-bubble">${builderAiText(plan.announcement)}</div>
+      ${
+        actions.length
+          ? `<div class="builder-ai-bubble builder-ai-actions"><b>Actions réalisées</b><ul>${actions.map((line) => `<li>${esc(line)}</li>`).join('')}</ul></div>`
+          : ''
+      }
+      <div class="builder-ai-bubble builder-ai-ask">${esc(plan.aiQuestion || 'Tu veux que j’ajuste quelque chose avant de construire ?')}</div>
+    </div>
+    <div class="builder-ai-answers">
+      ${questions
+        .map(
+          (question) => `<button type="button" class="btn btn-ghost btn-sm" data-action="builder-ai-answer" data-id="${esc(bot.id)}" data-add="${esc(question.add)}">${esc(question.label)}</button>`,
+        )
+        .join('')}
+      <button type="button" class="btn btn-ghost btn-sm" data-action="builder-ai-answer" data-id="${esc(bot.id)}" data-add="serveur complet">Version complète</button>
+    </div>
+  </div>`;
+}
+
 function builderResultHtml(result, syncError, content, contentError, commandSyncError) {
   if (!result && !syncError && !content && !contentError && !commandSyncError) return '';
   const problems = [...(result?.errors || [])];
@@ -1446,6 +1504,11 @@ function builderPlanHtml(bot, plan, result, canBuild, syncError, content, conten
     </div>
 
     ${builderIntentHtml(plan.intent)}
+    ${
+      plan.existing && (plan.existing.channels || plan.existing.roles)
+        ? `<p class="builder-existing-note">${icon('check')} Serveur analysé avant construction : <b>${plan.existing.channels || 0}</b> salon(s) et <b>${plan.existing.roles || 0}</b> rôle(s) déjà présents. ${plan.stats.reusedChannels || 0} salon(s) et ${plan.stats.reusedRoles || 0} rôle(s) seront réutilisés, pas dupliqués.</p>`
+        : ''
+    }
     <p class="hint builder-preview-note">L’aperçu suit automatiquement tes options : décoche un élément pour le retirer du plan.</p>
 
     <div class="builder-stats">
@@ -1467,7 +1530,7 @@ function builderPlanHtml(bot, plan, result, canBuild, syncError, content, conten
         plan.roles.length
           ? plan.roles
               .map(
-                (role) => `<span class="builder-role" style="--role-color:${esc(role.color)}"><i></i>${esc(role.name)}</span>`,
+                (role) => `<span class="builder-role" style="--role-color:${esc(role.color)}"><i></i>${esc(role.name)}${role.reused ? '<em class="builder-reuse" title="Déjà sur le serveur : sera réutilisé">♻</em>' : ''}</span>`,
               )
               .join('')
           : '<span class="builder-channel muted">Rôles désactivés dans les options.</span>'
@@ -1490,6 +1553,7 @@ function builderPlanHtml(bot, plan, result, canBuild, syncError, content, conten
                         (channel) => `<div class="builder-channel ${channel.type === 'voice' ? 'voice' : ''}" title="${esc(channel.topic || channel.name)}">
                           <span class="builder-channel-ic">${channel.type === 'voice' ? '🔊' : '#'}</span>
                           <span>${esc(channel.name)}</span>
+                          ${channel.reused ? '<em class="builder-reuse" title="Déjà sur le serveur : sera réutilisé">♻</em>' : ''}
                           ${channel.access ? `<em>${esc(accessLabel[channel.access] || channel.access)}</em>` : ''}
                         </div>`,
                       )
@@ -1577,6 +1641,7 @@ function builderPlanHtml(bot, plan, result, canBuild, syncError, content, conten
       </div>
       <button class="btn btn-primary" data-action="builder-apply" data-id="${esc(bot.id)}" ${canBuild ? '' : 'disabled'}>${icon('zap')} Construire sur Discord</button>
     </div>
+    ${builderAiHtml(bot, plan, draft)}
     ${builderResultHtml(result, syncError, content, contentError, commandSyncError)}
     ${builderDeleteHtml(bot, draft, server)}
   </div>`;
@@ -3851,6 +3916,41 @@ onAction('builder-reroll-style', (el) => {
   render();
   scheduleBuilderPreview(el.dataset.id, { immediate: true });
   toast('Nouveau style choisi : l’aperçu se régénère.', 'info');
+});
+
+function mergeBuilderPrompt(prompt, addition) {
+  let next = String(prompt || '');
+  if (/serveur|complet|petit/i.test(addition)) next = next.replace(/\b(?:serveur complet|petit serveur)\b/gi, '');
+  if (/salons?/i.test(addition)) {
+    next = next
+      .replace(/\d+\s*salons?\s*(?:dont|avec|et)?\s*\d+\s*vocaux?/gi, '')
+      .replace(/\d+\s*salons?/gi, '')
+      .replace(/\b(?:serveur complet|petit serveur)\b/gi, '');
+  }
+  if (/r[ôo]les?/i.test(addition)) next = next.replace(/\d+\s*r[ôo]les?/gi, '');
+  if (/vocaux?/i.test(addition)) next = next.replace(/\d+\s*vocaux?/gi, '');
+  const merged = `${next} ${addition}`
+    .replace(/\s{2,}/g, ' ')
+    .replace(/\b(?:et|avec|dont)(?:\s+(?:et|avec|dont))+\b/gi, 'et')
+    .replace(/\s+(?:et|avec|dont)\s*$/i, '')
+    .trim();
+  return merged.slice(0, 2000);
+}
+
+onAction('builder-ai-answer', (el) => {
+  const botId = el.dataset.id;
+  if (!botId) return;
+  const draft = builderDraft(botId);
+  const textarea = document.querySelector('[data-builder-prompt]');
+  const base = (textarea ? textarea.value : draft.prompt) || '';
+  const merged = mergeBuilderPrompt(base, el.dataset.add || '');
+  draft.prompt = merged;
+  draft.autoPreviewStarted = true;
+  if (textarea) textarea.value = merged;
+  const counter = document.querySelector('[data-builder-count]');
+  if (counter) counter.textContent = `${merged.length}/2000`;
+  saveBuilderStored(botId, draft);
+  scheduleBuilderPreview(botId, { immediate: true });
 });
 
 onAction('builder-apply', (el) => {

@@ -935,12 +935,15 @@ async function requestJSON(messages, maxTokens, label, { retryEmpty = false, tim
 }
 
 export async function generateServerPlan(prompt, options = {}) {
-  const { botName = 'KyllBot', serverName = '', styles = {}, styleSeed = '', cacheKey: scope = '', useAI = true, ai = null } = options;
-  const base = buildServerPlan(prompt, { botName, styles, serverName, styleSeed });
+  const { botName = 'KyllBot', serverName = '', styles = {}, styleSeed = '', cacheKey: scope = '', useAI = true, ai = null, existing = null } = options;
+  const base = buildServerPlan(prompt, { botName, styles, serverName, styleSeed, existing });
   if (!aiEnabled(useAI)) return base;
   const preferAI = ai?.provider === 'openai';
 
-  const key = cacheKey({ scope, prompt, botName, serverName, styles, styleSeed });
+  const existingTag = existing
+    ? `${(existing.channels || []).length}:${(existing.roles || []).length}`
+    : '';
+  const key = cacheKey({ scope, prompt, botName, serverName, styles, styleSeed, existingTag });
   const cached = readCache(key);
   if (cached) return cached;
   if (recentFailure(key) || providersDown()) return base;
