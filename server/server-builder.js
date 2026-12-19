@@ -84,7 +84,7 @@ const THEMES = [
     emoji: '📚',
     accent: '#22d3ee',
     tagline: 'Un serveur organisé pour apprendre, réviser et s’entraider sans perdre le fil.',
-    keywords: ['etude', 'etudes', 'etudiant', 'etudiante', 'ecole', 'lycee', 'college', 'universite', 'formation', 'cours', 'revision', 'revisions', 'devoir', 'devoirs', 'apprendre', 'professeur', 'examens'],
+    keywords: ['etude', 'etudes', 'etudiant', 'etudiante', 'ecole', 'lycee', 'college', 'universite', 'formation', 'cours', 'revision', 'revisions', 'reviser', 'devoir', 'devoirs', 'apprendre', 'professeur', 'examens', 'examen', 'brevet', 'bac', 'classe', 'classes', 'controle', 'controles', 'primaire', 'terminale', 'premiere', 'seconde', '3e', '4e', '5e', '6e'],
     member: '📚 Étudiant',
     extraRoles: [
       { name: '🎓 Professeur', style: 'teacher' },
@@ -130,7 +130,7 @@ const THEMES = [
     emoji: '🎨',
     accent: '#f472b6',
     tagline: 'Un atelier visuel pour partager tes créations, progresser et trouver de l’inspiration.',
-    keywords: ['art', 'artiste', 'dessin', 'creation', 'creatif', 'creative', 'photo', 'video', 'montage', 'design', 'graphisme', 'ecriture', 'ecrivain', 'musique', 'dessinateur'],
+    keywords: ['art', 'artiste', 'dessin', 'creation', 'creatif', 'creative', 'photo', 'video', 'montage', 'design', 'graphisme', 'ecriture', 'ecrivain', 'dessinateur', 'peinture', 'illustration'],
     member: '🎨 Artiste',
     extraRoles: [
       { name: '🖌️ Créateur', style: 'artist' },
@@ -153,7 +153,7 @@ const THEMES = [
     emoji: '🎵',
     accent: '#a3e635',
     tagline: 'Une scène ouverte pour les sons, les playlists et les découvertes musicales.',
-    keywords: ['musique', 'music', 'chanteur', 'chanteuse', 'prod', 'beatmaker', 'dj', 'rap', 'rock', 'kpop', 'concert', 'instrument', 'guitare', 'piano'],
+    keywords: ['musique', 'music', 'chanteur', 'chanteuse', 'prod', 'beatmaker', 'dj', 'rap', 'rock', 'kpop', 'concert', 'instrument', 'guitare', 'piano', 'sons', 'son', 'playlist', 'playlists', 'spotify', 'chanson', 'chansons', 'album', 'albums', 'studio', 'mix', 'beat', 'beats'],
     member: '🎵 Mélomane',
     extraRoles: [
       { name: '🎧 DJ', style: 'music' },
@@ -167,6 +167,30 @@ const THEMES = [
         { name: 'concerts', type: 'text', topic: 'Les concerts et sorties à ne pas rater.' },
         { name: 'créations', type: 'text', topic: 'Tes prods, covers et compositions.' },
         { name: '🔊 Salon musique', type: 'voice' },
+      ],
+    },
+  },
+  {
+    key: 'sport',
+    label: 'Sport',
+    emoji: '⚽',
+    accent: '#22c55e',
+    tagline: 'Un vestiaire en ligne pour l’équipe : matchs, entraînements et vie du club.',
+    keywords: ['sport', 'sports', 'foot', 'football', 'soccer', 'basket', 'basketball', 'rugby', 'tennis', 'handball', 'volley', 'volleyball', 'hockey', 'stade', 'club de foot', 'club de basket', 'equipe de foot', 'equipe de basket'],
+    member: '⚽ Joueur',
+    extraRoles: [
+      { name: '🧤 Gardien', style: 'member' },
+      { name: '🎽 Coach', style: 'teacher' },
+      { name: '📣 Supporter', style: 'member' },
+    ],
+    category: {
+      name: '⚽ Sport',
+      channels: [
+        { name: 'matchs', type: 'text', topic: 'Les prochains matchs, les horaires et les convocations.' },
+        { name: 'entrainements', type: 'text', topic: 'Le planning des entraînements et les présences.' },
+        { name: 'résultats', type: 'text', topic: 'Les scores et les résumés des rencontres.' },
+        { name: 'compositions', type: 'text', topic: 'Les compositions d’équipe et les tactiques.' },
+        { name: '🔊 Vestiaire', type: 'voice' },
       ],
     },
   },
@@ -331,7 +355,7 @@ const THEMES = [
     emoji: '✨',
     accent: '#7c5cff',
     tagline: 'Une structure claire et accueillante pour lancer une communauté qui vit bien.',
-    keywords: ['communaute', 'community', 'serveur', 'discord', 'groupe', 'equipe', 'club', 'association'],
+    keywords: ['communaute', 'community', 'serveur', 'discord', 'groupe', 'association'],
     member: '✨ Membre',
     extraRoles: [
       { name: '🌟 Actif', style: 'member' },
@@ -1273,10 +1297,54 @@ function isJunkPlanName(name) {
   return words.every((word) => PLAN_STOP_WORDS.has(word) || /^\d+$/.test(word));
 }
 
+// Uniquement des rôles qui correspondent à une vraie fonction : jamais
+// « Annonces » ou « Événements », qui sont des salons, pas des rôles.
 const EXTRA_ROLE_NAMES = [
-  'Invité', 'Annonces', 'Événements', 'Partenaire', 'Créateur', 'Vétéran', 'Nouveau', 'Aidant',
-  'Supporter', 'Artiste', 'Gamer', 'Musique', 'Détente', 'Booster', 'Testeur', 'Traducteur',
+  'Invité', 'Partenaire', 'Créateur', 'Vétéran', 'Nouveau', 'Aidant',
+  'Supporter', 'Artiste', 'Gamer', 'Booster', 'Testeur', 'Traducteur',
   'Responsable événements', 'Responsable partenariats', 'Modérateur junior', 'Curieux',
+];
+
+const EXTRA_CHANNEL_TOPICS = {
+  discussions: 'Les discussions du quotidien entre membres.',
+  entraide: 'Un coup de main quand quelqu’un bloque.',
+  coulisses: 'Les échanges réservés à l’équipe du serveur.',
+  projets: 'Présente tes projets et leur avancement.',
+  idées: 'Propose tes idées pour améliorer le serveur.',
+  partage: 'Partage tes trouvailles, liens et contenus.',
+  défis: 'Les défis du moment et les participations.',
+  créations: 'Montre ce que tu as créé.',
+  ressources: 'Les liens, outils et documents utiles.',
+  suggestions: 'Tes suggestions pour faire évoluer le serveur.',
+  memes: 'Les memes et l’humour de la communauté.',
+  musique: 'Ce que tu écoutes en ce moment.',
+  cinéma: 'Films et séries : avis et recommandations.',
+  lecture: 'Livres, mangas et lectures du moment.',
+  cuisine: 'Recettes, astuces et bonnes adresses.',
+  voyages: 'Voyages, sorties et bons plans.',
+  sport: 'Actus sportives et résultats.',
+  technologie: 'Nouveautés tech et outils à tester.',
+  rétro: 'Souvenirs, vieux jeux et culture rétro.',
+  café: 'Discussions détendues autour d’un café.',
+  photo: 'Tes photos et conseils de prise de vue.',
+  sorties: 'Organise des sorties entre membres.',
+  'bons-plans': 'Les bons plans et réductions à partager.',
+  quiz: 'Les quiz et leurs réponses.',
+  blagues: 'Les blagues et devinettes du serveur.',
+  art: 'Dessins, illustrations et créations visuelles.',
+  jeux: 'Organise des parties avec les autres membres.',
+  vlogs: 'Tes vidéos et coulisses.',
+  podcasts: 'Podcasts à écouter et à recommander.',
+  'bien-être': 'Astuces et soutien pour se sentir bien.',
+  motivation: 'Objectifs, progrès et encouragements.',
+  collabs: 'Propose une collaboration.',
+  anniversaires: 'Les anniversaires de la communauté.',
+  découvertes: 'Ce que tu as découvert récemment.',
+};
+
+const VOICE_CHANNEL_NAMES = [
+  'Salon vocal', 'Discussion vocale', 'Session de jeu', 'Chill vocal', 'Réunion',
+  'Entraînement', 'Table ronde', 'Musique', 'Coaching', 'Événement',
 ];
 
 const EXTRA_CHANNEL_NAMES = [
@@ -1351,7 +1419,7 @@ function topUpChannels(categories, counts, limits, styles, wantsVoice = true) {
     if (!extras) {
       extras = {
         key: 'extras',
-        name: styles ? styleCategoryName('✨ Bonus', styles.categories, styles.custom, styles.recipes?.categories) : '✨ Bonus',
+        name: styles ? styleCategoryName('✨ Vie du serveur', styles.categories, styles.custom, styles.recipes?.categories) : '✨ Vie du serveur',
         priority: 60,
         channels: [],
         custom: true,
@@ -1384,7 +1452,12 @@ function topUpChannels(categories, counts, limits, styles, wantsVoice = true) {
     const key = normalizePlanName(name);
     if (!key || names.has(key)) continue;
     names.add(key);
-    bucket().channels.push({ name, type: 'text', topic: 'Salon ajouté pour compléter ton serveur.', custom: true });
+    bucket().channels.push({
+      name,
+      type: 'text',
+      topic: EXTRA_CHANNEL_TOPICS[base] || 'Espace pour échanger avec les autres membres.',
+      custom: true,
+    });
   }
   // Les vocaux comptent dans le total demandé : on libère un salon texte
   // facultatif avant d'en ajouter un de plus.
@@ -1403,7 +1476,10 @@ function topUpChannels(categories, counts, limits, styles, wantsVoice = true) {
   };
   for (let index = 0; voiceTarget && voiceTotal() < voiceTarget && index < 60; index += 1) {
     if (target && total() >= target && !freeTextSlot()) break;
-    bucket().channels.push({ name: styled(`🔊 vocal-${voiceTotal() + 1}`, 'voice'), type: 'voice', custom: true });
+    const position = voiceTotal();
+    const label = VOICE_CHANNEL_NAMES[position % VOICE_CHANNEL_NAMES.length];
+    const lap = Math.floor(position / VOICE_CHANNEL_NAMES.length);
+    bucket().channels.push({ name: styled(`🔊 ${lap ? `${label} ${lap + 1}` : label}`, 'voice'), type: 'voice', custom: true });
   }
   return out;
 }
@@ -1581,7 +1657,7 @@ function buildBuilderAnnouncement(plan) {
     '',
     alreadyThere,
     '',
-    `Au programme : ${stats.roles || 0} rôles, ${stats.categories || 0} catégories, ${stats.channels || 0} salons (${stats.textChannels || 0} texte et ${stats.voiceChannels || 0} vocaux), ${stats.commands || 0} commandes, ${stats.flows || 0} flux et ${stats.automations || 0} automatisations.`,
+    `Au programme : ${stats.roles || 0} rôles, ${stats.categories || 0} catégories, ${stats.channels || 0} salons (${stats.textChannels || 0} en texte et ${stats.voiceChannels || 0} ${stats.voiceChannels > 1 ? 'vocaux' : 'vocal'}), ${stats.commands || 0} commandes, ${stats.flows || 0} flux et ${stats.automations || 0} automatisations.`,
     `Thème : ${theme.emoji || '✨'} ${theme.label || 'Communauté'} — ${theme.tagline || 'une base prête à vivre.'}`,
     '',
     'Dis-moi ce que tu veux changer (plus de salons, moins de vocaux, plus de rôles…) et je reconstruis aussitôt.',
@@ -1920,7 +1996,7 @@ const STYLE_PALETTES = [
 
 const CATEGORY_VARIANTS = {
   home: ['🚀・Accueil', '👋・Bienvenue', '🚪・Point d’entrée', '🌟・Premiers pas', '🏡・Hall d’accueil'],
-  general: ['💬・Quartier général', '🏠・Salon principal', '☕・Place du village', '🎪・Agora', '🧩・Espace commun', '🛋️・Lounge central'],
+  general: ['💬・Discussions', '🏠・Salon principal', '☕・Discussion libre', '🧩・Espace commun', '🗨️・Blabla'],
   progression: ['📈・Progression', '🏆・Ascension', '🎯・Objectifs', '⚡・Montée en puissance', '🧗・Progression'],
   events: ['🎁・Événements', '🎉・Animations', '🗓️・Rendez-vous', '🎪・Temps forts', '🎊・Fêtes'],
   resources: ['📌・Ressources', '🗺️・Boîte à outils', '📚・Bibliothèque', '🧰・Coin utile', '🔗・Liens & guides'],
@@ -2030,6 +2106,32 @@ function sanitizePlanStyles(input = {}) {
   };
 }
 
+// Trois présentations seulement, toutes lisibles : le nom reste toujours
+// compréhensible, seule la décoration change (« Changer de style »).
+const STYLE_VARIANTS = [
+  {
+    key: 'classic',
+    label: 'Classique',
+    roles: { separator: ' ', format: 'emoji-name' },
+    categories: { separator: ' ', format: 'emoji-name' },
+    channels: { separator: '', format: 'slug' },
+  },
+  {
+    key: 'dotted',
+    label: 'Point médian',
+    roles: { separator: '・', format: 'emoji-name' },
+    categories: { separator: '・', format: 'emoji-name' },
+    channels: { separator: '・', format: 'prefix' },
+  },
+  {
+    key: 'sober',
+    label: 'Sobre',
+    roles: { format: 'name' },
+    categories: { format: 'name' },
+    channels: { format: 'slug' },
+  },
+];
+
 // Chaque génération reçoit une graine : mêmes prompt et graine donnent le même
 // plan (aperçu puis construction), mais deux créations différentes changent de style.
 function chooseAutoStyles(theme, intent = {}, prompt = '', seed = '') {
@@ -2038,48 +2140,36 @@ function chooseAutoStyles(theme, intent = {}, prompt = '', seed = '') {
   const rng = makeRng(hashString(`${seed}|${prompt}|${key}|${scale}`));
   const compatible = STYLE_PALETTES.filter((palette) => !palette.themes || palette.themes.includes(key));
   const palette = pickRng(rng, compatible.length ? compatible : STYLE_PALETTES);
-  const roleFormat = pickRng(rng, ROLE_STYLE_FORMATS);
-  const categoryFormat = pickRng(rng, CATEGORY_STYLE_FORMATS);
-  const channelFormat = pickRng(rng, CHANNEL_STYLE_FORMATS);
-  const serverFormat = pickRng(rng, SERVER_STYLE_FORMATS);
-  const makeRecipe = (format, allowCase = true) => ({
-    emoji: palette.emoji,
-    separator: palette.separator,
-    suffix: palette.suffix,
-    case: allowCase
-      ? pickRng(rng, ['normal', 'normal', 'normal', palette.case === 'upper' ? 'lower' : palette.case, 'lower'])
-      : 'normal',
-    format,
+  const variant = pickRng(rng, [STYLE_VARIANTS[0], STYLE_VARIANTS[0], STYLE_VARIANTS[0], STYLE_VARIANTS[1], STYLE_VARIANTS[2]]);
+  const recipe = (part) => ({
+    emoji: '',
+    separator: variant[part].separator || '',
+    suffix: '',
+    case: 'normal',
+    format: variant[part].format,
     palette: palette.key,
   });
   const recipes = {
-    roles: makeRecipe(roleFormat),
-    categories: makeRecipe(categoryFormat),
-    channels: makeRecipe(channelFormat),
-    // Un nom de serveur en minuscules ou en capitales casse l'identité du serveur.
-    serverName: makeRecipe(serverFormat, false),
+    roles: recipe('roles'),
+    categories: recipe('categories'),
+    channels: recipe('channels'),
+    serverName: { emoji: '', separator: '', suffix: '', case: 'normal', format: 'name', palette: palette.key },
   };
   return {
     roles: 'custom',
     categories: 'custom',
     channels: 'custom',
     serverName: 'custom',
-    custom: {
-      ...CUSTOM_STYLE_DEFAULTS,
-      emoji: palette.emoji,
-      separator: palette.separator,
-      suffix: palette.suffix,
-      case: palette.case,
-    },
+    custom: { ...CUSTOM_STYLE_DEFAULTS, emoji: '', separator: '', suffix: '', case: 'normal' },
     recipes,
     labels: {
-      roles: `${palette.label} · ${STYLE_FORMAT_LABELS[roleFormat] || 'Emoji'}`,
-      categories: `${palette.label} · ${STYLE_FORMAT_LABELS[categoryFormat] || 'Emoji'}`,
-      channels: `${palette.label} · ${STYLE_FORMAT_LABELS[channelFormat] || 'Emoji'}`,
-      serverName: `${palette.label} · ${STYLE_FORMAT_LABELS[serverFormat] || 'Nom'}`,
+      roles: variant.label,
+      categories: variant.label,
+      channels: variant.label,
+      serverName: 'Nom simple',
     },
     palette: { key: palette.key, label: palette.label, emoji: palette.emoji },
-    signature: `${palette.key}:${roleFormat}:${categoryFormat}:${channelFormat}:${serverFormat}`,
+    signature: `${palette.key}:${variant.key}`,
     seed: String(seed || '').slice(0, 80),
     manual: false,
   };
@@ -2109,42 +2199,44 @@ function safeChannelStyled(value) {
 
 function formatRoleName(value, recipe) {
   const clean = stripNameEmoji(value) || 'Membre';
-  const emoji = leadingNameEmoji(value) || recipe.emoji || '✨';
-  const separator = recipe.separator || '・';
-  const suffix = recipe.suffix && !recipe.suffix.includes(emoji) ? recipe.suffix : '';
+  const emoji = leadingNameEmoji(value) || recipe.emoji || '';
+  const separator = recipe.separator ?? '・';
+  const prefix = emoji ? `${emoji}${separator}` : '';
+  const suffix = recipe.suffix && emoji && !recipe.suffix.includes(emoji) ? recipe.suffix : '';
   let name;
   switch (recipe.format) {
     case 'name': name = clean; break;
     case 'lower': name = clean.toLocaleLowerCase('fr'); break;
     case 'upper': name = clean.toLocaleUpperCase('fr'); break;
-    case 'name-emoji': name = `${clean}${separator}${emoji}`; break;
-    case 'brackets': name = `【${emoji}】${clean}`; break;
-    case 'spark': name = `✦${emoji}${separator}${clean}`; break;
-    case 'suffix': name = suffix ? `${clean}${suffix}` : `${clean}${separator}${emoji}`; break;
-    case 'prefix': name = `${emoji}${separator}${clean}`; break;
-    case 'emoji-name-suffix': name = `${emoji}${separator}${clean}${suffix}`; break;
+    case 'name-emoji': name = emoji ? `${clean}${separator}${emoji}` : clean; break;
+    case 'brackets': name = emoji ? `【${emoji}】${clean}` : clean; break;
+    case 'spark': name = emoji ? `✦${emoji}${separator}${clean}` : clean; break;
+    case 'suffix': name = suffix ? `${clean}${suffix}` : clean; break;
+    case 'prefix': name = `${prefix}${clean}`; break;
+    case 'emoji-name-suffix': name = `${prefix}${clean}${suffix}`; break;
     case 'emoji-name':
-    default: name = `${emoji}${separator}${clean}`;
+    default: name = `${prefix}${clean}`;
   }
   return styleCase(name, recipe.case).slice(0, 100);
 }
 
 function formatCategoryName(value, recipe) {
-  const clean = stripNameEmoji(value) || 'Catégorie';
-  const emoji = leadingNameEmoji(value) || recipe.emoji || '📁';
-  const separator = recipe.separator || '・';
-  const suffix = recipe.suffix && !recipe.suffix.includes(emoji) ? recipe.suffix : '';
+  const clean = capitalizeFr(stripNameEmoji(value) || 'Catégorie');
+  const emoji = leadingNameEmoji(value) || recipe.emoji || '';
+  const separator = recipe.separator ?? '・';
+  const prefix = emoji ? `${emoji}${separator}` : '';
+  const suffix = recipe.suffix && emoji && !recipe.suffix.includes(emoji) ? recipe.suffix : '';
   let name;
   switch (recipe.format) {
     case 'name': name = clean; break;
     case 'upper': name = clean.toLocaleUpperCase('fr'); break;
-    case 'emoji-upper': name = `${emoji}${separator}${clean.toLocaleUpperCase('fr')}`; break;
-    case 'brackets': name = `【${emoji}】${clean}`; break;
-    case 'spark': name = `✦${emoji}${separator}${clean}`; break;
-    case 'prefix': name = `${emoji}${separator}${clean}`; break;
-    case 'suffix': name = suffix ? `${clean}${suffix}` : `${clean}${separator}${emoji}`; break;
+    case 'emoji-upper': name = `${prefix}${clean.toLocaleUpperCase('fr')}`; break;
+    case 'brackets': name = emoji ? `【${emoji}】${clean}` : clean; break;
+    case 'spark': name = emoji ? `✦${emoji}${separator}${clean}` : clean; break;
+    case 'prefix': name = `${prefix}${clean}`; break;
+    case 'suffix': name = suffix ? `${clean}${suffix}` : clean; break;
     case 'emoji-name':
-    default: name = `${emoji}${separator}${clean}`;
+    default: name = `${prefix}${clean}`;
   }
   return styleCase(name, recipe.case).slice(0, 100);
 }
@@ -2154,20 +2246,21 @@ function formatChannelName(value, recipe, fallback = '✨', type = 'text') {
   const slug = type === 'voice' && ['general', 'chill', 'musique', 'stream', 'detente', 'session-2'].includes(baseSlug)
     ? `vocal-${baseSlug}`
     : baseSlug;
-  const emoji = leadingNameEmoji(value) || CHANNEL_EMOJIS[baseSlug] || recipe.emoji || fallback;
-  const separator = recipe.separator || '・';
+  const emoji = leadingNameEmoji(value) || CHANNEL_EMOJIS[baseSlug] || recipe.emoji || '';
+  const separator = recipe.separator ?? '・';
+  const prefix = emoji ? `${emoji}${separator}` : '';
   let name;
   switch (recipe.format) {
     case 'slug': name = slug; break;
-    case 'slug-emoji': name = `${slug}${separator}${emoji}`; break;
-    case 'double': name = `✦${emoji}${separator}${slug}`; break;
-    case 'brackets': name = `【${emoji}】${slug}`; break;
-    case 'arrow': name = `▸${emoji}${separator}${slug}`; break;
-    case 'dot': name = `•${emoji}${separator}${slug}`; break;
-    case 'spark': name = `✦${emoji}${separator}${slug}`; break;
-    case 'dash': name = `${emoji}-${slug}`; break;
+    case 'slug-emoji': name = emoji ? `${slug}${separator}${emoji}` : slug; break;
+    case 'double': name = emoji ? `✦${emoji}${separator}${slug}` : slug; break;
+    case 'brackets': name = emoji ? `【${emoji}】${slug}` : slug; break;
+    case 'arrow': name = emoji ? `▸${emoji}${separator}${slug}` : slug; break;
+    case 'dot': name = emoji ? `•${emoji}${separator}${slug}` : slug; break;
+    case 'spark': name = emoji ? `✦${emoji}${separator}${slug}` : slug; break;
+    case 'dash': name = emoji ? `${emoji}-${slug}` : slug; break;
     case 'prefix':
-    default: name = `${emoji}${separator}${slug}`;
+    default: name = `${prefix}${slug}`;
   }
   return safeChannelStyled(name);
 }
@@ -2189,6 +2282,12 @@ function formatServerName(value, theme, recipe) {
     default: name = base;
   }
   return styleCase(name, recipe.case).slice(0, 100);
+}
+
+function capitalizeFr(value) {
+  const text = String(value || '').trim();
+  if (!text) return '';
+  return text.charAt(0).toLocaleUpperCase('fr') + text.slice(1);
 }
 
 function stripNameEmoji(value) {
@@ -3183,7 +3282,16 @@ export function buildServerPlan(prompt, { botName = 'KyllBot', serverName = '', 
         /(?:avec\s+)?(?:des\s+)?salons?\s+(?!:|=)([^.;\n]+?)(?=(?:,?\s*(?:et\s+)?(?:des\s+)?(?:r[ôo]les?|grades?|cat[ée]gories?|commandes?|vocaux?|flux|automatisations?)\b)|[.;\n]|$)/i,
         { stripArticles: true },
       ),
-    ].filter((name) => !isJunkPlanName(name)),
+      // « un salon pour les entraînements », « des salons sur la musique »
+      ...[...text.matchAll(/salons?\s+(?:pour|sur|autour\s+de|consacr[ée]s?\s+[àa])\s+([^.,;\n]+?)(?=\s+(?:th[èe]me|avec|sans|dont|serveur|salons?|r[ôo]les?|grades?|cat[ée]gories?|commandes?|vocaux?|flux|automatisations?)\b|[.,;\n]|$)/gi)]
+        .map((match) => cleanLabel(String(match[1] || '').replace(/^(?:(?:les?|la|des|un|une|mes|tes|nos)\s+)+/i, ''), 34)),
+    ]
+    .filter((name) => !isJunkPlanName(name))
+    // Un vrai nom de salon ne contient pas le mot « salon » ou « rôle » :
+    // sinon « ajoute des salons pour X » devenait un salon nommé « ajoute des salons… ».
+    .filter((name) => !/\b(salons?|roles?|cat[ée]gories?|commandes?)\b/i.test(name))
+    // Et il reste court : trois mots maximum, comme un vrai nom de salon.
+    .filter((name) => String(name).split(/[\s-]+/).filter(Boolean).length <= 3),
     (name) => plainName(name),
   );
   const explicitCategories = dedupeBy(

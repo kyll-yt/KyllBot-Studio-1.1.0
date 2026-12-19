@@ -268,8 +268,9 @@ function budgets(base) {
 const SYSTEM = [
   'Tu es un architecte de serveurs Discord et un expert en communautés.',
   'Tu conçois des serveurs cohérents, utiles et bien nommés, jamais génériques.',
+  'Tu comprends les demandes écrites en français courant, même approximatives : tu identifies le thème, le public et ce que la personne veut vraiment faire sur son serveur.',
   'Tu réponds UNIQUEMENT avec un objet JSON valide et compact, sur une seule ligne, sans texte autour ni balise de code.',
-  'Tu écris en français, avec des noms courts, clairs et sans doublon.',
+  'Tu écris en français simple, avec des noms courts, clairs, sans abréviation inventée et sans doublon.',
 ].join(' ');
 
 function buildStructureMessages(prompt, base) {
@@ -297,11 +298,16 @@ CONTRAINTES :
 - Entre 5 et ${Math.min(budget.commandBudget, 6)} commandes réellement utiles, réponse de 150 caractères maximum.
 - Salons vocaux : ${budget.voice}. Éléments à exclure : ${budget.excluded}.
 - Reprends les rôles, salons et catégories explicitement cités dans la demande, avec leurs noms exacts.
-- Complète la hiérarchie : si le thème a des grades ou des fonctions (armée, police, école, entreprise, jeu…), liste TOUS les rôles pertinents de ce thème, du plus haut au plus bas, puis les spécialités. Ne t'arrête pas aux rôles cités.
+- Complète la hiérarchie : si le thème a des grades ou des fonctions (armée, police, école, entreprise, sport, jeu…), liste TOUS les rôles pertinents de ce thème, du plus haut au plus bas, puis les spécialités. Ne t'arrête pas aux rôles cités.
+- Si la demande parle d'un sujet précis (foot, musique, classe, jeu, métier…), les rôles et les salons doivent parler de ce sujet, pas de la vie générique d'un serveur Discord.
+- Le champ "summary" reformule la demande en une phrase simple : on doit y reconnaître le thème et le public voulus.
 - Pertinence obligatoire : chaque rôle et chaque salon doit servir un usage cité ou directement déduit de la demande. Interdit d'ajouter des salons génériques non demandés (memes, suggestions, giveaways, niveaux, classement, statistiques, coups-de-cœur) ou des rôles décoratifs.
 - Un nom de rôle fait 1 à 3 mots, jamais une phrase. Un nom de salon fait 1 à 3 mots en minuscules avec des tirets.
+- Noms compréhensibles par un débutant : des mots français courants, jamais d'abréviation inventée ("Adm", "Modo", "Staf", "Gér" sont interdits) ni de numéro ("Salon 2", "Rôle 3").
+- Chaque rôle doit correspondre à une fonction réelle de CE serveur : on doit comprendre à quoi il sert rien qu'en lisant son nom (Joueur, Coach, Gardien, Modérateur, Annonceur…).
+- Chaque catégorie regroupe des salons qui vont ensemble et porte un nom d'usage clair (Accueil, Matchs, Entraînements, Support…), pas un nom décoratif.
 - Noms : imite ce style, emoji + séparateur : "${budget.roleExample}", "${budget.categoryExample}", "${budget.channelExample}".
-- Les sujets (topic) font 70 caractères maximum et décrivent un usage réel et spécifique.
+- Les sujets (topic) font 70 caractères maximum : une phrase en français qui dit ce qu'on écrit dans ce salon.
 - Aucune permission inventée : utilise uniquement ${[...PERMISSIONS].join(', ')}.
 
 FORMAT EXACT :

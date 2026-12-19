@@ -108,6 +108,10 @@ export function chatContribution(message, previous = null) {
   }
   const isQuestion = text.includes('?');
   const wantsTheme = THEME_HINTS.test(flat);
+  // « des salons pour les entraînements » : le sujet compte autant que le
+  // nombre, sinon on ajoute des salons génériques.
+  const wantsTopicChannel = /\bsalons?\b/.test(flat) && /\b(pour|sur|autour de|consacr)/.test(flat);
+  if (wantsTopicChannel && !additions.includes(text)) additions.push(text);
   if (!additions.length && !isQuestion && text.length <= 160) additions.push(text);
   if (wantsTheme && isQuestion) {
     const cleaned = text.replace(/[?!.]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -130,6 +134,9 @@ function stateFragment(previous, message = '', contributions = []) {
   const stats = previous?.stats;
   if (!stats) return '';
   const parts = [];
+  // Le thème choisi reste celui du plan : sans cette ligne, « combien de
+  // salons ? » revenait au thème écrit dans le prompt de départ.
+  if (previous?.theme) parts.push(`thème ${previous.theme}`);
   const askedVoice = contributions.some((part) => /voca|voix|voice/.test(part));
   // « petit serveur » ou « version compacte » doivent pouvoir réduire le
   // volume : on ne réimpose alors ni le total de salons ni celui des vocaux.
@@ -168,12 +175,21 @@ export function composeChatPrompt(basePrompt, history = [], { previous = null } 
   return merged.slice(0, MAX_PROMPT);
 }
 
+function channelLabel(name) {
+  return String(name || '').replace(/^[^\p{L}\p{N}]+/u, '').trim() || prettyPlanName(name);
+}
+
+// On compare les éléments par leur clé normalisée mais on les affiche avec
+// leur vrai nom : « 🔊・vocal-6 » doit rester lisible dans la réponse.
 function snapshot(plan) {
   if (!plan || typeof plan !== 'object') return null;
   return {
     theme: String(plan.theme?.label || ''),
-    roles: (plan.roles || []).map((role) => plain(role.name)),
-    channels: (plan.categories || []).flatMap((category) => (category.channels || []).map((channel) => plain(channel.name))),
+    roles: (plan.roles || []).map((role) => ({ key: plain(role.name), label: prettyPlanName(role.name) })),
+    channels: (plan.categories || []).flatMap((category) => (category.channels || []).map((channel) => ({
+      key: plain(channel.name),
+      label: channelLabel(channel.name),
+    }))),
     stats: plan.stats || {},
   };
 }
@@ -185,16 +201,30 @@ function prettyPlanName(name) {
     .trim() || String(name || '');
 }
 
+// « 1 rôle », « 3 rôles » : les messages doivent se lire comme du français.
+function plural(count, singular, pluralForm = `${singular}s`) {
+  return Number(count) > 1 ? pluralForm : singular;
+}
+
+function countPhrase(count, singular, pluralForm) {
+  return `${count} ${plural(count, singular, pluralForm)}`;
+}
+
+// Liste à la française : « a, b et c », ou « a, b et 3 autres ».
 function listNames(items, limit = 4) {
   const clean = items.map(prettyPlanName).filter(Boolean);
   if (!clean.length) return '';
-  if (clean.length <= limit) return clean.join(', ');
-  return `${clean.slice(0, limit).join(', ')} et ${clean.length - limit} autre(s)`;
+  if (clean.length === 1) return clean[0];
+  if (clean.length === 2) return `${clean[0]} et ${clean[1]}`;
+  if (clean.length <= limit) return `${clean.slice(0, -1).join(', ')} et ${clean[clean.length - 1]}`;
+  const rest = clean.length - limit;
+  return `${clean.slice(0, limit).join(', ')} et ${rest} ${plural(rest, 'autre', 'autres')}`;
 }
 
+const OPENERS = ['C’est fait !', 'C’est noté, j’ai mis le plan à jour.', 'Parfait, j’ai ajusté le plan.', 'Voilà, c’est modifié.'];
+
 function opener(message) {
-  const seed = ascii(message).length % 5;
-  return ['C’est noté !', 'Bien vu.', 'Parfait, je change ça.', 'Ok, je m’en occupe.', 'Reçu !'][seed];
+  return OPENERS[ascii(message).length % OPENERS.length];
 }
 
 const TOTALS_WORDS = /\b(combien|total|recap|resume|bilan|detail|detaille|liste)\b/;
@@ -204,23 +234,29 @@ function asksForTotals(message) {
 }
 
 function summaryLine(stats) {
-  return `Pour rappel : ${stats.roles || 0} rôles, ${stats.categories || 0} catégories, ${stats.channels || 0} salons (${stats.textChannels || 0} texte, ${stats.voiceChannels || 0} vocaux) et ${stats.commands || 0} commandes.`;
+  const text = Number(stats.textChannels || 0);
+  const voice = Number(stats.voiceChannels || 0);
+  return `Le plan compte ${countPhrase(Number(stats.roles || 0), 'rôle')}, ${countPhrase(Number(stats.categories || 0), 'catégorie')}, `
+    + `${countPhrase(Number(stats.channels || 0), 'salon')} (${text} en texte et ${voice} ${plural(voice, 'vocal', 'vocaux')}) `
+    + `et ${countPhrase(Number(stats.commands || 0), 'commande')}.`;
 }
+
+const HINT = 'Tu peux encore ajuster : dis-moi « plus de vocaux », « moins de salons » ou « thème anime ».';
 
 function explainNoChange(message, plan) {
   const flat = ascii(message);
   const stats = plan?.stats || {};
   if (/\bcommandes?\b/.test(flat)) {
-    return `Les commandes sont déjà au maximum pour ce thème (${stats.commands || 0}).`;
+    return `Les ${stats.commands || 0} commandes prévues suffisent déjà pour ce thème : je n’en ajoute pas d’autres.`;
   }
   if (VOICE_WORDS.test(flat) && (stats.voiceChannels || 0) === 0) {
     return 'Il n’y a déjà plus de salon vocal à retirer.';
   }
   if (/\bsalons?\b/.test(flat)) {
-    return `Il y a déjà ${stats.channels || 0} salons : donne-moi un nombre précis (ex. « 30 salons ») et je change.`;
+    return `Il y a déjà ${countPhrase(Number(stats.channels || 0), 'salon')} : donne-moi un nombre précis, par exemple « 30 salons », et je change.`;
   }
   if (/\b(roles?|grades?)\b/.test(flat)) {
-    return `Il y a déjà ${stats.roles || 0} rôles : donne-moi un nombre précis (ex. « 15 rôles ») et je change.`;
+    return `Il y a déjà ${countPhrase(Number(stats.roles || 0), 'rôle')} : donne-moi un nombre précis, par exemple « 15 rôles », et je change.`;
   }
   const shown = String(message || '').trim().slice(0, 60);
   return `Je n’ai rien trouvé à modifier dans « ${shown} ». Dis-moi un nombre (« 30 salons ») ou un thème (« thème anime ») et je le fais.`;
@@ -230,57 +266,56 @@ export function buildChatReply({ message, plan, previous }) {
   const before = previous && typeof previous === 'object'
     ? {
         theme: String(previous.theme || ''),
-        roles: (previous.roles || []).map(plain),
-        channels: (previous.channels || []).map(plain),
+        roles: (previous.roles || []).map((name) => ({ key: plain(name), label: prettyPlanName(name) })),
+        channels: (previous.channels || []).map((name) => ({ key: plain(name), label: channelLabel(name) })),
         commands: Number(previous.stats?.commands || 0),
       }
     : null;
   const after = snapshot(plan);
   const stats = after?.stats || {};
-  const lines = [opener(message)];
+  const lines = [];
   let changed = false;
 
   if (before && after) {
-    const beforeRoles = new Set(before.roles || []);
-    const beforeChannels = new Set(before.channels || []);
-    const afterRoles = new Set(after.roles);
-    const afterChannels = new Set(after.channels);
-    const addedRoles = after.roles.filter((name) => !beforeRoles.has(name));
-    const removedRoles = (before.roles || []).filter((name) => !afterRoles.has(name));
-    const addedChannels = after.channels.filter((name) => !beforeChannels.has(name));
-    const removedChannels = (before.channels || []).filter((name) => !afterChannels.has(name));
+    const beforeRoles = new Map((before.roles || []).map((item) => [item.key, item]));
+    const beforeChannels = new Map((before.channels || []).map((item) => [item.key, item]));
+    const afterRoles = new Map(after.roles.map((item) => [item.key, item]));
+    const afterChannels = new Map(after.channels.map((item) => [item.key, item]));
+    const addedRoles = after.roles.filter((item) => !beforeRoles.has(item.key)).map((item) => item.label);
+    const removedRoles = (before.roles || []).filter((item) => !afterRoles.has(item.key)).map((item) => item.label);
+    const addedChannels = after.channels.filter((item) => !beforeChannels.has(item.key)).map((item) => item.label);
+    const removedChannels = (before.channels || []).filter((item) => !afterChannels.has(item.key)).map((item) => item.label);
 
     if (before.theme && after.theme && before.theme !== after.theme) {
-      lines.push(`Nouveau thème : « ${after.theme} ».`);
+      lines.push(`Le thème est maintenant « ${after.theme} ».`);
       changed = true;
     }
     if (addedRoles.length) {
-      lines.push(`J’ai ajouté ${addedRoles.length} rôle(s) : ${listNames(addedRoles)}.`);
+      lines.push(`J’ai ajouté ${countPhrase(addedRoles.length, 'rôle')} : ${listNames(addedRoles)}.`);
       changed = true;
     }
     if (removedRoles.length) {
-      lines.push(`J’ai retiré ${removedRoles.length} rôle(s) : ${listNames(removedRoles)}.`);
+      lines.push(`J’ai retiré ${countPhrase(removedRoles.length, 'rôle')} : ${listNames(removedRoles)}.`);
       changed = true;
     }
     if (addedChannels.length) {
-      lines.push(`J’ai ajouté ${addedChannels.length} salon(s) : ${listNames(addedChannels.map((name) => `#${name}`))}.`);
+      lines.push(`J’ai ajouté ${countPhrase(addedChannels.length, 'salon')} : ${listNames(addedChannels.map((name) => `#${name}`))}.`);
       changed = true;
     }
     if (removedChannels.length) {
-      lines.push(`J’ai retiré ${removedChannels.length} salon(s) : ${listNames(removedChannels.map((name) => `#${name}`))}.`);
+      lines.push(`J’ai retiré ${countPhrase(removedChannels.length, 'salon')} : ${listNames(removedChannels.map((name) => `#${name}`))}.`);
       changed = true;
     }
     const commandDelta = (stats.commands || 0) - (before.commands || 0);
     if (commandDelta > 0) {
-      lines.push(`J’ai ajouté ${commandDelta} commande(s) (total ${stats.commands}).`);
+      lines.push(`J’ai ajouté ${countPhrase(commandDelta, 'commande')} (${stats.commands} au total).`);
       changed = true;
     } else if (commandDelta < 0) {
-      lines.push(`J’ai retiré ${Math.abs(commandDelta)} commande(s) (total ${stats.commands}).`);
+      lines.push(`J’ai retiré ${countPhrase(Math.abs(commandDelta), 'commande')} (${stats.commands} au total).`);
       changed = true;
     }
-    const flat = ascii(message);
-    if (/\bcommandes?\b/.test(flat) && commandDelta === 0) {
-      lines.push(`Les commandes sont déjà au maximum pour ce thème (${stats.commands || 0}).`);
+    if (/\bcommandes?\b/.test(ascii(message)) && commandDelta === 0) {
+      lines.push(explainNoChange(message, plan));
     }
     if (!changed && !asksForTotals(message)) lines.push(explainNoChange(message, plan));
   } else {
@@ -291,21 +326,24 @@ export function buildChatReply({ message, plan, previous }) {
   // les totaux que si la personne les demande (ou si rien n'a bougé).
   if (!changed || asksForTotals(message)) lines.push(summaryLine(stats));
   if ((stats.reusedRoles || 0) + (stats.reusedChannels || 0) > 0) {
-    lines.push(`Je garde les ${stats.reusedRoles || 0} rôle(s) et ${stats.reusedChannels || 0} salon(s) déjà présents sur ton serveur, sans doublon.`);
+    const roles = Number(stats.reusedRoles || 0);
+    const channels = Number(stats.reusedChannels || 0);
+    lines.push(`Je réutilise ${countPhrase(roles, 'rôle')} et ${countPhrase(channels, 'salon')} déjà présents sur ton serveur, sans créer de doublon.`);
   }
-  return lines.join('\n\n');
+  if (changed) lines.push(HINT);
+  return [changed ? opener(message) : '', ...lines].filter(Boolean).join('\n\n');
 }
 
 export function buildChatIntro(plan) {
   const stats = plan?.stats || {};
   const theme = plan?.theme?.label || 'Communauté';
   const existing = plan?.existing || {};
-  const parts = [`Salut ! Base « ${theme} » prête.`];
+  const parts = [`Salut ! J’ai préparé une base « ${theme} » pour ton serveur.`];
   if (existing.channels || existing.roles) {
     const when = existing.syncedAt ? ` (synchro du ${String(existing.syncedAt).slice(0, 10)})` : '';
-    parts.push(`Sur ton serveur Discord${when} : ${existing.channels || 0} salon(s) et ${existing.roles || 0} rôle(s) seront réutilisés, pas dupliqués.`);
+    parts.push(`Sur ton serveur Discord${when}, ${countPhrase(Number(existing.channels || 0), 'salon')} et ${countPhrase(Number(existing.roles || 0), 'rôle')} seront réutilisés au lieu d’être dupliqués.`);
   }
   parts.push(summaryLine(stats));
-  parts.push('Écris ce que tu veux changer : « 30 salons », « ajoute 4 vocaux », « thème anime »…');
+  parts.push('Dis-moi ce que tu veux changer : « 30 salons », « ajoute 4 vocaux » ou « thème anime ».');
   return parts.join('\n\n');
 }
