@@ -13,7 +13,7 @@ const APP_CHANGELOG = [
     title: 'Serveurs séparés, 35 automatisations et stats en direct',
     items: [
       'Nouvel onglet « Codage » : un espace pour écrire ton propre JavaScript, avec quatre façons (commande slash, message surveillé, événement du serveur, tâche répétée), sans passer par les automatisations ni par l’éditeur visuel.',
-      'Codage : le bouton « Vérifier le code » affiche la liste des erreurs avec leur numéro de ligne, et l’assistant codage écrit le script à ta place — il demande le salon, le rôle ou l’identifiant du serveur quand il lui manque une info.',
+      'Codage : le bouton « Vérifier le code » affiche la liste des erreurs avec leur numéro de ligne, et l’assistant codage écrit le script à ta place — même sans clé IA : il reconnaît l’action demandée (ban, mute, rôle, sondage, ticket, concours, rappel…), le salon, le rôle et la durée.',
       'Nouvel onglet « Serveurs » : chaque serveur Discord se choisit au même endroit, et les commandes restent propres à ce serveur.',
       'Les listes « Actions prêtes à l’emploi » et « Automatisations prêtes à l’emploi » sont repliées : tes blocs déjà en place sont visibles tout de suite, sans faire défiler.',
       '35 automatisations prêtes à configurer (accueil, autorole, niveaux, tickets, modération, anti-spam, anti-raid, bouclier anti-bots, réparation, logs, rappels).',

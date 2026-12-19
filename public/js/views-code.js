@@ -429,7 +429,7 @@ onForm('code-ai', async (form, formData) => {
     entry.check = result.check || null;
     entry.source = result.source || '';
     if (result.source === 'local') {
-      entry.chat.push({ role: 'assistant', text: 'Réponse du mode local (sans IA) : ajoute une clé IA dans les réglages pour des scripts sur mesure.' });
+      entry.chat.push({ role: 'assistant', text: 'Écrit sans IA (mode local). Une clé IA dans les réglages permet des scripts encore plus personnalisés.' });
     }
   } catch (error) {
     entry.chat.push({ role: 'assistant', text: `Je n’ai pas pu répondre : ${error.message}` });

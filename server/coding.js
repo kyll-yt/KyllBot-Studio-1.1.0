@@ -333,145 +333,517 @@ export function parseCodingReply(raw, fallbackCode = '') {
   };
 }
 
-// Repli sans IA : le script est construit à partir de mots-clés, et les
-// informations manquantes deviennent des questions.
-const STOPWORDS = new Set(['le', 'la', 'les', 'un', 'une', 'des', 'de', 'du', 'mon', 'mes', 'ton', 'tes', 'son', 'ses', 'dans', 'pour', 'avec', 'qui', 'que', 'quoi', 'est', 'sur', 'pas', 'plus', 'aux', 'et', 'ou']);
-const LOCAL_RECIPES = [
-  {
-    test: /bienvenue|accueil|arriv/,
-    event: 'guildMemberAdd',
-    code: (salon) => `module.exports = {
-  event: 'guildMemberAdd',
-  async execute({ member }) {
-    const salon = member.guild.channels.cache.find((c) => c.name === '${salon}');
-    if (!salon) return;
-    await salon.send(\`Bienvenue \${member} sur \${member.guild.name} ! 🎉\`);
-  },
-};`,
-    needs: ['salon'],
-    reply: 'Le script souhaite la bienvenue aux nouveaux membres dans le salon indiqué.',
-  },
-  {
-    test: /au revoir|départ|depart|quitte/,
-    event: 'guildMemberRemove',
-    code: (salon) => `module.exports = {
-  event: 'guildMemberRemove',
-  async execute({ member }) {
-    const salon = member.guild.channels.cache.find((c) => c.name === '${salon}');
-    if (!salon) return;
-    await salon.send(\`\${member.user.username} a quitté le serveur.\`);
-  },
-};`,
-    needs: ['salon'],
-    reply: 'Le script prévient le serveur quand un membre part.',
-  },
-  {
-    test: /r[oô]le|grade/,
-    code: (role) => `module.exports = {
-  data: { name: 'donner-role', description: 'Ajoute le rôle ${role} à la personne.' },
-  async execute({ interaction, guild }) {
-    const role = guild.roles.cache.find((r) => r.name.toLowerCase() === '${role}'.toLowerCase());
-    if (!role) return interaction.reply({ content: 'Rôle introuvable.', ephemeral: true });
-    await interaction.member.roles.add(role);
-    await interaction.reply({ content: 'Rôle ajouté !', ephemeral: true });
-  },
-};`,
-    needs: ['role'],
-    reply: 'Le script ajoute le rôle demandé à la personne qui lance la commande.',
-  },
-  {
-    test: /r[eè]gle|embed/,
-    code: (salon) => `module.exports = {
-  data: { name: 'regles', description: 'Rappelle les règles du serveur.' },
-  async execute({ interaction, guild }) {
-    const salon = guild.channels.cache.find((c) => c.name === '${salon}') || interaction.channel;
-    await salon.send({
-      embeds: [{
-        title: '📜 Règles du serveur',
-        description: '1. Respecte tout le monde.\\n2. Pas de spam ni de publicité.\\n3. Amuse-toi bien !',
-        color: 0x7c5cff,
-      }],
-    });
-    await interaction.reply({ content: 'Règles envoyées !', ephemeral: true });
-  },
-};`,
-    needs: ['salon'],
-    reply: 'Le script envoie un embed avec les règles dans le salon indiqué.',
-  },
-  {
-    test: /sondage|vote/,
-    code: (salon) => `module.exports = {
-  data: { name: 'sondage', description: 'Crée un sondage oui / non.' },
-  async execute({ interaction, guild }) {
-    const question = interaction.options.getString('question');
-    const salon = guild.channels.cache.find((c) => c.name === '${salon}') || interaction.channel;
-    const message = await salon.send(\`📊 \${question}\`);
-    await message.react('✅');
-    await message.react('❌');
-    await interaction.reply({ content: 'Sondage envoyé !', ephemeral: true });
-  },
-};`,
-    needs: ['salon'],
-    reply: 'Le script envoie un sondage avec les réactions ✅ et ❌.',
-  },
-  {
-    test: /compte|compteur|statistique|stats/,
-    code: () => `module.exports = {
-  every: 30,
-  async execute({ guild, log }) {
-    const salon = guild.channels.cache.find((c) => c.name === 'statistiques');
-    if (!salon) return log('Salon statistiques introuvable.');
-    await salon.send(\`👥 \${guild.memberCount} membres sur \${guild.name}.\`);
-  },
-};`,
-    needs: [],
-    reply: 'Le script publie le nombre de membres toutes les 30 minutes.',
-  },
+// ---------------------------------------------------------------------------
+// Repli sans IA : le script est composé à partir de la demande (verbes, salon,
+// rôle, durée, texte cité). Aucune clé IA n'est nécessaire.
+// ---------------------------------------------------------------------------
+
+const STOPWORDS = new Set([
+  'le', 'la', 'les', 'un', 'une', 'des', 'de', 'du', 'mon', 'mes', 'ton', 'tes', 'son', 'ses',
+  'dans', 'pour', 'avec', 'qui', 'que', 'quoi', 'est', 'sur', 'pas', 'plus', 'aux', 'et', 'ou',
+  'ce', 'cette', 'nos', 'vos', 'leur', 'leurs', 'au', 'en', 'il', 'elle', 'on', 'je', 'tu',
+  'nous', 'vous', 'me', 'te', 'se', 'y', 'a', 'à', 'd', 'l', 's', 't', 'qu', 'slash',
+  'nom', 'salon', 'rôle', 'role', 'commande', 'bot', 'script', 'serveur',
+]);
+
+const QUOTED = /[«"“']([^»"”']{2,160})[»"”']/;
+
+function pickWord(text, patterns) {
+  for (const pattern of patterns) {
+    const global = new RegExp(pattern.source, pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`);
+    for (const match of text.matchAll(global)) {
+      const word = match[1] ? match[1].replace(/^#/, '').trim() : '';
+      if (word && !STOPWORDS.has(word.toLowerCase())) return word;
+    }
+  }
+  return '';
+}
+
+export function parseCodingRequest(raw, answers = {}) {
+  const text = String(raw || '');
+  // Le texte entre guillemets est le contenu du message, pas une consigne :
+  // on le retire avant de chercher les intentions.
+  const lower = text.replace(/[«"“'][^»"”']*[»"”']/g, ' ').toLowerCase();
+  const answer = (key) => String((answers || {})[key] || '').trim();
+
+  const slashName = (text.match(/\/([a-z0-9_-]{1,32})/i) || [])[1] || '';
+  const commandName = (slashName && slashName.toLowerCase() !== 'slash' ? slashName : '')
+    || pickWord(text, [/\bcommande\s+(?:slash\s+)?([a-z0-9_-]{1,32})/i]);
+  const salon = answer('salon') || pickWord(text, [
+    /\bsalon\s+#?([a-z0-9_-]{2,32})/i,
+    /\bdans\s+#([a-z0-9_-]{2,32})/i,
+    /\bchannel\s+#?([a-z0-9_-]{2,32})/i,
+  ]);
+  const role = answer('role') || pickWord(text, [
+    /\br[oô]le\s+(?:de\s+|du\s+|des\s+|d['’])?([a-z0-9_-]{2,32})/i,
+    /\bgrade\s+(?:de\s+)?([a-z0-9_-]{2,32})/i,
+  ]);
+  const quoted = (text.match(QUOTED) || [])[1] || '';
+
+  let ms = 0;
+  const duration = text.match(/(\d+)\s*(minutes?|mins?|heures?|h|jours?|j)\b/i);
+  if (duration) {
+    const unit = duration[2].toLowerCase();
+    ms = Number(duration[1]) * (unit.startsWith('j') ? 86400000 : unit.startsWith('h') ? 3600000 : 60000);
+  }
+
+  let every = 0;
+  const interval = lower.match(/(?:toutes?\s+les|tous\s+les|chaque)\s+(\d+)\s*(minutes?|heures?|h)\b/);
+  if (interval) every = Number(interval[1]) * (interval[2].startsWith('h') ? 60 : 1);
+  else if (/\btous les jours\b|\bchaque jour\b|\bquotidien/.test(lower)) every = 1440;
+  else if (/\bchaque heure\b|\btoutes les heures\b|\bhoraire\b/.test(lower)) every = 60;
+
+  let event = '';
+  if (/arriv|rejoint|nouveau membre|bienvenue|accueil/.test(lower)) event = 'guildMemberAdd';
+  else if (/d[ée]part|quitte|au revoir|parti/.test(lower)) event = 'guildMemberRemove';
+  else if (/supprim[^\s]*\s*(?:un\s+)?message|message\s+supprim/.test(lower)) event = 'messageDelete';
+  else if (/modifi[^\s]*\s*(?:un\s+)?message|message\s+modifi|édit/.test(lower)) event = 'messageUpdate';
+  else if (/vocal|voice/.test(lower)) event = 'voiceStateUpdate';
+
+  const keyword = pickWord(text, [/\b(?:dit|écrit|envoie|tape|contient|commence par)\s+(?:le mot\s+)?["«]?([a-z0-9_-]{2,32})/i]) || quoted;
+  const answerText = pickWord(text, [/\br[ée]pond(?:s|re)?\s+(?:avec\s+|par\s+|juste\s+)?["«]?([^"»]{2,60})/i]) || quoted;
+  const emoji = (text.match(/\p{Extended_Pictographic}/u) || [])[0] || '✅';
+
+  return { text, lower, commandName, salon, role, quoted, answerText, emoji, ms, every, event, keyword };
+}
+
+// Une intention = un verbe repéré dans la demande.
+const ACTION_TESTS = [
+  ['ping', /\bping\b|\blatence\b/],
+  ['avatar', /\bavatar\b|\bphoto de profil\b|\bpdp\b/],
+  ['info', /\bqui est\b|\binfos?\b|\bfiche\b|\bprofil complet\b/],
+  ['welcome', /\bbienvenue\b|\baccueil|\bsouhaite(?:r)? la bienvenue/],
+  ['leave', /\bau revoir\b|\bd[ée]part\b|\bquitte\b/],
+  ['poll', /\bsondage\b|\bvote\b/],
+  ['rules', /\br[eè]gles?\b/],
+  ['embed', /\bembed\b/],
+  ['help', /\bhelp\b|\baide\b|\bliste des commandes\b/],
+  ['uptime', /\buptime\b|\bstatut du bot\b|\bdepuis quand\b/],
+  ['warn', /\baverti|\bwarn\b/],
+  ['notify', /\bpr[ée]vien|\bpr[ée]venir|\bnotifi|\bpr[ée]venu/],
+  ['announce', /\bannonce\b|\bcommuniqu/],
+  ['ticket', /\bticket\b|\bsupport\b/],
+  ['giveaway', /\bconcours\b|\bgiveaway\b/],
+  ['counter', /\bcompteur\b|\bnombre de membres\b|\bstatistiques?\b|\bstats\b/],
+  ['reminder', /\brappel|\bme rappeler\b/],
+  ['ban', /\bban(?:nir|ni)?\b/],
+  ['kick', /\bkick\b|\bexpuls/],
+  ['mute', /\bmute\b|\btimeout\b|\bexclu(?:re|sion)?\b|\bmuet\b/],
+  ['dm', /\bmp\b|\bmessage priv[ée]\b|\bpriv[ée]\b|\bdm\b/],
+  ['purge', /\bpurge\b|\bclear\b|\bsupprime(?:r)? les messages\b|\bnettoy/],
+  ['button', /\bbouton\b|\bbutton\b/],
+  ['role', /\br[oô]le\b|\bgrade\b/],
+  ['react', /\br[ée]action|\breact\b|\br[ée]agi/],
+  ['say', /\bdis\b|\br[ée]p[èe]te\b|\br[ée]p[ée]ter\b|\brenvoie\b/],
+  ['reply', /\br[ée]pond/],
 ];
 
+const tpl = (parts) => '`' + parts.join('') + '`';
+const v = (expr) => '${' + expr + '}';
+const js = (value) => JSON.stringify(String(value ?? ''));
+
+// Discord n'accepte que des minuscules sans accent pour le nom d'une commande.
+const commandSlug = (value) => String(value || '')
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase()
+  .replace(/[^a-z0-9_-]+/g, '-')
+  .replace(/^-+|-+$/g, '')
+  .slice(0, 32) || 'script';
+
+function dataLiteral({ name, description, options }) {
+  const lines = ['  data: {', `    name: ${js(name)},`, `    description: ${js(description)},`];
+  if (options.length) {
+    lines.push('    options: [');
+    for (const option of options) {
+      lines.push(`      { name: ${js(option.name)}, description: ${js(option.description)}, type: ${option.type}${option.required ? ', required: true' : ''} },`);
+    }
+    lines.push('    ],');
+  }
+  lines.push('  },');
+  return lines.join('\n');
+}
+
+function composeLocalScript(facts, mode) {
+  const { lower } = facts;
+  const actions = new Set(ACTION_TESTS.filter(([, test]) => test.test(lower)).map(([key]) => key));
+  const steps = [];
+  const options = [];
+  const needs = [];
+  const declared = new Set();
+  let usesSalon = false;
+
+  // Deux actions peuvent créer la même variable : on numérote la seconde.
+  const uniq = (base) => {
+    let name = base;
+    let index = 2;
+    while (declared.has(name)) name = `${base}${index++}`;
+    declared.add(name);
+    return name;
+  };
+
+  const salonName = facts.salon || 'general';
+  const author = mode === 'slash' ? 'interaction.user' : mode === 'message' ? 'message.author' : mode === 'event' ? 'member?.user' : 'client.user';
+  const guildName = 'guild?.name || "le serveur"';
+
+  const salonDecl = () => {
+    usesSalon = true;
+    if (mode === 'slash') return `const salon = guild.channels.cache.find((c) => c.name === ${js(salonName)}) || interaction.channel;`;
+    if (mode === 'message') return `const salon = message.guild.channels.cache.find((c) => c.name === ${js(salonName)}) || message.channel;`;
+    return `const salon = guild.channels.cache.find((c) => c.name === ${js(salonName)}) || channel;\nif (!salon) return log(${js(`Salon « ${salonName} » introuvable.`)});`;
+  };
+
+  const replyTo = (expr) => {
+    if (mode === 'slash') return `await interaction.reply({ content: ${expr}, ephemeral: true });`;
+    if (mode === 'message') return `await message.reply(${expr});`;
+    return `await salon.send(${expr});`;
+  };
+
+  const add = (describe, lines) => steps.push({ describe, lines });
+
+  // Actions qui répondent déjà : inutile d'ajouter une réponse générique.
+  const ANSWERING = ['help', 'uptime', 'ping', 'avatar', 'info', 'poll', 'say', 'counter', 'rules', 'embed', 'announce', 'giveaway', 'warn', 'ticket'];
+  const SENDING = ['welcome', 'leave', 'announce', 'embed', 'poll', 'giveaway', 'rules', 'counter', 'ticket'];
+
+  if (actions.has('ping')) {
+    add('répond « pong » avec la latence du bot', [replyTo(tpl(['🏓 Pong ! Latence : ', v('client.ws.ping'), ' ms']))]);
+  }
+
+  if (actions.has('avatar')) {
+    const target = mode === 'slash' ? 'interaction.options.getUser("membre") || interaction.user' : mode === 'message' ? 'message.mentions.users.first() || message.author' : author;
+    const send = mode === 'slash' ? 'await interaction.reply' : mode === 'message' ? 'await message.reply' : 'await salon.send';
+    if (mode === 'slash') options.push({ name: 'membre', description: 'Quel membre ? (toi par défaut)', type: 6 });
+    const cible = uniq('cible');
+    const image = uniq('image');
+    add('affiche la photo de profil', [
+      `const ${cible} = ${target};`,
+      `const ${image} = ${cible}.displayAvatarURL({ size: 512 });`,
+      `${send}({ embeds: [{ title: ${tpl(['Avatar de ', v(`${cible}.username`)])}, image: { url: ${image} }, color: 0x7c5cff }] });`,
+    ]);
+  }
+
+  if (actions.has('info')) {
+    const target = mode === 'slash' ? 'interaction.options.getUser("membre") || interaction.user' : mode === 'message' ? 'message.mentions.users.first() || message.author' : author;
+    const send = mode === 'slash' ? 'await interaction.reply' : mode === 'message' ? 'await message.reply' : 'await salon.send';
+    if (mode === 'slash') options.push({ name: 'membre', description: 'Quel membre ? (toi par défaut)', type: 6 });
+    const cible = uniq('cible');
+    add('affiche la fiche d’un membre', [
+      `const ${cible} = ${target};`,
+      `${send}({ embeds: [{ title: ${tpl(['Fiche de ', v(`${cible}.username`)])}, description: ${tpl(['Compte créé le ', v(`${cible}.createdAt.toLocaleDateString("fr-FR")`), '.'])}, color: 0x7c5cff }] });`,
+    ]);
+  }
+
+  if (actions.has('welcome')) {
+    if (mode === 'event') {
+      add('souhaite la bienvenue aux nouveaux membres', [
+        `await salon.send(${tpl(['👋 Bienvenue ', v('member'), ' sur **', v(guildName), '** ! Pense à lire les règles.'])});`,
+      ]);
+    } else {
+      add('souhaite la bienvenue', [replyTo(tpl(['👋 Bienvenue ', v(author), ' !']))]);
+    }
+  }
+
+  if (actions.has('leave')) {
+    if (mode === 'event') {
+      add('prévient quand un membre part', [
+        `await salon.send(${tpl(['😢 ', v('member?.user.username || "Un membre"'), ' a quitté le serveur.'])});`,
+      ]);
+    } else {
+      add('prévient quand un membre part', [replyTo(tpl(['😢 ', v(author), ' a quitté le serveur.']))]);
+    }
+  }
+
+  if (actions.has('poll')) {
+    options.push({ name: 'question', description: 'La question du sondage', type: 3, required: true });
+    const question = mode === 'slash'
+      ? 'interaction.options.getString("question")'
+      : mode === 'message'
+        ? 'message.content.slice(message.content.indexOf(" ") + 1)'
+        : js(facts.quoted || 'Sondage');
+    const message = uniq('message');
+    add('lance un sondage oui / non avec les réactions ✅ et ❌', [
+      `const question = ${question};`,
+      `const ${message} = await salon.send(${tpl(['📊 ', v('question || "Sondage"')])});`,
+      `await ${message}.react('✅');`,
+      `await ${message}.react('❌');`,
+      mode === 'slash' ? `await interaction.reply({ content: 'Sondage envoyé !', ephemeral: true });` : '',
+    ].filter(Boolean));
+  }
+
+  if (actions.has('rules')) {
+    add('envoie les règles du serveur en embed', [
+      `await salon.send({ embeds: [{ title: '📜 Règles du serveur', description: ${js('1. Respecte tout le monde.\n2. Pas de spam ni de publicité.\n3. Amuse-toi bien !')}, color: 0x7c5cff }] });`,
+      mode === 'slash' ? `await interaction.reply({ content: 'Règles envoyées !', ephemeral: true });` : '',
+    ].filter(Boolean));
+  }
+
+  if (actions.has('embed') && !actions.has('rules')) {
+    add('envoie un embed', [
+      `await salon.send({ embeds: [{ description: ${js(facts.quoted || 'Écris ici le texte de ton embed.')}, color: 0x7c5cff }] });`,
+      mode === 'slash' ? `await interaction.reply({ content: 'Embed envoyé !', ephemeral: true });` : '',
+    ].filter(Boolean));
+  }
+
+  if (actions.has('help')) {
+    add('liste les commandes du bot', [
+      replyTo(js('Voici mes commandes : /ping, /avatar, /sondage, /role, /help.')),
+    ]);
+  }
+
+  if (actions.has('uptime')) {
+    add('affiche depuis combien de temps le bot tourne', [
+      replyTo(tpl(['⏱️ En ligne depuis ', v('Math.floor((client.uptime || 0) / 60000)'), ' minutes.'])),
+    ]);
+  }
+
+  if (actions.has('warn') && mode === 'slash') {
+    options.push({ name: 'membre', description: 'Qui avertir ?', type: 6, required: true });
+    options.push({ name: 'raison', description: 'Pourquoi ?', type: 3 });
+    add('avertit un membre', [
+      `const membre = interaction.options.getMember("membre");`,
+      `if (!membre) return interaction.reply({ content: 'Choisis un membre du serveur.', ephemeral: true });`,
+      `const raison = interaction.options.getString("raison") || 'Aucune raison donnée.';`,
+      `await membre.send(${tpl(['⚠️ Tu as reçu un avertissement : ', v('raison')])}).catch(() => {});`,
+      `await interaction.reply({ content: ${tpl(['⚠️ ', v('membre.user.tag'), ' a été averti.'])}, ephemeral: true });`,
+    ]);
+  }
+
+  if (actions.has('notify') && !actions.has('warn') && !SENDING.some((key) => actions.has(key))) {
+    add('prévient dans le salon', [
+      `await salon.send(${js(facts.quoted || 'Un événement vient d’arriver sur le serveur.')});`,
+    ]);
+  }
+
+  if (actions.has('announce')) {
+    add('publie une annonce dans le salon', [
+      `await salon.send({ content: ${js(facts.quoted || 'Voici une annonce importante !')} });`,
+      mode === 'slash' ? `await interaction.reply({ content: 'Annonce publiée !', ephemeral: true });` : '',
+    ].filter(Boolean));
+  }
+
+  if (actions.has('ticket')) {
+    const fil = uniq('fil');
+    add('ouvre un ticket privé avec la personne', [
+      `const ${fil} = await interaction.channel.threads.create({ name: ${tpl(['ticket-', v('interaction.user.username')])}, autoArchiveDuration: 1440 });`,
+      `await ${fil}.members.add(interaction.user.id);`,
+      `await interaction.reply({ content: ${tpl(['🎫 Ton ticket est ouvert : ', v(fil)])}, ephemeral: true });`,
+    ]);
+  }
+
+  if (actions.has('giveaway')) {
+    options.push({ name: 'prix', description: 'Ce qu’on peut gagner', type: 3, required: true });
+    const message = uniq('message');
+    add('lance un concours avec la réaction 🎉', [
+      `const prix = ${mode === 'slash' ? 'interaction.options.getString("prix")' : js(facts.quoted || 'un cadeau')};`,
+      `const ${message} = await salon.send(${tpl(['🎉 **Concours !** Réagis avec 🎉 pour participer. Prix : ', v('prix')])});`,
+      `await ${message}.react('🎉');`,
+      mode === 'slash' ? `await interaction.reply({ content: 'Concours lancé !', ephemeral: true });` : '',
+    ].filter(Boolean));
+  }
+
+  if (actions.has('counter')) {
+    const text = tpl(['👥 ', v('guild.memberCount'), ' membres sur **', v('guild.name'), '**']);
+    if (mode === 'task') add('publie le nombre de membres à intervalle régulier', [`await salon.send(${text});`]);
+    else add('affiche le nombre de membres du serveur', [replyTo(text)]);
+  }
+
+  if (actions.has('reminder')) {
+    const minutes = Math.max(1, Math.round((facts.ms || 600000) / 60000));
+    if (mode === 'slash') options.push({ name: 'minutes', description: 'Dans combien de minutes ?', type: 4 });
+    const delay = uniq('minutes');
+    add(`pose un rappel (${minutes} minutes)`, [
+      `const ${delay} = ${mode === 'slash' ? `interaction.options.getInteger("minutes")` : minutes} || ${minutes};`,
+      mode === 'slash' ? `await interaction.reply({ content: ${tpl(['⏰ Je te rappelle dans ', v(delay), ' minutes.'])}, ephemeral: true });` : '',
+      `setTimeout(() => {`,
+      mode === 'slash'
+        ? `  interaction.followUp(${tpl(['⏰ C’est l’heure ! (', v(delay), ' minutes écoulées)'])}).catch(() => {});`
+        : mode === 'message'
+          ? `  message.channel.send(${tpl(['⏰ Rappel : ', v(delay), ' minutes écoulées !'])}).catch(() => {});`
+          : `  salon.send(${tpl(['⏰ Rappel : ', v(delay), ' minutes écoulées !'])}).catch(() => {});`,
+      `}, ${delay} * 60000);`,
+    ].filter(Boolean));
+  }
+
+  if (actions.has('ban')) {
+    options.push({ name: 'membre', description: 'Qui bannir ?', type: 6, required: true });
+    add('bannit un membre', [
+      `const membre = interaction.options.getMember("membre");`,
+      `if (!membre) return interaction.reply({ content: 'Choisis un membre du serveur.', ephemeral: true });`,
+      `await membre.ban({ reason: ${tpl(['Banni par ', v('interaction.user.tag')])} });`,
+      `await interaction.reply({ content: ${tpl(['🔨 ', v('membre.user.tag'), ' a été banni.'])}, ephemeral: true });`,
+    ]);
+  }
+
+  if (actions.has('kick')) {
+    options.push({ name: 'membre', description: 'Qui expulser ?', type: 6, required: true });
+    add('expulse un membre', [
+      `const membre = interaction.options.getMember("membre");`,
+      `if (!membre) return interaction.reply({ content: 'Choisis un membre du serveur.', ephemeral: true });`,
+      `await membre.kick(${js('Expulsé par la commande du bot.')});`,
+      `await interaction.reply({ content: ${tpl(['👢 ', v('membre.user.tag'), ' a été expulsé.'])}, ephemeral: true });`,
+    ]);
+  }
+
+  if (actions.has('mute')) {
+    const minutes = Math.max(1, Math.round((facts.ms || 600000) / 60000));
+    options.push({ name: 'membre', description: 'Qui rendre muet ?', type: 6, required: true });
+    add(`rend un membre muet ${minutes} minutes`, [
+      `const membre = interaction.options.getMember("membre");`,
+      `if (!membre) return interaction.reply({ content: 'Choisis un membre du serveur.', ephemeral: true });`,
+      `await membre.timeout(${minutes} * 60000, ${js('Exclusion temporaire demandée par la commande.')});`,
+      `await interaction.reply({ content: ${tpl(['🔇 ', v('membre.user.tag'), ` est muet pendant ${minutes} minutes.`])}, ephemeral: true });`,
+    ]);
+  }
+
+  if (actions.has('dm')) {
+    options.push({ name: 'membre', description: 'Qui prévenir en message privé ?', type: 6 });
+    add('envoie un message privé', [
+      `const membre = interaction.options.getMember("membre") || interaction.member;`,
+      `try {`,
+      `  await membre.send(${js(facts.quoted || 'Coucou ! Message envoyé par le bot.')});`,
+      `  await interaction.reply({ content: 'Message privé envoyé !', ephemeral: true });`,
+      `} catch {`,
+      `  await interaction.reply({ content: 'Impossible d’envoyer un MP à cette personne.', ephemeral: true });`,
+      `}`,
+    ]);
+  }
+
+  if (actions.has('purge')) {
+    options.push({ name: 'nombre', description: 'Combien de messages supprimer ?', type: 4 });
+    add('supprime des messages du salon', [
+      `const nombre = interaction.options.getInteger("nombre") || 10;`,
+      `await interaction.channel.bulkDelete(nombre, true);`,
+      `await interaction.reply({ content: ${tpl(['🧹 ', v('nombre'), ' messages supprimés.'])}, ephemeral: true });`,
+    ]);
+  }
+
+  if (actions.has('button') && facts.role) {
+    add(`envoie un panneau avec un bouton pour le rôle ${facts.role}`, [
+      `await salon.send({`,
+      `  content: 'Clique sur le bouton pour obtenir le rôle !',`,
+      `  components: [{ type: 1, components: [{ type: 2, style: 3, label: ${js(facts.role)}, custom_id: ${js(`role:${facts.role}`)} }] }],`,
+      `});`,
+      mode === 'slash' ? `await interaction.reply({ content: 'Panneau envoyé !', ephemeral: true });` : '',
+    ].filter(Boolean));
+  } else if (actions.has('role')) {
+    if (!facts.role) {
+      needs.push('role');
+    } else {
+      const target = mode === 'slash'
+        ? 'interaction.options.getMember("membre") || interaction.member'
+        : mode === 'message'
+          ? 'message.member'
+          : mode === 'event'
+            ? 'member'
+            : 'guild.members.me';
+      if (mode === 'slash') options.push({ name: 'membre', description: 'À qui donner le rôle ? (toi par défaut)', type: 6 });
+      const missingRole = js(`Rôle « ${facts.role} » introuvable.`);
+      const doneRole = js(`Rôle « ${facts.role} » ajouté !`);
+      const membre = uniq('membre');
+      const roleVar = uniq('role');
+      add(`donne le rôle ${facts.role}`, [
+        `const ${membre} = ${target};`,
+        `const ${roleVar} = guild.roles.cache.find((r) => r.name.toLowerCase() === ${js(facts.role.toLowerCase())});`,
+        mode === 'slash'
+          ? `if (!${roleVar}) return interaction.reply({ content: ${missingRole}, ephemeral: true });`
+          : mode === 'message'
+            ? `if (!${roleVar}) return message.reply(${missingRole});`
+            : `if (!${roleVar}) return log(${missingRole});`,
+        `await ${membre}.roles.add(${roleVar});`,
+        mode === 'slash'
+          ? `await interaction.reply({ content: ${doneRole}, ephemeral: true });`
+          : mode === 'message'
+            ? `await message.reply(${doneRole});`
+            : `await salon.send(${doneRole});`,
+      ]);
+    }
+  }
+
+  if (actions.has('react') && !actions.has('poll') && !actions.has('giveaway')) {
+    if (mode === 'message') {
+      add(`ajoute la réaction ${facts.emoji} au message`, [`await message.react(${js(facts.emoji)});`]);
+    } else {
+      const message = uniq('message');
+      add(`ajoute la réaction ${facts.emoji} au message`, [
+        `const ${message} = await salon.send(${js(facts.quoted || 'Réagis à ce message !')});`,
+        `await ${message}.react(${js(facts.emoji)});`,
+      ]);
+    }
+  }
+
+  if (actions.has('say')) {
+    if (mode === 'slash') {
+      options.push({ name: 'texte', description: 'Ce que le bot doit répéter', type: 3, required: true });
+      add('répète le texte donné', [`await interaction.reply({ content: interaction.options.getString("texte") });`]);
+    } else if (mode === 'message') {
+      add('répète le message', [`await message.reply(message.content);`]);
+    } else {
+      add('publie un message', [`await salon.send(${js(facts.quoted || 'Message du bot.')});`]);
+    }
+  }
+
+  if (actions.has('reply') && !ANSWERING.some((key) => actions.has(key))) {
+    const text = facts.answerText || facts.quoted || 'Coucou !';
+    add('répond avec le texte demandé', [replyTo(js(text.replace(/[.!?]+$/, '').trim() || 'Coucou !'))]);
+  }
+
+  if (!steps.length) {
+    if (mode === 'task') {
+      add('publie un message à intervalle régulier', [`await salon.send(${js(facts.quoted || 'Le bot est toujours là !')});`]);
+    } else if (mode === 'event') {
+      add('réagit à un événement du serveur', [`await salon.send(${js(facts.quoted || 'Un événement vient d’arriver sur le serveur.')});`]);
+    } else {
+      add('répond avec un message', [replyTo(js(facts.quoted || 'Coucou ! Le bot te répond.'))]);
+    }
+  }
+
+  const uniqueOptions = options.filter((option, index) => options.findIndex((other) => other.name === option.name) === index);
+  const description = steps.map((step) => step.describe).join(', ').slice(0, 96);
+  const name = commandSlug(facts.commandName);
+  const head = mode === 'slash'
+    ? `module.exports = {\n${dataLiteral({ name, description: description.charAt(0).toUpperCase() + description.slice(1) + '.', options: uniqueOptions })}\n  async execute({ interaction, guild, client }) {`
+    : mode === 'message'
+      ? `module.exports = {\n  match: ${js(facts.keyword || 'bonjour')},\n  async execute({ message, guild, client }) {`
+      : mode === 'event'
+        ? `module.exports = {\n  event: ${js(facts.event || 'guildMemberAdd')},\n  async execute({ member, message, guild, client, channel, log }) {`
+        : `module.exports = {\n  every: ${facts.every || 30},\n  async execute({ client, guild, channel, log }) {`;
+
+  const body = [];
+  const touchesSalon = steps.some((step) => step.lines.some((line) => /(^|[^.\w])salon\./.test(line)));
+  if (touchesSalon || usesSalon) body.push(...salonDecl().split('\n'));
+  for (const step of steps) body.push(...step.lines);
+  const code = [head, ...body.map((line) => `    ${line}`), '  },', '};'].join('\n');
+
+  return { code, description, needs, steps: steps.map((step) => step.describe) };
+}
+
 export function localCodingReply({ script = {}, message = '', answers = {}, history = [] } = {}) {
+  const meta = scriptMode(script.mode);
   // Les réponses arrivent souvent dans un second message : on relit la demande
-  // précédente pour retrouver le modèle visé.
+  // précédente pour retrouver ce qui était visé.
   const previous = (Array.isArray(history) ? history : [])
     .filter((entry) => entry?.role !== 'assistant')
     .map((entry) => String(entry?.text || ''))
     .join(' ');
-  const flat = `${previous} ${String(message || '')}`.toLowerCase();
-  const meta = scriptMode(script.mode);
-  const recipe = LOCAL_RECIPES.find((entry) => entry.test.test(flat)) || null;
-  if (!recipe) {
-    return {
-      reply: `Je n’ai pas de modèle exact pour cette demande. Je te laisse le modèle « ${meta.label} » : décris ce que le bot doit faire et je le complète, ou demande-moi un exemple (bienvenue, rôle, sondage, statistiques).`,
-      questions: [],
-      code: script.code || meta.starter,
-      source: 'local',
-    };
-  }
-  // Si le nom du salon ou du rôle est déjà dans la phrase, inutile de le redemander.
-  const guessed = {};
-  const salonMatch = flat.match(/salon\s+#?([a-z0-9_-]{2,32})/) || flat.match(/dans\s+#([a-z0-9_-]{2,32})/);
-  if (salonMatch && !STOPWORDS.has(salonMatch[1])) guessed.salon = salonMatch[1];
-  const roleMatch = flat.match(/r[oô]le\s+(?:de\s+|du\s+|des\s+|d['’])?([a-z0-9_-]{2,32})/);
-  if (roleMatch && !STOPWORDS.has(roleMatch[1])) guessed.role = roleMatch[1];
-  const filled = { ...guessed, ...Object.fromEntries(Object.entries(answers).filter(([, value]) => String(value || '').trim())) };
-  const missing = recipe.needs.filter((key) => !String(filled[key] || '').trim());
-  if (missing.length) {
+  const facts = parseCodingRequest(`${previous} ${String(message || '')}`.trim(), answers);
+  const composed = composeLocalScript(facts, script.mode || 'slash');
+
+  if (composed.needs.length) {
     const labels = {
-      salon: { key: 'salon', label: 'Nom du salon (sans #)', placeholder: 'bienvenue' },
-      role: { key: 'role', label: 'Nom exact du rôle', placeholder: 'Membre' },
+      role: { key: 'role', label: 'Nom exact du rôle à donner', placeholder: 'Membre' },
     };
     return {
-      reply: `Presque : il me manque ${missing.length > 1 ? 'deux informations' : 'une information'} pour écrire le script complet.`,
-      questions: missing.map((key) => labels[key] || { key, label: key, placeholder: '' }),
+      reply: 'Il me manque juste le nom du rôle pour écrire le script.',
+      questions: composed.needs.map((key) => labels[key] || { key, label: key, placeholder: '' }),
       code: script.code || meta.starter,
       source: 'local',
     };
   }
-  const value = String(filled.salon || filled.role || '').replace(/^#/, '');
+
   return {
-    reply: `${recipe.reply} Vérifie le code puis enregistre : le studio contrôle la syntaxe avant de garder le script.`,
+    reply: `Script écrit sans IA : ${composed.steps.join(', ')}. Vérifie le code puis enregistre.`,
     questions: [],
-    code: recipe.code(value),
+    code: composed.code,
     source: 'local',
   };
 }

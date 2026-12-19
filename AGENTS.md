@@ -15,7 +15,8 @@
 - Routes : `GET /api/coding/modes`, `GET/POST /api/bots/:id/scripts`, `PATCH/DELETE /api/bots/:id/scripts/:scriptId`, `POST /api/bots/:id/coding/chat`.
 - Vue `public/js/views-code.js` (`viewBotCode`) branchée sur l'onglet `code` de `views-bots.js` ; état dans `state.code` (`draft`, `chat`, `busy`, `scriptId`).
 - Le studio ne fait que vérifier la syntaxe : le script tourne sur le bot de l'utilisateur, jamais sur le site.
-- En mode local (sans clé IA), `localCodingReply` devine le salon/rôle déjà cité dans la phrase avant de poser la question.
+- Sans clé IA, `localCodingReply` compose quand même le script : `parseCodingRequest` extrait le nom de commande, le salon, le rôle, la durée, l'intervalle, l'événement, le texte cité et l'emoji, puis `composeLocalScript` assemble les actions reconnues (ping, avatar, info, bienvenue, départ, sondage, règles, embed, annonce, ticket, concours, compteur, rappel, ban, kick, mute, mp, purge, rôle, réaction, say, help, uptime, warn). Le mode local ne pose une question que s'il manque vraiment un nom de rôle.
+- Tout script produit doit passer `checkScript` : les tests de prompts sont dans `/tmp/ct*.mjs` (jetables) et vérifient `checkScript(...).ok` pour chaque façon.
 
 ## Salons dans les listes de choix (règle)
 - Les sélecteurs (flux, automatisations, messages, datalists) ne listent **que** les salons réels de Discord (ID neige via `discordChannelBuckets`). Les salons internes du studio (presets, modèle, construction automatique) n'apparaissent jamais comme choix.
