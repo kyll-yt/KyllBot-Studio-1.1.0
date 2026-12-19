@@ -26,6 +26,7 @@ const APP_CHANGELOG = [
       'Constructeur : les demandes rapides (« plus de salons », « moins de vocaux », « plus de commandes ») et le texte libre font vraiment bouger le plan, avec le détail de ce qui a été ajouté ou retiré.',
       'Constructeur : des compteurs en direct (rôles, catégories, salons, texte, vocaux, commandes) restent affichés au-dessus de la conversation, et l’IA ne répète plus les totaux à chaque message.',
       'Constructeur : « déjà présents » ne compte plus les serveurs de démonstration — l’aperçu relit ton vrai serveur Discord avant de dire qu’un salon existe déjà.',
+      'Constructeur : plus d’aperçu qui se relance pendant la frappe — tu écris tranquillement et c’est le bouton « Générer l’aperçu complet » qui lance la génération.',
       'Correction : le studio ne bloque plus quand un bot est connecté (sérialisation du runtime).',
       'Veille : message « veille inactive » retiré et ping renforcé pour rester actif 24h/24.',
     ],

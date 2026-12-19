@@ -131,7 +131,6 @@ function builderDraft(botId) {
       previewing: false,
       previewError: '',
       previewSignature: '',
-      autoPreviewStarted: false,
       result: null,
       syncError: null,
       content: null,
@@ -1726,10 +1725,6 @@ function viewBotBuilder(bot) {
   const prompt = draft.prompt || '';
   const selectedId = selected?.id || '';
   const enabledCount = builderEnabledCount(options);
-  if (prompt.trim().length >= 10 && !plan && !draft.previewing && !draft.autoPreviewStarted) {
-    draft.autoPreviewStarted = true;
-    setTimeout(() => scheduleBuilderPreview(bot.id, { immediate: true }), 120);
-  }
 
   return `<div class="builder-page">
     <section class="builder-hero">
@@ -1792,7 +1787,7 @@ function viewBotBuilder(bot) {
           </div>
           <label class="builder-label" for="builderPrompt">Décris ton serveur</label>
           <textarea class="textarea builder-prompt" id="builderPrompt" data-builder-prompt data-bot-id="${esc(bot.id)}" maxlength="2000" placeholder="Ex : un serveur Minecraft pour ma communauté avec des salons build, redstone, serveurs, des rôles Admin, Modérateur et Joueur, et des vocaux pour jouer ensemble.">${esc(prompt)}</textarea>
-          <div class="builder-prompt-foot"><span>L’aperçu se lance automatiquement dès que ton idée est assez détaillée.</span><span data-builder-count>${prompt.length}/2000</span></div>
+          <div class="builder-prompt-foot"><span>Écris tranquillement : rien ne se lance pendant la frappe. Clique sur « Générer l’aperçu complet » quand tu as fini.</span><span data-builder-count>${prompt.length}/2000</span></div>
 
           <label class="builder-label" for="builderServer">2 · Serveur cible</label>
           <select class="select" id="builderServer" data-builder-server data-bot-id="${esc(bot.id)}" ${servers.length ? '' : 'disabled'}>
@@ -3821,7 +3816,6 @@ onAction('builder-options', (el) => {
     wide: true,
     onSubmit: (formData) => {
       for (const key of BUILDER_OPTION_KEYS) draft.options[key] = formData.has(key);
-      draft.autoPreviewStarted = true;
       saveBuilderStored(bot.id, draft);
       render();
       scheduleBuilderPreview(bot.id, { immediate: true });
@@ -3956,7 +3950,6 @@ onAction('builder-example', (el) => {
     draft.prompt = textarea.value;
     draft.serverName = '';
     draft.serverNameAuto = true;
-    draft.autoPreviewStarted = true;
     const serverNameInput = document.querySelector('[data-builder-server-name]');
     if (serverNameInput) serverNameInput.value = '';
     saveBuilderStored(botId, draft);
@@ -3975,7 +3968,6 @@ onAction('builder-preview', async (el) => {
     return;
   }
   const draft = builderDraft(bot.id);
-  draft.autoPreviewStarted = true;
   saveBuilderStored(bot.id, draft);
   const ok = await runBuilderPreview(bot.id, { force: true });
   if (ok) toast('Aperçu généré. Vérifie la structure puis lance la construction.', 'success');
@@ -3992,7 +3984,6 @@ onAction('builder-reroll-style', (el) => {
   draft.styleSeed = randomBuilderSeed();
   draft.plan = null;
   draft.previewSignature = '';
-  draft.autoPreviewStarted = true;
   saveBuilderStored(el.dataset.id, draft);
   render();
   scheduleBuilderPreview(el.dataset.id, { immediate: true });
@@ -4743,9 +4734,6 @@ document.addEventListener('input', (event) => {
     if (draft) {
       draft.serverName = event.target.value;
       draft.serverNameAuto = !event.target.value.trim();
-      draft.autoPreviewStarted = true;
-      saveBuilderStored(botId, draft);
-      scheduleBuilderPreview(botId);
     }
     return;
   }
@@ -4754,12 +4742,9 @@ document.addEventListener('input', (event) => {
   if (counter) counter.textContent = `${event.target.value.length}/2000`;
   const botId = event.target.dataset.botId;
   const draft = BUILDER_DRAFTS.get(botId);
-  if (draft) {
-    draft.prompt = event.target.value;
-    draft.autoPreviewStarted = true;
-    saveBuilderStored(botId, draft);
-    scheduleBuilderPreview(botId);
-  }
+  // La frappe ne déclenche plus de génération : l'aperçu attend un clic
+  // explicite, sinon la page se reconstruit pendant qu'on écrit.
+  if (draft) draft.prompt = event.target.value;
 });
 
 document.addEventListener('change', (event) => {
@@ -4769,7 +4754,6 @@ document.addEventListener('change', (event) => {
     const draft = BUILDER_DRAFTS.get(botId);
     if (draft) {
       draft.guildId = serverSelect.value;
-      draft.autoPreviewStarted = true;
       saveBuilderStored(botId, draft);
       scheduleBuilderPreview(botId);
     }
