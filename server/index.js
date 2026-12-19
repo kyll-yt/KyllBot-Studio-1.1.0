@@ -3695,7 +3695,7 @@ function keepAliveStatus() {
 
 function startKeepAlive() {
   if (process.env.KEEPALIVE === '0') return;
-  const base = String(process.env.KEEPALIVE_URL || process.env.RENDER_EXTERNAL_URL || '').trim();
+  const base = String(process.env.KEEPALIVE_URL || process.env.RENDER_EXTERNAL_URL || LEGACY_HOST || '').trim();
   if (!base) return;
   const url = /\/healthz$/.test(base) ? base : `${base.replace(/\/+$/, '')}/healthz`;
   const interval = Math.max(60000, Number(process.env.KEEPALIVE_MS || 5 * 60 * 1000));
@@ -3708,16 +3708,25 @@ function startKeepAlive() {
       keepAlive.lastOk = response.ok;
       keepAlive.lastAt = new Date().toISOString();
       keepAlive.lastLatencyMs = Date.now() - started;
-      if (!response.ok) keepAlive.failures += 1;
+      if (!response.ok) {
+        keepAlive.failures += 1;
+        setTimeout(ping, 30000).unref?.();
+      }
     } catch {
       keepAlive.pings += 1;
       keepAlive.failures += 1;
       keepAlive.lastOk = false;
       keepAlive.lastAt = new Date().toISOString();
+      // Une instance endormie peut mettre ~60 s à répondre : on réessaie vite.
+      setTimeout(ping, 30000).unref?.();
     }
   };
   setTimeout(ping, 30000).unref?.();
   setInterval(ping, interval).unref?.();
+  setInterval(() => {
+    const age = keepAlive.lastAt ? Date.now() - new Date(keepAlive.lastAt).getTime() : Infinity;
+    if (age > 15 * 60 * 1000) ping();
+  }, 5 * 60 * 1000).unref?.();
   console.log(`  Keep-alive : ${url} toutes les ${Math.round(interval / 60000)} min.`);
 }
 
