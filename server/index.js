@@ -1603,7 +1603,7 @@ app.patch(
     const body = req.body || {};
     if (body.studioName !== undefined) ws.studioName = str(body.studioName, 60) || 'KyllBot Studio';
     if (body.timezone !== undefined) ws.settings.timezone = str(body.timezone, 60);
-    if (body.language !== undefined) ws.settings.language = ['fr', 'en'].includes(body.language) ? body.language : 'fr';
+    if (body.language !== undefined) ws.settings.language = ['fr', 'en', 'es'].includes(body.language) ? body.language : 'fr';
     if (body.notifications && typeof body.notifications === 'object') {
       for (const key of ['email', 'product', 'weekly']) {
         if (body.notifications[key] !== undefined) ws.settings.notifications[key] = Boolean(body.notifications[key]);

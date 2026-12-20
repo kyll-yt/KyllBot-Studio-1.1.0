@@ -12,6 +12,8 @@ const APP_CHANGELOG = [
     date: '2026-12-02',
     title: 'Serveurs séparés, 35 automatisations et stats en direct',
     items: [
+      'Nouvelle langue de l’interface : le site d’accueil et le studio se lisent en français, en anglais ou en espagnol — le choix se fait dans le menu de l’accueil ou dans Paramètres → Langue.',
+      'La langue choisie est enregistrée sur ton compte et sur ton appareil : le menu du studio, les réglages et les pages publiques s’affichent dans cette langue.',
       'Nouvel onglet « Codage » : un espace pour écrire ton propre JavaScript, avec quatre façons (commande slash, message surveillé, événement du serveur, tâche répétée), sans passer par les automatisations ni par l’éditeur visuel.',
       'Codage : l’éditeur s’ouvre en plein écran — code, réglages et assistant côte à côte, sans faire défiler la page ; la touche Échap referme l’éditeur.',
       'Codage : la zone de code est bien plus haute (380 px minimum, jusqu’à tout l’écran) avec une police plus lisible, et l’éditeur défile proprement sur les petits écrans — plus rien ne se chevauche.',
@@ -576,6 +578,7 @@ async function refresh() {
   state.billing = data.billing;
   state.server = data.workspace?.server || null;
   state.storage = data.storage || null;
+  if (typeof i18nSetLang === 'function' && state.ws?.settings?.language) i18nSetLang(state.ws.settings.language);
   applyAppearance();
   updateChrome();
   render();
@@ -941,6 +944,7 @@ function render() {
   };
   const renderer = routes[name] || viewDashboard;
   view.innerHTML = renderer();
+  if (typeof i18nApply === 'function') i18nApply(view);
   view.classList.remove('view');
   void view.offsetWidth;
   view.classList.add('view');

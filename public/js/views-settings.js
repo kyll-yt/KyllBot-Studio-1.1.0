@@ -326,14 +326,25 @@ function viewSettings() {
       : 'Aucune clé enregistrée : la construction IA reste hors ligne';
   return `<div class="page-head">
       <div>
-        <h1>Paramètres</h1>
-        <p class="sub">Votre profil, votre studio et vos préférences.</p>
+        <h1>${i18nT('settings.title')}</h1>
+        <p class="sub">${i18nT('settings.sub')}</p>
       </div>
     </div>
 
     <div class="settings-grid">
+      <div class="panel" id="settingsLanguage">
+        <div class="panel-head"><h3>${i18nT('settings.languageTitle')}</h3><span class="pill violet">${i18nT('settings.languageSub')}</span></div>
+        <div class="panel-body">
+          <div class="field">
+            <label for="sLang">${i18nT('settings.languageLabel')}</label>
+            ${i18nSelectHtml('class="select" id="sLang" data-lang-select')}
+            <div class="hint">${i18nT('settings.languageHint')}</div>
+          </div>
+        </div>
+      </div>
+
       <div class="panel">
-        <div class="panel-head"><h3>Profil</h3></div>
+        <div class="panel-head"><h3 data-i18n="settings.profile">Profil</h3></div>
         <div class="panel-body">
           <div style="display:flex;align-items:center;gap:14px;margin-bottom:18px">
             ${avatarHtml(user, 52, 14)}
@@ -341,39 +352,33 @@ function viewSettings() {
               <div style="font-size:14px;font-weight:700">${esc(user.name)}</div>
               <div style="font-size:11.5px;color:var(--muted-2)">${esc(user.email)}</div>
               <span class="pill ${user.provider === 'google' ? 'cyan' : 'violet'}" style="margin-top:6px">
-                ${user.provider === 'google' ? 'Compte Google' : user.provider === 'demo' ? 'Compte démo' : 'Vérifié par email'}
+                ${user.provider === 'google' ? i18nT('settings.googleAccount') : user.provider === 'demo' ? i18nT('settings.demoAccount') : i18nT('settings.emailVerified')}
               </span>
             </div>
           </div>
           <form data-form="profile">
-            <div class="field"><label for="pName">Nom affiché</label><input class="input" id="pName" name="name" value="${esc(user.name)}" required></div>
-            <div class="field"><label for="pEmail">Adresse email</label><input class="input" id="pEmail" value="${esc(user.email)}" readonly disabled><div class="hint">L’email de connexion ne peut pas être modifié ici.</div></div>
-            <button class="btn btn-primary" type="submit">Enregistrer</button>
+            <div class="field"><label for="pName" data-i18n="settings.displayName">Nom affiché</label><input class="input" id="pName" name="name" value="${esc(user.name)}" required></div>
+            <div class="field"><label for="pEmail" data-i18n="settings.email">Adresse email</label><input class="input" id="pEmail" value="${esc(user.email)}" readonly disabled><div class="hint" data-i18n="settings.emailHint">L’email de connexion ne peut pas être modifié ici.</div></div>
+            <button class="btn btn-primary" type="submit" data-i18n="settings.save">Enregistrer</button>
           </form>
         </div>
       </div>
 
       <div class="panel">
-        <div class="panel-head"><h3>Studio</h3></div>
+        <div class="panel-head"><h3 data-i18n="settings.studio">Studio</h3></div>
         <div class="panel-body">
           <form data-form="workspace">
-            <div class="field"><label for="wName">Nom du studio</label><input class="input" id="wName" name="studioName" value="${esc(ws.studioName)}" required></div>
+            <div class="field"><label for="wName" data-i18n="settings.studioName">Nom du studio</label><input class="input" id="wName" name="studioName" value="${esc(ws.studioName)}" required></div>
             <div class="form-row">
-              <div class="field"><label for="wTz">Fuseau horaire</label>
+              <div class="field"><label for="wTz" data-i18n="settings.timezone">Fuseau horaire</label>
                 <select class="select" id="wTz" name="timezone">
                   ${['Europe/Paris', 'Europe/Brussels', 'Europe/Geneva', 'America/Montreal', 'Africa/Dakar']
                     .map((zone) => `<option ${ws.settings.timezone === zone ? 'selected' : ''}>${zone}</option>`)
                     .join('')}
                 </select>
               </div>
-              <div class="field"><label for="wLang">Langue</label>
-                <select class="select" id="wLang" name="language">
-                  <option value="fr" ${ws.settings.language === 'fr' ? 'selected' : ''}>Français</option>
-                  <option value="en" ${ws.settings.language === 'en' ? 'selected' : ''}>English</option>
-                </select>
-              </div>
             </div>
-            <button class="btn btn-primary" type="submit">Enregistrer</button>
+            <button class="btn btn-primary" type="submit" data-i18n="settings.save">Enregistrer</button>
           </form>
         </div>
       </div>
@@ -573,6 +578,21 @@ onAction('toggle-appearance', async (el) => {
   toast(`${APPEARANCE_TOGGLES[key].label} ${appearance[key] ? 'activé' : 'désactivé'}.`, 'info');
 });
 
+document.addEventListener('change', async (event) => {
+  const el = event.target;
+  if (!el.matches || !el.matches('[data-lang-select]')) return;
+  const lang = i18nSetLang(el.value);
+  try {
+    await api('/api/settings', { method: 'PATCH', body: JSON.stringify({ language: lang }) });
+    if (state.ws?.settings) state.ws.settings.language = lang;
+  } catch (error) {
+    toast(error.message || 'La langue n’a pas pu être enregistrée.', 'error');
+    return;
+  }
+  render();
+  toast(i18nT('settings.languageSaved'), 'success');
+});
+
 onAction('logout', async () => {
   await api('/api/auth/logout', { method: 'POST' });
   window.location.href = '/';
@@ -590,7 +610,6 @@ onForm('workspace', async (form, formData) => {
     body: JSON.stringify({
       studioName: formData.get('studioName'),
       timezone: formData.get('timezone'),
-      language: formData.get('language'),
     }),
   });
   await refresh();
@@ -980,6 +999,7 @@ async function bootstrap() {
   state.stats = data.stats;
   state.billing = data.billing;
   state.config = data.config || {};
+  if (typeof i18nSetLang === 'function' && state.ws?.settings?.language) i18nSetLang(state.ws.settings.language);
 
   bindChrome();
   applyAppearance();

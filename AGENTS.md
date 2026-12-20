@@ -10,6 +10,14 @@
 - Ne jamais incrémenter le numéro sans demande explicite de l'utilisateur. Pour forcer un rafraîchissement du navigateur, changer seulement le suffixe du cache (`-live-AAAAMMJJ-N`) et garder `1.1.7`.
 - `APP_CHANGELOG` : ajouter les nouveautés à l'entrée de la version courante, sans créer de version suivante.
 
+## Langues de l'interface (1.1.7, cache live-20261219-147)
+- `public/js/i18n.js` : dictionnaires `fr` / `en` / `es` (`I18N`), aplatis dans `I18N_FLAT`. API : `i18nT(clé, vars)`, `i18nList(clé)`, `i18nApply(racine)`, `i18nSetLang(code)`, `i18nSelectHtml(attrs)`.
+- Langue active : `localStorage['kyllbot.lang']`, sinon `navigator.language`, sinon `fr`. La valeur du compte (`ws.settings.language`) est prioritaire : `refresh()` (core.js) et `bootstrap()` (views-settings.js) appellent `i18nSetLang(...)`.
+- Marqueurs HTML : `data-i18n` (textContent), `data-i18n-html`, `data-i18n-placeholder`, `data-i18n-title`, `data-i18n-aria`, `data-i18n-select` (la valeur du `<select>` suit la langue). Les clés de listes acceptent l'index (`landing.pricing.free.3` → tableau `landing.pricing.free`).
+- `render()` (core.js) appelle `i18nApply(view)` : toute vue peut donc utiliser `data-i18n`, ou `i18nT()` directement (settings).
+- Sélecteur : `.lang-picker` dans l'en-tête de `index.html` + `.mm-lang` dans le menu mobile ; carte « Langue » (`#settingsLanguage`, `select[data-lang-select]`) dans Paramètres. Changer la langue envoie `PATCH /api/settings { language }` (serveur : `fr`, `en`, `es`).
+- Couverture actuelle : tout le site d'accueil, le menu du studio, l'en-tête et les cartes Profil / Studio / Langue des paramètres. Le reste du studio reste en français et se traduit clé par clé (`settings.*`, `nav.*`).
+
 ## Onglet « Codage » (scripts par bot)
 - `server/coding.js` : `SCRIPT_MODES` (`slash`, `message`, `event`, `schedule`), `checkScript(code, mode)` (syntaxe via `new vm.Script`, `require()` refusé, `execute()` et `data.name` attendus), `codingAssist`, `localCodingReply` (repli sans clé IA), `codingMessages`, `ensureBotScripts` (migration `bot.scripts = []`), `sanitizeScript`.
 - Routes : `GET /api/coding/modes`, `GET/POST /api/bots/:id/scripts`, `PATCH/DELETE /api/bots/:id/scripts/:scriptId`, `POST /api/bots/:id/coding/chat`.
