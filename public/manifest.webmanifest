@@ -2,7 +2,7 @@
   "id": "/app",
   "name": "KyllBot Studio",
   "short_name": "KyllBot",
-  "description": "Créez des bots Discord et des formations interactives, sans coder.",
+  "description": "Créez des bots Discord sans code ou en JavaScript (flux, commandes, automatisations, scripts, IA, API) et des formations interactives avec quiz, certificats et suivi des apprenants.",
   "lang": "fr",
   "dir": "ltr",
   "start_url": "/app",

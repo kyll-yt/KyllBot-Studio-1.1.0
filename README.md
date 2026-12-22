@@ -1,10 +1,15 @@
 # KyllBot Studio Officiel
 
-Studio tout-en-un pour créer des bots Discord et des formations interactives : commandes slash,
-embeds, automatisations, cours, quiz, apprenants, certificats, statistiques, équipe et API.
+Studio tout-en-un pour créer des bots Discord et des formations interactives.
 
-Le projet réunit un éditeur de bots Discord et une plateforme de formation dans une seule
-application web.
+Côté bot, deux façons de travailler dans la même interface : **sans code** (éditeur visuel de
+flux, commandes slash, embeds, boutons, automatisations, tickets, niveaux, modération) ou **en
+code** (scripts JavaScript pour les commandes, les messages, les événements et les tâches
+planifiées). Les deux se mélangent librement dans un même bot, avec les assistants IA, l'API et
+les webhooks.
+
+Côté formation : cours, modules, leçons, quiz notés, certificats, suivi des apprenants,
+statistiques et gestion d'équipe. Le tout dans une seule application web.
 
 ## Démarrage
 

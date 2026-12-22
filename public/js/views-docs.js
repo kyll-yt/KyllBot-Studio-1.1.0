@@ -12,11 +12,14 @@ const DOCS_SECTIONS = [
     html: `
       <p>KyllBot Studio est un site qui fait deux choses :</p>
       <ul>
-        <li><b>construire des bots Discord</b> sans écrire de code (commandes, messages, automatisations, constructeur de serveur) ;</li>
+        <li><b>construire des bots Discord</b>, de deux façons : <b>sans code</b> (flux visuels, commandes, messages, automatisations, constructeur de serveur) ou <b>en code</b> (tes scripts JavaScript pour les commandes, les messages, les événements et les tâches planifiées) ;</li>
         <li><b>créer des formations</b> avec des leçons, des quiz, un suivi des apprenants et des certificats.</li>
       </ul>
-      <p>Tout se passe dans le menu de gauche : chaque ligne ouvre une page. Le studio enregistre ton travail
-      automatiquement, et tu le retrouves sur tes autres appareils en te connectant avec le même compte.</p>
+      <p>Les deux façons se mélangent : un même bot peut avoir des commandes créées à la souris et des scripts
+      écrits à la main, plus des réponses IA. Les assistants IA préparent le flux, le réglage ou le code, et tu vérifies ensuite.</p>
+      <p>À côté de « Mes bots » et « Formations », le menu propose aussi : <b>Modèles</b>, <b>Statistiques</b>,
+      <b>Équipe</b>, <b>Avis &amp; idées</b>, <b>API &amp; webhooks</b>, <b>Facturation</b>, <b>Paramètres</b> et ces <b>Documents</b>.
+      Le studio enregistre ton travail automatiquement, et tu le retrouves sur tes autres appareils en te connectant avec le même compte.</p>
       <div class="docs-callout"><b>Bon à savoir :</b> un bot Discord est un programme qui tourne sur un serveur.
       Ton script ou ta commande ne s’exécute pas dans le navigateur : c’est le bot connecté qui la fait vivre sur Discord.</div>`,
   },

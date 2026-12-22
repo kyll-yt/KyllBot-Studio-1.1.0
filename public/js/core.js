@@ -12,6 +12,7 @@ const APP_CHANGELOG = [
     date: '2026-12-02',
     title: 'Serveurs séparés, 35 automatisations et stats en direct',
     items: [
+      'La présentation du site montre maintenant tout le studio : le no-code (éditeur visuel) comme le code (scripts JavaScript), avec les assistants IA, l’API, les webhooks et les formations.',
       'Bloc « Réponse IA » : nouveau réglage « Quand répondre ? » (automatique, seulement si on me mentionne, seulement avec mes mots-clés, à chaque déclenchement) — fini les réponses à tous les messages.',
       'Le bot ne répond plus aux insultes : par défaut il les ignore (ou répond calmement si tu choisis cette option), et l’IA ne se défend plus sur le même ton.',
       'Nouveau déclencheur « Mention ou réponse au bot » : le bot ne réagit que quand un membre l’écrit ou répond à son message.',

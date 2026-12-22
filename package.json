@@ -1,7 +1,7 @@
 {
   "name": "kyllbot-studio",
   "version": "1.1.7",
-  "description": "KyllBot Studio Officiel - studio tout-en-un pour bots Discord et formations interactives",
+  "description": "KyllBot Studio Officiel - studio tout-en-un : bots Discord sans code ou en JavaScript (flux, commandes, automatisations, scripts, IA, API) et formations interactives (quiz, certificats, apprenants)",
   "type": "module",
   "main": "server/index.js",
   "scripts": {
