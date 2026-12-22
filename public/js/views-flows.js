@@ -15,6 +15,7 @@ const FLOW_TRIGGERS = {
   booster: { label: 'Boost du serveur', icon: 'spark' },
   automation: { label: 'Automatisation', icon: 'zap' },
   ping: { label: 'Ping / mention', icon: 'users' },
+  mention: { label: 'Mention ou réponse au bot', icon: 'message' },
 };
 
 const FLOW_BLOCKS = {
@@ -864,7 +865,18 @@ function flowNewBlock(type, x = 120, y = 120) {
     case 'forumDelete':
       return { ...base, channel: '', post: '', message: 'last' };
     case 'ai':
-      return { ...base, channel: '', prompt: '{{message}}', provider: 'auto', model: 'gpt-4o-mini', maxTokens: 300, variable: 'ia' };
+      return {
+        ...base,
+        channel: '',
+        prompt: '{{message}}',
+        provider: 'auto',
+        model: 'gpt-4o-mini',
+        maxTokens: 300,
+        variable: 'ia',
+        replyWhen: 'auto',
+        keywords: '',
+        insultRule: 'ignore',
+      };
     case 'image':
       return { ...base, channel: '', url: '', alt: '' };
     case 'music':
@@ -1543,7 +1555,12 @@ function flowAiBlockFromStep(step) {
   if (type === 'condition') {
     block.rules = [{ id: flowUid(), left: step.value || '{{user.roles}}', op: step.operator || 'contains', right: step.target || step.role || '' }];
   }
-  if (type === 'ai' && step.text) block.prompt = step.text;
+  if (type === 'ai') {
+    if (step.text) block.prompt = step.text;
+    if (step.replyWhen) block.replyWhen = step.replyWhen;
+    if (step.insultRule) block.insultRule = step.insultRule;
+    if (step.keywords) block.keywords = step.keywords;
+  }
   return block;
 }
 
@@ -3717,6 +3734,7 @@ function renderNodeFieldsDirect(block) {
         <p class="hint">« last » supprime le dernier message du post. Tu peux aussi mettre l’ID du message ou un morceau de son texte.</p>`;
     case 'ai': {
       const provider = ['auto', 'openai', 'local'].includes(block.provider) ? block.provider : 'auto';
+      const replyWhen = ['auto', 'mention', 'keyword', 'always'].includes(block.replyWhen) ? block.replyWhen : 'auto';
       return `<div class="fld-row">
           ${nodeField('Mode IA', `<select class="select" ${bind('provider')}>
             <option value="auto" ${provider === 'auto' ? 'selected' : ''}>Automatique — sans clé</option>
@@ -3734,9 +3752,23 @@ function renderNodeFieldsDirect(block) {
         </div>
         ${nodeField('Invite / prompt', `<textarea class="textarea" rows="5" ${bind('prompt')} placeholder="{{message}}">${esc(block.prompt)}</textarea>`)}
         <div class="fld-row">
+          ${nodeField('Quand répondre ?', `<select class="select" ${bind('replyWhen')}>
+            <option value="auto" ${replyWhen === 'auto' ? 'selected' : ''}>Automatique — quand le flux se déclenche</option>
+            <option value="mention" ${replyWhen === 'mention' ? 'selected' : ''}>Seulement si on me mentionne ou me répond</option>
+            <option value="keyword" ${replyWhen === 'keyword' ? 'selected' : ''}>Seulement avec mes mots-clés</option>
+            <option value="always" ${replyWhen === 'always' ? 'selected' : ''}>À chaque déclenchement</option>
+          </select>`, 'grow')}
+          ${nodeField('Insultes', `<select class="select" ${bind('insultRule')}>
+            <option value="ignore" ${block.insultRule !== 'calm' && block.insultRule !== 'answer' ? 'selected' : ''}>Ignorer (ne pas répondre)</option>
+            <option value="calm" ${block.insultRule === 'calm' ? 'selected' : ''}>Répondre calmement</option>
+            <option value="answer" ${block.insultRule === 'answer' ? 'selected' : ''}>Répondre normalement</option>
+          </select>`, 'grow')}
+        </div>
+        ${replyWhen === 'keyword' ? nodeField('Mots-clés (séparés par des virgules)', `<input class="input" ${bind('keywords')} value="${esc(block.keywords || '')}" placeholder="aide, question, kyll">`) : ''}
+        <div class="fld-row">
           ${nodeField('Tokens max', `<input class="input" type="number" min="50" max="4000" ${bind('maxTokens')} value="${block.maxTokens || 300}">`, 'shrink')}
         </div>
-        <p class="hint">Le mode automatique répond à toutes les questions avec une IA gratuite, puis bascule sur Wikipédia et les réponses intégrées si le réseau est indisponible. Les questions courantes reçoivent une réponse immédiate et le bot garde le contexte des derniers messages du salon. Le mode OpenAI utilise la clé du serveur pour des réponses encore plus précises.</p>`;
+        <p class="hint">« Quand répondre » évite les réponses à tout : en mode « Seulement si on me mentionne », le bloc ne répond que quand un membre écrit @monbot ou répond à son message. Les insultes sont ignorées par défaut, donc le bot ne se défend pas. Le mode automatique répond à toutes les questions avec une IA gratuite, puis bascule sur Wikipédia et les réponses intégrées si le réseau est indisponible. Les questions courantes reçoivent une réponse immédiate et le bot garde le contexte des derniers messages du salon. Le mode OpenAI utilise la clé du serveur pour des réponses encore plus précises.</p>`;
     }
     case 'image':
       return `<div class="fld-row">

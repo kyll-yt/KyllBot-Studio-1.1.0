@@ -533,3 +533,11 @@ Champ `postNext` du bloc inscription (`sanitizeFlow`, `runFlow`, éditeur, résu
 - Le watchdog (`runBotWatchdog`) accorde un délai de 3 min à une connexion en cours (`BOT_RECONNECT_GRACE_MS`), exige 2 vérifications ratées, met en pause les bots `fatal` (message « Reconnexion en pause ») et n'efface plus `runtime.logs` à chaque tentative (diagnostic conservé).
 - Robustesse du processus : handlers `unhandledRejection` / `uncaughtException` dans index.js (une promesse rejetée ne doit plus tuer le serveur et déconnecter tous les bots) ; cache Discord borné (`PresenceManager: 0`, sweepers présences/messages) pour éviter l'OOM sur petite instance.
 - Diagnostic exposé : `runtime.fatal` et `runtime.lastDisconnect { code, at }`.
+
+## Bloc « Réponse IA » : ne plus répondre à tout ni aux insultes (1.1.7, cache live-20261219-154)
+- Nouveaux champs du bloc `ai` (normalisés dans `server/flows.js`) : `replyWhen` (`auto`|`mention`|`keyword`|`always`), `keywords` (liste séparée par virgules) et `insultRule` (`ignore`|`calm`|`answer`, défaut **ignore**). Anciens blocs : `replyWhen: 'auto'`, `insultRule: 'ignore'` → ils n'insultent plus personne en retour.
+- `aiBlockReplies()` (flows.js) décide si le bloc répond : `mention` exige `ctx.mentionsBot` ou `ctx.isDM` ; `keyword` exige un des `keywords` dans `ctx.message`. `runFlow` recevait ces drapeaux via `input.mentionsBot` / `input.isDM` (calculés dans `executeFlow`, discord-runtime.js).
+- `looksInsulting()` (flows.js) : détection d'insultes françaises (accents normalisés) ; `ignore` → bloc sauté (trace `skipped`), `calm` → consigne anti-défense ajoutée au prompt, `answer` → réponse normale. `AI_SYSTEM_PROMPT` (ai.js) dit aussi de ne jamais se défendre.
+- Nouveau déclencheur `mention` (« Mention ou réponse au bot ») : `TRIGGERS` (flows.js), `FLOW_TRIGGERS` (views-flows.js), `FLOW_TRIGGER_TYPES` + `localTrigger` (flow-ai.js) et dispatch dans `handleMessage` (discord-runtime.js) sur `message.mentions.users.has(botUserId)` ou `repliedUser.id === botUserId`.
+- `matchKeyword()` (discord-runtime.js) : un mot-clé de 3 caractères ou moins (alphanumérique) doit être un **mot entier** (sinon « ia » déclenchait sur « spécial »).
+- Une seule réponse IA par message : `aiAnsweredAt` (Map id → date, 2 min) dans `executeFlow`, même si plusieurs flux se déclenchent.

@@ -17,7 +17,7 @@ const FLOW_BLOCK_TYPES = [
 
 const FLOW_TRIGGER_TYPES = [
   'slash', 'keyword', 'join', 'leave', 'reaction', 'button', 'schedule', 'dm', 'botJoin',
-  'booster', 'automation', 'ping',
+  'booster', 'automation', 'ping', 'mention',
 ];
 
 const STEP_KEYS = [
@@ -25,6 +25,7 @@ const STEP_KEYS = [
   'role', 'roles', 'action', 'minutes', 'seconds', 'emoji', 'question', 'options', 'prize',
   'duration', 'message', 'value', 'name', 'operator', 'amount', 'url', 'label', 'silent',
   'ephemeral', 'dm', 'limit', 'style', 'target', 'buttons',
+  'replyWhen', 'keywords', 'insultRule',
 ];
 
 const AUTOMATION_TYPES = [
@@ -182,7 +183,7 @@ Réponds UNIQUEMENT en JSON :
   "questions": ["question précise si une info manque (0 à 3)"],
   "plan": {
     "name": "Nom court du flux",
-    "trigger": { "type": "slash|keyword|join|leave|reaction|button|schedule|dm|booster|botJoin|automation|ping", "command": "nom", "keyword": "mot", "emoji": "✅", "cron": "tous les jours 18:00", "pingTarget": "role|all|everyone|here", "role": "Membre" },
+    "trigger": { "type": "slash|keyword|mention|join|leave|reaction|button|schedule|dm|booster|botJoin|automation|ping", "command": "nom", "keyword": "mot", "emoji": "✅", "cron": "tous les jours 18:00", "pingTarget": "role|all|everyone|here", "role": "Membre" },
     "steps": [ { "block": "message", "text": "…", "channel": "#général" } ]
   }
 }
@@ -195,6 +196,8 @@ Règles :
 - Champs utiles : text, channel, title, description, color, role, roles, action, minutes, seconds, emoji, question, options, prize, duration, message, buttons, url, amount, then, else.
 - Boutons : "buttons": [{"label": "Voir les règles", "value": "regles"}] (5 maximum).
 - Condition : "block": "condition" avec "target" (rôle à tester) ; "then" et "else" sont les numéros (à partir de 0) des blocs à exécuter selon le résultat.
+- Bloc "ai" (Réponse IA) : "text" contient la consigne ou {{message}}. Champs facultatifs : "replyWhen" (auto|mention|keyword|always), "keywords" (mots-clés séparés par des virgules) et "insultRule" (ignore|calm|answer).
+- Si le membre veut que le bot réponde seulement quand on le mentionne ou lui parle, mets "replyWhen": "mention". S'il dit de ne pas répondre aux insultes, laisse "insultRule": "ignore" (c'est le défaut).
 - Variables utilisables : {{user.mention}}, {{user.name}}, {{user.roles}}, {{user.avatar}} (photo de profil), {{server.name}}, {{message}}, {{ping}}.
 - Photo du membre : mets {{user.avatar}} dans "thumbnail" ou "image" d'un bloc embed. Pour une grande photo, utilise "image".
 - Ne mets jamais de HTML ni de balisage Markdown complexe.
@@ -266,13 +269,30 @@ function sanitizeFlowPlan(raw, request) {
   if (!raw || typeof raw !== 'object') return null;
   const trigger = sanitizeTrigger(raw.trigger, request);
   if (!trigger) return null;
-  const steps = sanitizeSteps(raw.steps);
+  const steps = applyAIHints(sanitizeSteps(raw.steps), request);
   if (!steps.length) return null;
   return {
     name: clean(raw.name, 60) || 'Flux assisté',
     trigger,
     steps,
   };
+}
+
+// « réponds seulement quand on me mentionne », « ne réponds pas aux insultes »
+// ne sont pas toujours renvoyés par le modèle : on les relit dans la demande.
+function applyAIHints(steps, request) {
+  const lower = String(request || '').toLowerCase();
+  const wantsMention = /(?:seulement|uniquement)?\s*(?:quand|si)\s+(?:on|quelqu'un)\s+(?:me )?(?:mentionne|mention|parle|ping)|que (?:quand|lorsqu)'?on me (?:mentionne|parle)|quand on me mentionne/.test(lower);
+  const ignoreInsults = /(?:ne )?(?:pas )?r[ée]pond(?:s|re)?\s*(?:pas )?aux insults?|ignore[rs]?\s*(?:les )?insult|sans (?:se )?d[ée]fend/.test(lower);
+  const calmInsults = /r[ée]pond(?:s|re)? calmement|reste calme/.test(lower);
+  return steps.map((step) => {
+    if (step.block !== 'ai') return step;
+    const next = { ...step };
+    if (wantsMention) next.replyWhen = 'mention';
+    if (ignoreInsults) next.insultRule = 'ignore';
+    else if (calmInsults) next.insultRule = 'calm';
+    return next;
+  });
 }
 
 function allQuoted(text) {
@@ -284,7 +304,7 @@ function allQuoted(text) {
 
 function localPingTrigger(text) {
   const lower = text.toLowerCase();
-  if (!/\bping\b|mentionn|@everyone|@here|tous les r[ôo]les/.test(lower)) return null;
+  if (!/\bping\b|@everyone|@here|tous les r[ôo]les/.test(lower)) return null;
   const command = slugCommand((lower.match(/\/([a-z0-9_-]{2,32})/) || [])[1] || 'ping');
   if (/@here|\bici seulement\b/.test(lower)) return { type: 'ping', command, pingTarget: 'here' };
   if (/@everyone|tout le monde|tous les membres/.test(lower)) return { type: 'ping', command, pingTarget: 'everyone' };
@@ -295,6 +315,10 @@ function localPingTrigger(text) {
 
 function localTrigger(text) {
   const lower = text.toLowerCase();
+  // « quand on me mentionne » : le bot répond seulement si on s'adresse à lui.
+  if (!/\/ping\b/.test(lower) && /mentionn|on me parle|on m['’]appelle|quand on me ping|on s['’]adresse à moi/.test(lower)) {
+    return { type: 'mention' };
+  }
   const ping = localPingTrigger(text);
   if (ping) return ping;
   const slash = text.match(/\/([a-z0-9_-]{2,32})/i);
@@ -574,7 +598,7 @@ function localFlowPlan(text, { history, flow }) {
       ? `Je prépare **/${trigger.command}** : il mentionne ${pingWho}, puis ${steps.length} bloc(s) s’enchaînent. Tu pourras tout modifier après l’application.`
       : `Je prépare un flux avec **${steps.length} bloc(s)**. Tu pourras tout modifier après l’application.`,
     questions: [],
-    plan: { name, trigger, steps },
+    plan: { name, trigger, steps: applyAIHints(steps, latest) },
   };
 }
 

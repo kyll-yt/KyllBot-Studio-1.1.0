@@ -2927,6 +2927,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
     return resolved;
   };
   const roles = member?.roles?.cache ? member.roles.cache.map((role) => role.name) : [];
+  const clientUserId = runtime.client?.user?.id || bot.discordAccount?.id || '';
   if (!bot.flowDatabase || typeof bot.flowDatabase !== 'object') bot.flowDatabase = {};
   const persistedVars = Object.fromEntries(
     Object.entries(bot.flowDatabase).map(([key, value]) => [`db:${key}`, value]),
@@ -2949,6 +2950,13 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
     channel: channel?.name ? `#${channel.name}` : '',
     message: message?.content || interactionInputText(interaction),
     bot: bot.name,
+    mentionsBot: Boolean(
+      (clientUserId
+        && (message?.mentions?.users?.has?.(clientUserId)
+          || message?.mentions?.repliedUser?.id === clientUserId))
+      || (interaction?.mentions?.users?.has?.(clientUserId)),
+    ),
+    isDM: dmContext,
     startBlock,
     vars: { ...persistedVars, ...vars },
     aiHistory,
@@ -2961,7 +2969,18 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
   for (const entry of aiHistory.slice(historyStart)) {
     rememberAIMessage(historyKey, entry.role, entry.content);
   }
-  const aiOutputs = (result.outputs || []).filter((output) => output.kind === 'ai' && String(output.text || '').trim());
+  let aiOutputs = (result.outputs || []).filter((output) => output.kind === 'ai' && String(output.text || '').trim());
+  // Une seule réponse IA par message, même si plusieurs flux se déclenchent.
+  if (aiOutputs.length) {
+    const answeredKey = message?.id ? `m:${message.id}` : interaction ? `i:${interaction.id}` : '';
+    const lastAnswer = answeredKey ? aiAnsweredAt.get(answeredKey) : 0;
+    if (lastAnswer && Date.now() - lastAnswer < 120000) {
+      aiOutputs = [];
+    } else if (answeredKey) {
+      aiAnsweredAt.set(answeredKey, Date.now());
+      if (aiAnsweredAt.size > 500) aiAnsweredAt.delete(aiAnsweredAt.keys().next().value);
+    }
+  }
   if (aiOutputs.length) {
     const userName = member?.displayName || user?.globalName || user?.username || 'Membre';
     let userAvatar = '';
@@ -5032,6 +5051,10 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
   return { outputs: result.outputs, trace: result.trace, sent, interactionUsed };
 }
 
+function escapeRegExp(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function matchKeyword(trigger, content) {
   const keyword = String(trigger?.keyword || '').trim();
   if (!keyword) return false;
@@ -5039,6 +5062,12 @@ function matchKeyword(trigger, content) {
   const needle = keyword.toLowerCase();
   if (trigger.match === 'exact') return haystack.trim() === needle;
   if (trigger.match === 'startsWith') return haystack.startsWith(needle);
+  // Un mot-clé très court (« ia », « bot »…) doit être un mot entier, sinon il
+  // déclenche sur « spécial », « robot »… et le bot répond à tout.
+  if (needle.length <= 3 && /^[\p{L}\p{N}]+$/u.test(needle)) {
+    const pattern = new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRegExp(needle)}($|[^\\p{L}\\p{N}])`, 'u');
+    return pattern.test(haystack);
+  }
   return haystack.includes(needle);
 }
 
@@ -6850,6 +6879,7 @@ async function runBotGuard(bot, ws, guild, member, message, channel, config = {}
 /* Automatisations : réponses automatiques, niveaux, vocaux temporaires  */
 
 const autoResponderCooldowns = new Map();
+const aiAnsweredAt = new Map();
 const tempVoiceChannels = new Map();
 
 function autoResponderEntries(config = {}) {
@@ -7243,6 +7273,15 @@ async function handleMessage(botId, message) {
   await runMessageScripts(botId, bot, message, { guild, channel, member });
 
   await runTriggeredFlows({ bot, ws, type: 'keyword', guild, member, channel, message, interaction: null });
+
+  // « Mention ou réponse au bot » : on ne s'adresse à lui que dans ce cas.
+  const botUserId = runtime.client?.user?.id || '';
+  if (
+    botUserId
+    && (message.mentions?.users?.has?.(botUserId) || message.mentions?.repliedUser?.id === botUserId)
+  ) {
+    await runTriggeredFlows({ bot, ws, type: 'mention', guild, member, channel, message, interaction: null });
+  }
 }
 
 async function handleMemberAdd(botId, member) {

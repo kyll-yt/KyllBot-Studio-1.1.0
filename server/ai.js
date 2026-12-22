@@ -9,6 +9,8 @@ const AI_SYSTEM_PROMPT =
   'Si on te donne une liste ou plusieurs éléments cochés, garde un élément par ligne, sans les coller. ' +
   'Si tu n’es pas sûr d’un fait précis, dis-le et propose de vérifier au lieu d’inventer. ' +
   'Ne réponds jamais par une formule vide du type « j’ai bien noté » : apporte une vraie réponse ou une piste concrète. ' +
+  'Si on t’insulte ou te provoque, ne te défends pas et ne réponds jamais sur le même ton : ' +
+  'ignore la provocation ou réponds calmement en une phrase courte, sans insulter personne. ' +
   'Ne parle jamais de clé API, de mode local, de limitations techniques ou de service externe.';
 
 const WIKI_FIRST =

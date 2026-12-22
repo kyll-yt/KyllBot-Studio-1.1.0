@@ -20,7 +20,24 @@ export const TRIGGERS = {
   booster: { label: 'Boost du serveur' },
   automation: { label: 'Automatisation' },
   ping: { label: 'Ping / mention' },
+  mention: { label: 'Mention ou réponse au bot' },
 };
+
+// Un bloc « Réponse IA » ne doit pas répondre à n'importe quoi : on peut
+// exiger une mention, des mots-clés, ou ignorer les insultes.
+const AI_REPLY_WHEN = new Set(['auto', 'mention', 'keyword', 'always']);
+const AI_INSULT_RULES = new Set(['ignore', 'calm', 'answer']);
+
+const INSULT_PATTERN = /\b(?:connard|connasse|con(?:ne)?s?|con|abruti(?:e)?|debile|idiote?|imbecile|cretin(?:e)?|salope|salopard|putes?|putain|merde|encules?|encule|fdp|ntm|tg|ta gueule|ferme la|batard|ordure|degages?|degage|bouffon|clochard|nique|baltringue|trouduc|attarde|tapette|pede)\b/i;
+
+export function looksInsulting(text) {
+  const plain = String(text || '')
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase();
+  if (!plain) return false;
+  return INSULT_PATTERN.test(plain);
+}
 
 export const PING_TARGETS = {
   role: 'Un rôle précis',
@@ -848,6 +865,9 @@ function normalizeBlock(block) {
         model: ['gpt-4o-mini', 'gpt-4o'].includes(block?.model) ? block.model : 'gpt-4o-mini',
         maxTokens: num(block?.maxTokens, 50, 4000, 300),
         variable: str(block?.variable, 40).replace(/[^\w.-]/g, '') || 'ia',
+        replyWhen: AI_REPLY_WHEN.has(block?.replyWhen) ? block.replyWhen : 'auto',
+        keywords: str(block?.keywords, 200),
+        insultRule: AI_INSULT_RULES.has(block?.insultRule) ? block.insultRule : 'ignore',
       };
     case 'image':
       return { ...base, channel: str(block?.channel, 60), url: str(block?.url, 500), alt: str(block?.alt, 200) };
@@ -1412,6 +1432,8 @@ export function describeTrigger(trigger) {
       return trigger.automationType
         ? `Déclenché par l’automatisation « ${trigger.automationType} »`
         : 'Déclenché par une automatisation';
+    case 'mention':
+      return 'Déclenché quand on mentionne le bot ou qu’on répond à un de ses messages';
     case 'ping':
       return `Déclenché par /${trigger.command || 'ping'} · mentionne ${
         trigger.pingTarget === 'all'
@@ -1992,6 +2014,26 @@ export function waitsForClick(block) {
   return false;
 }
 
+// « Automatique » : le déclencheur du flux a déjà fait le tri (mot-clé,
+// commande, arrivée…), donc on répond. On peut exiger une mention ou des
+// mots-clés pour éviter les réponses à tout et à n'importe quoi.
+function aiBlockReplies(block, ctx, flow) {
+  const when = block.replyWhen || 'auto';
+  if (when === 'auto' || when === 'always') return true;
+  const addressed = Boolean(ctx.mentionsBot) || Boolean(ctx.isDM);
+  if (when === 'mention') return addressed;
+  if (when === 'keyword') {
+    const words = String(block.keywords || '')
+      .split(/[,;\n]/)
+      .map((word) => word.trim().toLowerCase())
+      .filter(Boolean);
+    if (!words.length) return true;
+    const text = String(ctx.message || '').toLowerCase();
+    return words.some((word) => text.includes(word));
+  }
+  return true;
+}
+
 export async function runFlow(flow, input = {}) {
   const aiHistory = Array.isArray(input.aiHistory) ? input.aiHistory : [];
   const ctx = {
@@ -2009,6 +2051,8 @@ export async function runFlow(flow, input = {}) {
     channel: str(input.channel, 60) || '#général',
     message: str(input.message, 300),
     bot: str(input.bot, 60) || 'KyllBot',
+    mentionsBot: Boolean(input.mentionsBot),
+    isDM: Boolean(input.isDM),
   };
 
   const vars = {};
@@ -2679,7 +2723,22 @@ export async function runFlow(flow, input = {}) {
         break;
       }
       case 'ai': {
-        const prompt = interpolate(block.prompt, ctx, vars);
+        if (!aiBlockReplies(block, ctx, flow)) {
+          entry.status = 'skipped';
+          entry.detail = 'Message non adressé au bot — aucune réponse.';
+          break;
+        }
+        const insult = looksInsulting(ctx.message);
+        const insultRule = block.insultRule || 'ignore';
+        if (insult && insultRule === 'ignore') {
+          entry.status = 'skipped';
+          entry.detail = 'Insulte ignorée — aucune réponse.';
+          break;
+        }
+        let prompt = interpolate(block.prompt, ctx, vars);
+        if (insult && insultRule === 'calm') {
+          prompt = `${prompt}\n\n(Consigne : le message contient une insulte. Ne te défends pas, ne réponds pas sur ce ton. Réponds calmement en une phrase courte, ou invite poliment à rester respectueux.)`;
+        }
         let text = '';
         try {
           text = await askAI({ model: block.model, prompt, maxTokens: block.maxTokens, provider: block.provider, history: aiHistory });

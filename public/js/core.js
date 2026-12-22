@@ -12,6 +12,10 @@ const APP_CHANGELOG = [
     date: '2026-12-02',
     title: 'Serveurs séparés, 35 automatisations et stats en direct',
     items: [
+      'Bloc « Réponse IA » : nouveau réglage « Quand répondre ? » (automatique, seulement si on me mentionne, seulement avec mes mots-clés, à chaque déclenchement) — fini les réponses à tous les messages.',
+      'Le bot ne répond plus aux insultes : par défaut il les ignore (ou répond calmement si tu choisis cette option), et l’IA ne se défend plus sur le même ton.',
+      'Nouveau déclencheur « Mention ou réponse au bot » : le bot ne réagit que quand un membre l’écrit ou répond à son message.',
+      'Un mot-clé court (« ia », « bot »…) ne déclenche plus dans les mots plus longs (« spécial », « robot »), et le bot ne donne qu’une seule réponse IA par message.',
       'Connexion des bots fiabilisée : une coupure réseau de quelques secondes ne laisse plus un bot « hors ligne » pour toujours. Le studio le reconnecte tout seul, avec un délai qui grandit si Discord refuse la connexion, et un bot arrêté à la main reste arrêté.',
       'Le site ne redémarre plus au moindre ralentissement : il faut 3 vérifications ratées d’affilée (au lieu d’une seule) avant de relancer l’application — les bots ne sont donc plus déconnectés sans raison.',
       'Message d’accueil et MP de bienvenue : nouvelle option « Photo de profil du membre » — petite, à droite, ou grande sous le message. La variable {avatar} donne aussi le lien de la photo.',

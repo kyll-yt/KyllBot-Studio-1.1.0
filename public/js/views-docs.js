@@ -278,6 +278,7 @@ const DOCS_SECTIONS = [
     html: `
       <div class="docs-table">
         <div class="docs-row"><b>Le bot est hors ligne</b><span>Ouvre le bot et clique sur « Connecter ». Un bot hors ligne ne réagit à rien.</span></div>
+        <div class="docs-row"><b>Le bot répond à tous les messages</b><span>Ouvre le flux, clique sur le bloc « Réponse IA » et règle « Quand répondre ? » sur « Seulement si on me mentionne ou me répond ». Pour un bot de discussion, utilise aussi le déclencheur « Mention ou réponse au bot ». Les insultes sont ignorées par défaut : le bot ne se défend pas.</span></div>
         <div class="docs-row"><b>Le bot se déconnecte souvent</b><span>Le studio le reconnecte tout seul après une coupure réseau (le délai grandit si Discord refuse). Si les journaux disent « Token refusé » ou « Intents privilégiés refusés », recolle le token ou active « Server Members » et « Message Content » sur le portail Discord.</span></div>
         <div class="docs-row"><b>La commande n’apparaît pas</b><span>Attends quelques minutes, ferme et rouvre Discord, puis vérifie que la commande est enregistrée et que le bon serveur est sélectionné.</span></div>
         <div class="docs-row"><b>Un script « message » ne réagit pas</b><span>Active l’intent « Message Content » sur le portail Discord, puis reconnecte le bot.</span></div>
