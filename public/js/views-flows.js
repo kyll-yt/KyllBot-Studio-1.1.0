@@ -1149,12 +1149,12 @@ function flowLayout() {
     const level = levels.get(block.id);
     const index = used.get(level) || 0;
     used.set(level, index + 1);
-    block.x = 80 + level * 340;
-    block.y = 80 + index * 240;
+    block.x = 60 + level * 400;
+    block.y = 60 + index * 260;
   }
   orphans.forEach((block, index) => {
-    block.x = 80 + (index % 3) * 340;
-    block.y = 80 + (maxLevel + 2) * 240 + Math.floor(index / 3) * 240;
+    block.x = 60 + (index % 3) * 400;
+    block.y = 60 + (maxLevel + 2) * 260 + Math.floor(index / 3) * 260;
   });
   flowEditor.view = null;
 }
@@ -1301,6 +1301,14 @@ function flowAutoSync() {
   flowSyncNow({ silent: true });
 }
 
+function flowSpreadTightBlocks() {
+  const blocks = flowEditor.flow?.blocks || [];
+  const tight = blocks.some((a) =>
+    blocks.some((b) => b !== a && Math.abs((a.y || 0) - (b.y || 0)) < 120 && Math.abs((a.x || 0) - (b.x || 0)) < 352),
+  );
+  if (tight) flowLayout();
+}
+
 function flowEnsureLoaded(botId, flowId) {
   if (flowEditor.flow?.id === flowId && flowEditor.botId === botId) return true;
   const bot = state.ws.bots.find((entry) => entry.id === botId);
@@ -1317,6 +1325,7 @@ function flowEnsureLoaded(botId, flowId) {
   flowEditor.messageEditorBlockId = null;
   flowEditor.sideOpen = typeof window === 'undefined' ? true : window.innerWidth > 1100;
   flowEditor.ai = null;
+  flowSpreadTightBlocks();
   return true;
 }
 
@@ -2877,7 +2886,7 @@ function renderNode(block, flow) {
         <div class="node-title-row">
           <span class="node-title">${esc(block.customName || meta.label)}</span>
           ${isStart ? '<span class="node-badge">départ</span>' : ''}
-          ${['ticket', 'select'].includes(block.type) ? `<span class="node-badge">${pairs.length} sortie${pairs.length > 1 ? 's' : ''}</span>` : ''}
+          ${['ticket', 'select'].includes(block.type) && pairs.length > 1 ? `<span class="node-badge">${pairs.length} sorties</span>` : ''}
         </div>
         <p class="node-desc">${esc(meta.hint)}</p>
       </div>

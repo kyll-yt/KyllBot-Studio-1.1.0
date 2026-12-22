@@ -72,8 +72,9 @@ const DOCS_SECTIONS = [
       </ul>
       <p>Après l’enregistrement, la commande est publiée sur Discord. Si elle n’apparaît pas tout de suite,
       ferme et rouvre Discord : la liste des commandes peut mettre quelques minutes à se mettre à jour.</p>
-      <p>« Actions prêtes à l’emploi » ajoute une commande complète en un clic (présentation, rôle, ticket, sondage,
-      bug, idée…). Tu peux ensuite la modifier.</p>`,
+      <p>Le bouton « Actions prêtes » ouvre la liste des modèles : un clic ajoute une commande complète
+      (présentation, rôle, ticket, sondage, bug, idée…). Dans le formulaire, le menu « Action prête à l’emploi »
+      remplit les champs d’un coup. Tu peux ensuite tout modifier.</p>`,
   },
   {
     id: 'messages',

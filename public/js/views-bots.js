@@ -2342,10 +2342,10 @@ function viewBotDetail(id) {
         <h3>Commandes · ${esc(serverName)} (${visibleCommands.length})</h3>
         <div class="ph-actions">
           ${servers.length > 1 ? `<button class="btn btn-sm btn-ghost" data-action="move-commands" data-id="${esc(bot.id)}">${icon('arrow')} Déplacer</button>` : ''}
+          <button class="btn btn-ghost btn-sm" data-action="command-presets" data-id="${esc(bot.id)}">${icon('spark')} Actions prêtes</button>
           <button class="btn btn-primary btn-sm" data-action="new-command" data-id="${esc(bot.id)}">${icon('plus')} Ajouter</button>
         </div>
       </div>
-      <div class="command-preset-wrap">${commandPresetGrid(bot)}</div>
       <div class="panel-body tight">
         ${
           visibleCommands.length
@@ -3272,19 +3272,45 @@ const COMMAND_PRESETS = [
 const COMMAND_PRESET_PACK = ['welcome', 'rules', 'help', 'ticket', 'rank'];
 
 
-function commandPresetGrid(bot) {
-  return `<details class="command-presets">
-    <summary>${icon('spark')} Actions prêtes à l’emploi <span class="pill violet">${COMMAND_PRESETS.length}</span></summary>
-    <div class="command-preset-actions">
-      <p class="hint">Un clic crée la commande sur le serveur actif. Tu pourras la modifier juste après.</p>
-      <button type="button" class="btn btn-ghost btn-sm" data-action="quick-command-pack" data-id="${esc(bot.id)}">${icon('plus')} Ajouter le pack essentiel</button>
-    </div>
-    <div class="command-preset-grid">
-      ${COMMAND_PRESETS.map(
-        (preset) => `<button type="button" class="preset-chip" data-action="quick-command" data-id="${esc(bot.id)}" data-preset="${esc(preset.key)}" title="${esc(preset.description)}">+ /${esc(preset.name)}</button>`,
-      ).join('')}
-    </div>
-  </details>`;
+function commandPresetModal(bot) {
+  const server = activeBotServer(bot);
+  const where = server ? server.guildName || server.name || 'ce serveur' : 'le serveur actif';
+  openModal({
+    title: 'Actions prêtes à l’emploi',
+    subtitle: `${COMMAND_PRESETS.length} commandes complètes. Un clic crée la commande sur ${where}.`,
+    wide: true,
+    hideFooter: true,
+    body: `<div class="preset-picker">
+      <div class="preset-picker-head">
+        <p class="hint">Tu pourras modifier chaque commande juste après.</p>
+        <button type="button" class="btn btn-ghost btn-sm" data-preset-pack>${icon('plus')} Ajouter le pack essentiel</button>
+      </div>
+      <div class="preset-picker-grid">
+        ${COMMAND_PRESETS.map(
+          (preset) => `<button type="button" class="preset-tile" data-preset-key="${esc(preset.key)}">
+            <b>/${esc(preset.name)}</b>
+            <small>${esc(preset.description)}</small>
+          </button>`,
+        ).join('')}
+      </div>
+    </div>`,
+  });
+
+  const form = document.getElementById('modalForm');
+  if (!form) return;
+  form.querySelectorAll('[data-preset-key]').forEach((button) => {
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      if (await addQuickCommand(bot.id, button.dataset.presetKey)) closeModal();
+      else button.disabled = false;
+    });
+  });
+  form.querySelector('[data-preset-pack]')?.addEventListener('click', async (event) => {
+    const packButton = event.currentTarget;
+    packButton.disabled = true;
+    if (await addQuickCommandPack(bot.id)) closeModal();
+    else packButton.disabled = false;
+  });
 }
 
 
@@ -3447,13 +3473,12 @@ function commandModal(bot, command) {
     body: `
       ${serverField}
       <div class="field">
-        <label>Actions prêtes à l’emploi</label>
-        <div class="preset-grid">
-          ${COMMAND_PRESETS.map(
-            (preset) => `<button type="button" class="preset-chip" data-preset="${esc(preset.key)}">${esc(preset.label)}</button>`,
-          ).join('')}
-        </div>
-        <div class="hint">Cliquez sur une action pour remplir le formulaire, puis adaptez le texte.</div>
+        <label for="cPreset">Action prête à l’emploi</label>
+        <select class="select" id="cPreset">
+          <option value="">Choisir une action… (${COMMAND_PRESETS.length})</option>
+          ${COMMAND_PRESETS.map((preset) => `<option value="${esc(preset.key)}">${esc(preset.label)} · /${esc(preset.name)}</option>`).join('')}
+        </select>
+        <div class="hint">Un choix remplit le formulaire, puis adapte le texte.</div>
       </div>
       <div class="form-row">
         <div class="field"><label for="cName">Nom</label><input class="input" id="cName" name="name" placeholder="bienvenue" value="${esc(value.name)}" required autocomplete="off"><div class="hint" id="cmdNameHint">Nom final : /...</div></div>
@@ -3571,32 +3596,32 @@ function commandModal(bot, command) {
     });
   };
   form.addEventListener('input', update);
-  form.querySelectorAll('[data-preset]').forEach((button) => {
-    button.addEventListener('click', () => {
-      const preset = COMMAND_PRESETS.find((entry) => entry.key === button.dataset.preset);
-      if (!preset) return;
-      const set = (name, value) => {
-        const field = form.querySelector(`[name="${name}"]`);
-        if (field) field.value = value;
-      };
-      set('name', preset.name);
-      set('description', preset.description);
-      set('response', preset.response);
-      set('cooldown', preset.cooldown || 3);
-      set('embedTitle', preset.embed.title);
-      set('embedDescription', preset.embed.description);
-      set('embedColor', preset.embed.color);
-      set('embedFooter', preset.embed.footer);
-      if (preset.variants?.length) {
-        if (variantsHost) variantsHost.innerHTML = '';
-        preset.variants.forEach((text) => addVariant({ text, weight: 1 }));
-        const mode = form.querySelector('[name="variantMode"]');
-        if (mode) mode.checked = Boolean(preset.variantMode);
-      }
-      update();
-      form.querySelector('[name="name"]')?.focus();
-    });
-  });
+
+  const applyPreset = (key) => {
+    const preset = COMMAND_PRESETS.find((entry) => entry.key === key);
+    if (!preset) return;
+    const set = (name, value) => {
+      const field = form.querySelector(`[name="${name}"]`);
+      if (field) field.value = value;
+    };
+    set('name', preset.name);
+    set('description', preset.description);
+    set('response', preset.response);
+    set('cooldown', preset.cooldown || 3);
+    set('embedTitle', preset.embed.title);
+    set('embedDescription', preset.embed.description);
+    set('embedColor', preset.embed.color);
+    set('embedFooter', preset.embed.footer);
+    if (preset.variants?.length) {
+      if (variantsHost) variantsHost.innerHTML = '';
+      preset.variants.forEach((text) => addVariant({ text, weight: 1 }));
+      const mode = form.querySelector('[name="variantMode"]');
+      if (mode) mode.checked = Boolean(preset.variantMode);
+    }
+    update();
+    form.querySelector('[name="name"]')?.focus();
+  };
+  form.querySelector('#cPreset')?.addEventListener('change', (event) => applyPreset(event.target.value));
   update();
 }
 
@@ -4413,18 +4438,25 @@ onAction('go-bots', () => {
   window.location.hash = '#/bots';
 });
 
-onAction('quick-command', async (el) => {
+onAction('command-presets', (el) => {
   const bot = state.ws.bots.find((entry) => entry.id === el.dataset.id);
-  const preset = COMMAND_PRESETS.find((entry) => entry.key === el.dataset.preset);
-  if (!bot || !preset) return;
+  if (bot) commandPresetModal(bot);
+});
+
+onAction('quick-command', (el) => addQuickCommand(el.dataset.id, el.dataset.preset));
+
+async function addQuickCommand(botId, presetKey) {
+  const bot = state.ws.bots.find((entry) => entry.id === botId);
+  const preset = COMMAND_PRESETS.find((entry) => entry.key === presetKey);
+  if (!bot || !preset) return false;
   const server = activeBotServer(bot);
   if (!server) {
     toast('Choisis d’abord un serveur Discord pour cette commande.', 'error');
-    return;
+    return false;
   }
   if (bot.commands.some((command) => command.name === preset.name && itemServerKey(bot, command) === server.id)) {
     toast(`/${preset.name} existe déjà sur ce serveur.`, 'info');
-    return;
+    return false;
   }
   try {
     const { command } = await api(`/api/bots/${bot.id}/commands`, {
@@ -4444,18 +4476,22 @@ onAction('quick-command', async (el) => {
     bot.commands.push(command);
     await refresh();
     toast(`/${command.name} ajoutée. Tu peux la modifier quand tu veux.`, 'success');
+    return true;
   } catch (error) {
     toast(error.message, 'error');
+    return false;
   }
-});
+}
 
-onAction('quick-command-pack', async (el) => {
-  const bot = state.ws.bots.find((entry) => entry.id === el.dataset.id);
-  if (!bot) return;
+onAction('quick-command-pack', (el) => addQuickCommandPack(el.dataset.id));
+
+async function addQuickCommandPack(botId) {
+  const bot = state.ws.bots.find((entry) => entry.id === botId);
+  if (!bot) return false;
   const server = activeBotServer(bot);
   if (!server) {
     toast('Choisis d’abord un serveur Discord pour ces commandes.', 'error');
-    return;
+    return false;
   }
   const existing = new Set((bot.commands || []).filter((command) => itemServerKey(bot, command) === server.id).map((command) => command.name));
   const presets = COMMAND_PRESET_PACK.map((key) => COMMAND_PRESETS.find((preset) => preset.key === key)).filter(Boolean);
@@ -4486,7 +4522,8 @@ onAction('quick-command-pack', async (el) => {
   }
   await refresh();
   toast(added ? `${added} commande(s) essentielle(s) ajoutée(s).` : 'Le pack essentiel est déjà installé.', added ? 'success' : 'info');
-});
+  return true;
+}
 
 onAction('new-command', (el) => {
   const bot = state.ws.bots.find((entry) => entry.id === el.dataset.id);

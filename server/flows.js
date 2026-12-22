@@ -1258,8 +1258,8 @@ function treeToGraph(items) {
 /* disposition automatique                                             */
 /* ------------------------------------------------------------------ */
 
-const COLUMN = 340;
-const ROW = 240;
+const COLUMN = 400;
+const ROW = 260;
 
 function autoLayout(blocks, start) {
   const byId = new Map(blocks.map((block) => [block.id, block]));
@@ -1296,12 +1296,12 @@ function autoLayout(blocks, start) {
     const level = levels.get(block.id);
     const index = used.get(level) || 0;
     used.set(level, index + 1);
-    block.x = 80 + level * COLUMN;
-    block.y = 80 + index * ROW;
+    block.x = 60 + level * COLUMN;
+    block.y = 60 + index * ROW;
   }
 
   orphans.forEach((block, index) => {
-    block.x = 80 + (index % 3) * COLUMN;
+    block.x = 60 + (index % 3) * COLUMN;
     block.y = 80 + (maxLevel + 2) * ROW + Math.floor(index / 3) * ROW;
   });
 }

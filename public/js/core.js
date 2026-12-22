@@ -12,6 +12,9 @@ const APP_CHANGELOG = [
     date: '2026-12-02',
     title: 'Serveurs séparés, 35 automatisations et stats en direct',
     items: [
+      'Commandes : les « actions prêtes à l’emploi » s’ouvrent dans un bouton en haut du panneau — plus besoin de faire défiler la page pour trouver un modèle.',
+      'Le formulaire de commande propose un menu « Action prête à l’emploi » qui remplit les champs d’un coup, au lieu d’une longue liste de boutons.',
+      'Éditeur de flux : les blocs sont maintenant espacés automatiquement — plus de blocs collés ni de libellés qui se chevauchent. Un ancien flux trop serré est réorganisé à l’ouverture.',
       'La présentation du site montre maintenant tout le studio : le no-code (éditeur visuel) comme le code (scripts JavaScript), avec les assistants IA, l’API, les webhooks et les formations.',
       'Bloc « Réponse IA » : nouveau réglage « Quand répondre ? » (automatique, seulement si on me mentionne, seulement avec mes mots-clés, à chaque déclenchement) — fini les réponses à tous les messages.',
       'Le bot ne répond plus aux insultes : par défaut il les ignore (ou répond calmement si tu choisis cette option), et l’IA ne se défend plus sur le même ton.',
