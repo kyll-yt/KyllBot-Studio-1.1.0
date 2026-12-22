@@ -4626,7 +4626,7 @@ function openAutomationAssistant(bot) {
     hideFooter: true,
     body: `<div class="ai-chat-shell">
       <div class="fai-log" id="autoAiLog"></div>
-      <div id="autoAiExtra"></div>
+      <div class="fai-extra" id="autoAiExtra"></div>
       <div class="fai-composer">
         <textarea class="textarea" id="autoAiInput" rows="4" placeholder="Ex. réponds « bonjour » quand un membre dit salut dans #général (Entrée pour envoyer, Maj+Entrée pour une nouvelle ligne)"></textarea>
         <button type="button" class="btn btn-primary btn-sm" id="autoAiSend">Envoyer</button>

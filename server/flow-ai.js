@@ -24,7 +24,7 @@ const STEP_KEYS = [
   'text', 'channel', 'title', 'description', 'color', 'footer', 'author', 'image', 'thumbnail',
   'role', 'roles', 'action', 'minutes', 'seconds', 'emoji', 'question', 'options', 'prize',
   'duration', 'message', 'value', 'name', 'operator', 'amount', 'url', 'label', 'silent',
-  'ephemeral', 'dm', 'limit', 'style', 'target',
+  'ephemeral', 'dm', 'limit', 'style', 'target', 'buttons',
 ];
 
 const AUTOMATION_TYPES = [
@@ -145,7 +145,7 @@ function pickQuoted(text) {
   return (match[1] || match[2] || match[3] || '').trim();
 }
 
-const ROLE_STOP = /\s(?:puis|ensuite|et|pour|sur|quand|si|avec|dans|qui|que|afin|avant|apr[èe]s|aux|au|à|automatiquement|auto)(?=\s|$|[.,!?;:])/i;
+const ROLE_STOP = /\s(?:puis|ensuite|et|pour|sur|quand|si|avec|dans|qui|que|afin|avant|apr[èe]s|aux|au|à|automatiquement|auto|r[ée]pond\p{L}*|dis|dit|envoie|alors|sinon|[ée]cris|affiche|poste)(?=\s|$|[.,!?;:])/iu;
 
 function roleFrom(text) {
   const match = String(text || '').match(/(?:r[ôo]le|grade)\s+(?:de\s+|du\s+|des\s+|d['’])?([\p{L}0-9 _-]{2,40})/iu);
@@ -192,7 +192,9 @@ Règles :
 - Si l'utilisateur n'a pas dit CE QUE le bot doit faire, pose la question et laisse "plan": null.
 - "steps" est une suite linéaire de 1 à 12 blocs, du premier au dernier.
 - Blocs autorisés : ${FLOW_BLOCK_TYPES.join(', ')}.
-- Champs utiles : text, channel, title, description, color, role, roles, action, minutes, seconds, emoji, question, options, prize, duration, message, buttons, url, amount.
+- Champs utiles : text, channel, title, description, color, role, roles, action, minutes, seconds, emoji, question, options, prize, duration, message, buttons, url, amount, then, else.
+- Boutons : "buttons": [{"label": "Voir les règles", "value": "regles"}] (5 maximum).
+- Condition : "block": "condition" avec "target" (rôle à tester) ; "then" et "else" sont les numéros (à partir de 0) des blocs à exécuter selon le résultat.
 - Variables utilisables : {{user.mention}}, {{user.name}}, {{user.roles}}, {{server.name}}, {{message}}, {{ping}}.
 - Ne mets jamais de HTML ni de balisage Markdown complexe.
 - Respecte les mots exacts du membre : s'il dit « réponds salut » ou cite un texte entre guillemets, recopie ce texte dans "text" ; ne le remplace jamais par une phrase générique.
@@ -248,6 +250,11 @@ function sanitizeSteps(raw) {
         continue;
       }
       step[key] = typeof value === 'number' ? value : clean(value, 300);
+    }
+    // Branches d'un bloc Condition : index des blocs « vrai » et « faux ».
+    for (const key of ['then', 'else']) {
+      const index = Number(entry?.[key]);
+      if (Number.isInteger(index) && index >= 0 && index < 12) step[key] = index;
     }
     steps.push(step);
   }
@@ -308,23 +315,80 @@ function localTrigger(text) {
   }
   if (/mot[- ]?cl[ée]|quand.*(écrit|dit|tape un message)|message contient/.test(lower)) {
     const keyword = lower.match(/(?:mot[- ]?cl[ée]|contient|dit)\s*[:«"']?\s*([\p{L}0-9_-]{2,20})/u);
-    return { type: 'keyword', keyword: keyword ? keyword[1] : 'bonjour' };
+    const quotedKeyword = pickQuoted(text);
+    const channel = channelFrom(text);
+    return {
+      type: 'keyword',
+      keyword: keyword ? keyword[1] : quotedKeyword ? quotedKeyword.toLowerCase().slice(0, 40) : 'bonjour',
+      ...(channel ? { channel } : {}),
+    };
   }
   if (/\bmp\b|message priv[ée]/.test(lower)) return { type: 'dm' };
   return null;
+}
+
+// « … avec un bouton « Voir » » : tout ce qui suit « bouton » est un libellé.
+// « clique sur le bouton support » décrit un déclencheur, pas une demande de boutons.
+const BUTTON_ASK = /\b(?:avec\s+(?:un|des|deux|trois|\d+)?\s*(?:boutons?|menu)|ajoute\s+(?:un|des)\s+boutons?|(?:boutons?|menu)\s*[:«"“])/i;
+
+function splitButtons(text) {
+  const raw = String(text || '');
+  const match = raw.match(BUTTON_ASK);
+  if (!match) return null;
+  return { before: raw.slice(0, match.index), after: raw.slice(match.index) };
+}
+
+// « si le membre a le rôle VIP, réponds X sinon Y » → condition + deux messages.
+function localBranch(text, channel) {
+  const parts = String(text || '').split(/\bsinon\b/i);
+  if (parts.length !== 2) return null;
+  const [before, after] = parts;
+  const role = roleFrom(before);
+  if (!role) return null;
+  const thenText = pickQuoted(before) || replyTextFrom(before);
+  const elseText = pickQuoted(after) || replyTextFrom(after);
+  if (!thenText || !elseText) return null;
+  const condition = { block: 'condition', value: '{{user.roles}}', operator: 'contains', target: role, then: 1, else: 2 };
+  return [
+    condition,
+    { block: 'message', text: thenText.slice(0, 200), channel },
+    { block: 'message', text: elseText.slice(0, 200), channel },
+  ];
+}
+
+function embedTitleFrom(text, trigger) {
+  const lower = String(text || '').toLowerCase();
+  if (/r[èe]gles|r[èe]glement/.test(lower)) return 'Règlement';
+  if (/bienvenue|accueil/.test(lower)) return 'Bienvenue';
+  if (/concours|giveaway|tirage/.test(lower)) return 'Concours';
+  if (/sondage|vote/.test(lower)) return 'Sondage';
+  if (/annonce/.test(lower)) return 'Annonce';
+  if (trigger?.type === 'slash' && trigger.command) return `/${trigger.command}`;
+  return 'Annonce';
 }
 
 function localSteps(text, trigger) {
   const lower = text.toLowerCase();
   const channel = channelFrom(text);
   const role = roleFrom(text);
-  const requested = replyTextFrom(text);
-  const quotes = allQuoted(text);
+  const keyword = String(trigger?.keyword || '').trim().toLowerCase();
+  const branch = localBranch(text, channel);
+  const buttonPart = splitButtons(text);
+  const buttonLabels = buttonPart ? allQuoted(buttonPart.after).slice(0, 5) : [];
+  const quoted = allQuoted(buttonPart ? buttonPart.before : text).filter(
+    (quote) => !(keyword && quote.trim().toLowerCase() === keyword),
+  );
+  const requested = buttonLabels.length && quoted.length <= 1
+    ? ''
+    : quoted[0] || replyTextFrom(buttonPart ? buttonPart.before : text);
   const steps = [];
 
+  // « si … sinon … » : un bloc Condition, puis les deux réponses.
+  if (branch) steps.push(...branch);
+
   // Plusieurs textes cités = plusieurs messages à la suite (« en déroulé »).
-  if (quotes.length > 1) {
-    for (const quote of quotes.slice(0, 6)) steps.push({ block: 'message', text: quote, channel });
+  if (!branch && quoted.length > 1) {
+    for (const quote of quoted.slice(0, 6)) steps.push({ block: 'message', text: quote, channel });
   }
 
   if (/ticket|support/.test(lower)) {
@@ -367,23 +431,37 @@ function localSteps(text, trigger) {
   const wantsDm = /\bmp\b|message priv[ée]|en priv[ée]/.test(lower);
   const wantsPublic = /pr[ée]venir|annonce|message|r[ée]pond|dit|bienvenue|accueil|envoie|affiche|[ée]cris|poste|pr[ée]sente/.test(lower);
   const dmOnly = wantsDm && !channel && !/annonce|embed|public|salon/.test(lower.replace(/#[\p{L}0-9_-]+/gu, ''));
-  if (wantsPublic && !dmOnly && !steps.some((step) => ['message', 'embed', 'reply', 'ai'].includes(step.block))) {
+  const handled = branch || buttonLabels.length;
+  if (!handled && wantsPublic && !dmOnly && !steps.some((step) => ['message', 'embed', 'reply', 'ai'].includes(step.block))) {
     steps.unshift(
       wantsEmbed
-        ? { block: 'embed', title: 'Annonce', description: body, color: '#7c5cff', channel }
+        ? { block: 'embed', title: embedTitleFrom(text, trigger), description: body, color: '#7c5cff', channel }
         : { block: 'message', text: body, channel },
     );
   }
   // En ping, le rôle cité est la cible de la mention : ce n'est pas un rôle à donner.
-  if (role && trigger?.type !== 'ping') steps.push({ block: 'role', role, action: /retir|enl[èe]ve/.test(lower) ? 'remove' : 'add' });
-  if (wantsDm && trigger?.type !== 'dm') {
-    const dmText = /bienvenue|accueil|arriv/.test(lower)
+  // Dans une condition, le rôle est testé, jamais attribué.
+  if (role && trigger?.type !== 'ping' && !branch) steps.push({ block: 'role', role, action: /retir|enl[èe]ve/.test(lower) ? 'remove' : 'add' });
+  if (wantsDm && trigger?.type !== 'dm' && !branch) {
+    const dmText = /ticket|support/.test(lower)
+      ? 'Ton ticket est ouvert : un membre du staff arrive dès que possible.'
+      : /bienvenue|accueil|arriv/.test(lower)
       ? 'Bienvenue sur **{{server.name}}** ! Si tu as une question, écris au staff.'
       : requested || 'Merci d’être là ! Si tu as une question, écris au staff.';
     steps.push({ block: 'dm', text: dmText });
   }
-  if (/bouton|menu/.test(lower) && !steps.some((step) => step.block === 'button')) {
-    steps.push({ block: 'button', text: 'Que veux-tu faire ?', buttons: [{ label: 'Voir', value: 'voir' }, { label: 'Non merci', value: 'non' }] });
+  if (!steps.some((step) => step.block === 'button')) {
+    if (buttonLabels.length) {
+      const labels = buttonLabels.map((label) => label.slice(0, 60));
+      const intro = quoted.length === 1 && !branch ? quoted[0].slice(0, 120) : 'Choisis une option :';
+      steps.push({
+        block: 'button',
+        text: intro,
+        buttons: labels.map((label) => ({ label, value: slugCommand(label) || 'choix' })),
+      });
+    } else if (BUTTON_ASK.test(lower)) {
+      steps.push({ block: 'button', text: 'Que veux-tu faire ?', buttons: [{ label: 'Voir', value: 'voir' }, { label: 'Non merci', value: 'non' }] });
+    }
   }
   if (/attendre|pause|dans \d+ (secondes|minutes)/.test(lower)) {
     const seconds = lower.match(/(\d+)\s*(secondes?|sec|minutes?)/);

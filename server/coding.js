@@ -688,7 +688,11 @@ function composeLocalScript(facts, mode) {
     else add('affiche le nombre de membres du serveur', [replyTo(text)]);
   }
 
-  if (actions.has('reminder')) {
+  // « tous les jours à 18h » n'est pas un rappel différé : la tâche tourne déjà seule.
+  const dailyReminder = ['task', 'schedule'].includes(mode) && /tous les jours|chaque (jour|matin|soir|semaine)|\b\d{1,2}\s*h\b/.test(facts.lower);
+  if (actions.has('reminder') && dailyReminder) {
+    add('envoie le rappel à chaque passage', [`await salon.send(${tpl(['⏰ Rappel du jour !'])});`]);
+  } else if (actions.has('reminder')) {
     const minutes = Math.max(1, Math.round((facts.ms || 600000) / 60000));
     if (mode === 'slash') options.push({ name: 'minutes', description: 'Dans combien de minutes ?', type: 4 });
     const delay = uniq('minutes');

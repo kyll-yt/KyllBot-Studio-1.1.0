@@ -4070,6 +4070,19 @@ body:has(.code-fs) #view { animation: none; transform: none; }
 .fai-composer { display: flex; gap: 8px; align-items: flex-end; }
 .fai-composer .textarea { flex: 1; min-height: 104px; }
 .fai-undo { align-self: flex-start; }
+/* Le champ de saisie reste toujours visible : c'est la discussion qui défile. */
+.flow-ai-drawer { overflow: hidden; }
+.fai-log { min-height: 90px; }
+.fai-plan { flex: 0 0 auto; max-height: 32vh; overflow-y: auto; }
+.fai-composer,
+.fai-undo { flex: 0 0 auto; }
+.fai-extra { flex: 0 0 auto; max-height: 36%; overflow-y: auto; }
+.ai-chat-shell { display: flex; flex-direction: column; gap: 10px; max-height: min(64vh, 580px); }
+.ai-chat-shell .fai-log { flex: 1 1 auto; min-height: 110px; max-height: none; }
+.ai-chat-shell .fai-composer { flex: 0 0 auto; }
+.code-fs-side .code-chat-form { flex: 0 0 auto; }
+.code-fs-side .code-chat-log { min-height: 60px; }
+.code-fs-side .code-questions { flex: 0 0 auto; max-height: 32%; overflow-y: auto; }
 .ai-chat-shell { display: flex; flex-direction: column; gap: 12px; }
 .ai-chat-shell .fai-log { max-height: 320px; min-height: 140px; }
 .btn.is-on { border-color: rgba(124, 92, 255, 0.5); color: #d8ccff; background: rgba(124, 92, 255, 0.14); }
@@ -4086,5 +4099,6 @@ body:has(.code-fs) .toast-root { bottom: 84px; }
   .flow-ai-drawer { top: auto; height: 72vh; left: 12px; right: 12px; width: auto; }
   .flow-body.has-ai { padding-right: 0; }
   .fai-composer .textarea { min-height: 76px; }
+  .fai-plan { max-height: 26vh; }
   .code-chat-form { flex-direction: column; align-items: stretch; }
 }

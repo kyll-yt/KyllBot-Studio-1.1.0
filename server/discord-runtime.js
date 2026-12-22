@@ -5020,6 +5020,15 @@ function matchKeyword(trigger, content) {
   return haystack.includes(needle);
 }
 
+// Un flux à mot-clé limité à un salon (« dans #général ») ne répond que là.
+function triggerChannelAllows(trigger, channel) {
+  const raw = String(trigger?.channel || '').trim().replace(/^#/, '');
+  if (!raw) return true;
+  if (!channel) return false;
+  if (String(channel.id) === raw) return true;
+  return String(channel.name || '').toLowerCase() === raw.toLowerCase();
+}
+
 function matchReaction(trigger, emoji) {
   const expected = String(trigger?.emoji || '').trim();
   if (!expected) return false;
@@ -5037,6 +5046,7 @@ async function runTriggeredFlows({ bot, ws, type, guild, member, channel, messag
   let count = 0;
   for (const flow of flows) {
     if (type === 'keyword' && !matchKeyword(flow.trigger, message?.content || '')) continue;
+    if (type === 'keyword' && !triggerChannelAllows(flow.trigger, channel)) continue;
     if (type === 'reaction' && !matchReaction(flow.trigger, match)) continue;
     if (type === 'automation' && flow.trigger?.automationType && flow.trigger.automationType !== match) continue;
     const runKey = flow.id || flow.name;

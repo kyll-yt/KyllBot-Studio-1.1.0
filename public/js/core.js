@@ -12,6 +12,10 @@ const APP_CHANGELOG = [
     date: '2026-12-02',
     title: 'Serveurs séparés, 35 automatisations et stats en direct',
     items: [
+      'Assistants IA : le champ où tu écris reste toujours visible en bas du panneau — la discussion et le plan défilent au-dessus, même quand le flux préparé est long.',
+      'Assistant du flux : il produit le flux complet demandé — boutons avec tes propres libellés, condition « si … sinon … » reliée à ses deux branches, salon du mot-clé et titre d’embed adaptés.',
+      'Assistant codage : « tous les jours à 18h » crée une tâche qui envoie le message à chaque passage, au lieu d’un rappel différé qui ne partait jamais.',
+      'Un flux à mot-clé limité à un salon (« dans #général ») ne répond plus dans les autres salons.',
       'Nouvelle langue de l’interface : le site d’accueil et le studio se lisent en français, en anglais ou en espagnol — le choix se fait dans le menu de l’accueil ou dans Paramètres → Langue.',
       'La langue choisie est enregistrée sur ton compte et sur ton appareil : le menu du studio, les réglages et les pages publiques s’affichent dans cette langue.',
       'Nouvel onglet « Codage » : un espace pour écrire ton propre JavaScript, avec quatre façons (commande slash, message surveillé, événement du serveur, tâche répétée), sans passer par les automatisations ni par l’éditeur visuel.',

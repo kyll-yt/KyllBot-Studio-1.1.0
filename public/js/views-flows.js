@@ -1379,7 +1379,8 @@ function viewFlowEditor(botId, flowId) {
                 <h3>Votre flux est vide</h3>
                 <p>Le déclencheur (commande, arrivée, réaction…) se règle dans « Palette &amp; réglages ». Ajoutez ensuite un bloc, reliez-le, puis testez.</p>
                 <div class="che-actions">
-                  <button class="btn btn-primary btn-sm" data-action="flow-simple-wizard">${icon('spark')} Créer sans canvas</button>
+                  <button class="btn btn-primary btn-sm" data-action="flow-ai-open">${icon('spark')} Décrire mon flux à l’IA</button>
+                  <button class="btn btn-ghost btn-sm" data-action="flow-simple-wizard">Créer sans canvas</button>
                   <button class="btn btn-ghost btn-sm" data-action="flow-quick-start">${icon('play')} Voir un exemple</button>
                   <button class="btn btn-ghost btn-sm" data-action="flow-add-menu">${icon('plus')} Ajouter un bloc</button>
                   <button class="btn btn-ghost btn-sm" data-action="flow-toggle-side">${icon('gear')} Déclencheur</button>
@@ -1465,7 +1466,7 @@ function flowAiBubble(message) {
 
 function flowAiStepLine(step) {
   const meta = FLOW_BLOCKS[step.block] || { label: step.block, icon: 'flow' };
-  const detail = step.text || step.title || step.question || step.prize || step.role || step.message || '';
+  const detail = step.text || step.title || step.question || step.prize || step.role || step.message || step.target || '';
   return `<li>${icon(meta.icon)}<span><b>${esc(meta.label)}</b>${detail ? `<small>${esc(String(detail).slice(0, 90))}</small>` : ''}</span></li>`;
 }
 
@@ -1554,19 +1555,24 @@ function flowAiApplyPlan() {
   ai.undo = {
     flow: flowClone({ name: flow.name, trigger: flow.trigger, blocks: flow.blocks, start: flow.start }),
   };
-  const blocks = (Array.isArray(plan.steps) ? plan.steps : []).map(flowAiBlockFromStep);
+  const planSteps = Array.isArray(plan.steps) ? plan.steps : [];
+  const blocks = planSteps.map(flowAiBlockFromStep);
   if (!blocks.length) {
     ai.undo = null;
     toast('Le plan ne contient aucun bloc utilisable.', 'error');
     return;
   }
+  // Les blocs visés par une branche « sinon » ne sont pas dans la chaîne principale.
+  const elseTargets = new Set(planSteps.map((step) => step?.else).filter((index) => Number.isInteger(index)));
   blocks.forEach((block, index) => {
     block.x = 120 + (index % 2) * 340;
     block.y = 120 + index * 200;
-    const next = blocks[index + 1] || null;
+    const nextIndex = index + 1;
+    const next = nextIndex < blocks.length && !elseTargets.has(nextIndex) ? blocks[nextIndex] : null;
     if (block.type === 'condition') {
-      block.thenId = next ? next.id : null;
-      block.elseId = null;
+      const step = planSteps[index] || {};
+      block.thenId = Number.isInteger(step.then) && blocks[step.then] ? blocks[step.then].id : next ? next.id : null;
+      block.elseId = Number.isInteger(step.else) && blocks[step.else] ? blocks[step.else].id : null;
     } else {
       block.next = next ? next.id : null;
     }
@@ -1651,6 +1657,12 @@ onAction('flow-ai-toggle', () => {
   ai.open = !ai.open;
   render();
   if (ai.open) flowAiScroll();
+});
+onAction('flow-ai-open', () => {
+  const ai = flowAiState();
+  ai.open = true;
+  render();
+  flowAiScroll();
 });
 onAction('flow-ai-send', () => flowAiSend());
 onAction('flow-ai-apply', () => flowAiApplyPlan());
