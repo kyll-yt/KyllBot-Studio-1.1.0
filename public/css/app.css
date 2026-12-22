@@ -1120,6 +1120,70 @@ input[type='color'].input { width: 56px; max-width: 56px; height: 42px; padding:
 .tpl-body p { font-size: 11.5px; color: var(--muted); flex: 1; line-height: 1.5; }
 .tpl-body .btn { margin-top: 13px; }
 
+.tpl-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tpl-price {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  padding: 3px 8px;
+  border-radius: 999px;
+  color: #9be8b8;
+  background: rgba(52, 211, 153, 0.12);
+  border: 1px solid rgba(52, 211, 153, 0.28);
+  white-space: nowrap;
+}
+.tpl-price.is-paid { color: #f8d08a; background: rgba(251, 191, 36, 0.12); border-color: rgba(251, 191, 36, 0.32); }
+.tpl-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 10.5px; color: var(--muted-2); margin-top: 9px; }
+.tpl-badge {
+  color: var(--text);
+  background: rgba(124, 92, 255, 0.16);
+  border: 1px solid rgba(124, 92, 255, 0.32);
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-weight: 700;
+}
+.tpl-actions { display: flex; align-items: center; gap: 6px; margin-top: 13px; }
+.tpl-actions .btn { margin-top: 0; }
+.tpl-actions .btn + .icon-btn, .tpl-actions .icon-btn + .icon-btn { flex: 0 0 auto; }
+.tpl-actions .icon-btn.is-fav { color: #fbbf24; background: rgba(251, 191, 36, 0.12); border-color: rgba(251, 191, 36, 0.32); }
+.tpl-actions .icon-btn.is-fav svg { fill: rgba(251, 191, 36, 0.35); }
+
+.tpl-section-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 26px 0 12px;
+}
+.tpl-section-head h3 { font-size: 14px; }
+.tpl-section-head p { font-size: 11.5px; color: var(--muted); margin-top: 4px; max-width: 640px; line-height: 1.55; }
+
+.tpl-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 26px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.015);
+}
+.tpl-empty b { font-size: 13.5px; }
+.tpl-empty p { font-size: 11.5px; color: var(--muted); max-width: 560px; line-height: 1.55; }
+.tpl-empty .btn { margin-top: 8px; }
+.tpl-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  color: #c9bfff;
+  background: rgba(124, 92, 255, 0.14);
+  border: 1px solid rgba(124, 92, 255, 0.26);
+  margin-bottom: 4px;
+}
+.tpl-empty-icon svg { width: 18px; height: 18px; }
+
 /* ---------------- animations ---------------- */
 
 @keyframes fade { from { opacity: 0; } }

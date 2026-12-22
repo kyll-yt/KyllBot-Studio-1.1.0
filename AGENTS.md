@@ -10,6 +10,14 @@
 - Ne jamais incrémenter le numéro sans demande explicite de l'utilisateur. Pour forcer un rafraîchissement du navigateur, changer seulement le suffixe du cache (`-live-AAAAMMJJ-N`) et garder `1.1.7`.
 - `APP_CHANGELOG` : ajouter les nouveautés à l'entrée de la version courante, sans créer de version suivante.
 
+## Modèles personnels, favoris et marché en crédits (1.1.7, cache live-20261222-157)
+- `server/templates.js` : `ensureTemplates(ws)` (migration de `ws.templates`, `ws.templateFavorites`, `ws.templateSales`), `snapshotBot` / `flowSnapshot` / `snapshotCourse` (copies figées, ids retirés), `installTemplate(ws, user, template, { botId })` → `{ kind, hash, label }`.
+- Routes : `POST /api/templates` (`kind: bot|flow|course`, `sourceId`, `botId` pour un flux), `PATCH/DELETE /api/templates/:id` (nom, description, `price` 0–5000 crédits, `public`), `POST /api/templates/favorite` (clés `own:<id>`, `market:<ownerId>:<id>`, `site:<clé>`), `POST /api/templates/:id/install`, `GET /api/market/templates`, `POST /api/market/templates/:ownerId/:id/buy`.
+- Un modèle `public` est visible de tous. L'achat débite les crédits de l'acheteur, crédite le vendeur (`templateSales`) puis installe une copie ; un modèle déjà acheté se réinstalle gratuitement (achat impossible sur son propre modèle). Le `snapshot` n'est jamais renvoyé par `/api/market/templates`.
+- Front : `public/js/views-more.js` — `templateTab` (`mine` / `favorites` / `site`), `templateCard()`, actions `create-template`, `template-edit`, `template-delete`, `template-favorite`, `template-install`, `template-buy`, cache `marketTemplates` (forcer un rechargement avec `marketTemplates.loaded = false`).
+- CSS : `.tpl-top`, `.tpl-price`, `.tpl-meta`, `.tpl-badge`, `.tpl-actions`, `.tpl-empty`, `.tpl-section-head` (public/css/app.css). Icône `star` ajoutée dans `ICONS` (core.js).
+- La page « Modèles du site » garde les gabarits `TEMPLATES` et ajoute la section « Publiés par la communauté ».
+
 ## Langues de l'interface (1.1.7, cache live-20261219-147)
 - `public/js/i18n.js` : dictionnaires `fr` / `en` / `es` (`I18N`), aplatis dans `I18N_FLAT`. API : `i18nT(clé, vars)`, `i18nList(clé)`, `i18nApply(racine)`, `i18nSetLang(code)`, `i18nSelectHtml(attrs)`.
 - Langue active : `localStorage['kyllbot.lang']`, sinon `navigator.language`, sinon `fr`. La valeur du compte (`ws.settings.language`) est prioritaire : `refresh()` (core.js) et `bootstrap()` (views-settings.js) appellent `i18nSetLang(...)`.

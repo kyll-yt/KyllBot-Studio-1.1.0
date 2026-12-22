@@ -224,7 +224,22 @@ const DOCS_SECTIONS = [
       « Générer », vérifie l’aperçu, puis « Installer ce modèle ». Un modèle de bot crée le bot et ses commandes ;
       une formation crée les modules, les leçons et le quiz.</p>
       <div class="docs-callout"><b>Bon réflexe :</b> l’aperçu n’installe rien tant que tu ne cliques pas.
-      « Recommencer » efface la proposition.</div>`,
+      « Recommencer » efface la proposition.</div>
+      <h4>Créer ton propre modèle</h4>
+      <p>Bouton <b>« Créer un modèle »</b> en haut de la page : choisis la base (un bot complet, un flux ou une
+      formation), donne un nom et une description. Le modèle garde une <b>copie figée</b> : si tu modifies le bot
+      ensuite, le modèle ne change pas. Le bouton <b>« Utiliser »</b> d’un de tes modèles en crée une nouvelle copie.</p>
+      <p>Avec le crayon, tu peux <b>publier</b> un modèle et fixer son <b>prix en crédits</b> (0 = gratuit). Un modèle
+      publié apparaît dans « Modèles du site » pour tous les membres : les autres l’achètent avec leurs crédits et le
+      créateur reçoit ces crédits. Décoché, le modèle reste privé et visible seulement par toi.</p>
+      <h4>Les trois sous-catégories</h4>
+      <ul>
+        <li><b>Mes modèles</b> : ceux que tu as enregistrés (brouillons et modèles publiés).</li>
+        <li><b>Modèles en favoris</b> : ceux que tu as marqués avec l’étoile, qu’ils viennent de toi, du site ou de la communauté.</li>
+        <li><b>Modèles du site</b> : les modèles officiels du studio et ceux publiés par les autres membres.</li>
+      </ul>
+      <div class="docs-callout"><b>À savoir :</b> un modèle payant se règle en crédits, pas en euros. Tu gagnes des
+      crédits avec le bonus quotidien, ton abonnement et la vente de tes modèles.</div>`,
   },
   {
     id: 'statistiques',
@@ -260,8 +275,8 @@ const DOCS_SECTIONS = [
     icon: 'card',
     html: `
       <p>Le menu du bas indique ton plan et le nombre de crédits restants. Les crédits servent aux actions qui coûtent
-      du calcul (génération par IA, par exemple). La page « Facturation » montre les limites de ton plan :
-      nombre de bots, de formations et d’apprenants.</p>`,
+      du calcul (génération par IA, par exemple) et à l’achat des modèles payants. La page « Facturation » montre les
+      limites de ton plan : nombre de bots, de formations et d’apprenants.</p>`,
   },
   {
     id: 'parametres',
@@ -305,7 +320,7 @@ const DOCS_SECTIONS = [
         <div class="docs-row"><b>Embed</b><span>La carte colorée d’un message de bot : titre, description, champs, image.</span></div>
         <div class="docs-row"><b>Webhook</b><span>Une adresse qui reçoit un message automatique envoyé par un autre service.</span></div>
         <div class="docs-row"><b>Cooldown</b><span>Le temps d’attente imposé entre deux utilisations d’une commande.</span></div>
-        <div class="docs-row"><b>Crédit</b><span>Une unité qui paie les actions coûteuses, comme une génération par IA.</span></div>
+        <div class="docs-row"><b>Crédit</b><span>Une unité qui paie les actions coûteuses, comme une génération par IA ou l’achat d’un modèle payant.</span></div>
         <div class="docs-row"><b>Script</b><span>Un fichier JavaScript enregistré dans l’onglet Codage et exécuté par le bot.</span></div>
       </div>`,
   },

@@ -376,28 +376,186 @@ function templateAIPanel() {
   </div>`;
 }
 
+const TEMPLATE_KIND_META = {
+  bot: { label: 'Bot Discord', glyph: 'bot', cover: 0 },
+  flow: { label: 'Flux', glyph: 'flow', cover: 1 },
+  course: { label: 'Formation', glyph: 'book', cover: 2 },
+};
+
+let templateTab = 'mine';
+const marketTemplates = { loaded: false, loading: false, error: null, items: [] };
+
+function templateKindMeta(kind) {
+  return TEMPLATE_KIND_META[kind] || { label: 'Modèle', glyph: 'template', cover: 3 };
+}
+
+function templateFavoriteKeys() {
+  return Array.isArray(state.ws?.templateFavorites) ? state.ws.templateFavorites : [];
+}
+
+function templatePriceLabel(price) {
+  return Number(price) > 0 ? `${fmt(price)} crédits` : 'Gratuit';
+}
+
+function templateCard({ key, template, actions = '', badge = '' }) {
+  const meta = templateKindMeta(template.kind);
+  const favorite = templateFavoriteKeys().includes(key);
+  return `<article class="tpl-card">
+      <div class="tpl-cover c${meta.cover}">${icon(template.glyph || meta.glyph)}</div>
+      <div class="tpl-body">
+        <div class="tpl-top">
+          <span class="tk">${esc(template.kindLabel || meta.label)}</span>
+          <span class="tpl-price${Number(template.price) > 0 ? ' is-paid' : ''}">${esc(templatePriceLabel(template.price))}</span>
+        </div>
+        <h3>${esc(template.name)}</h3>
+        <p>${esc(template.description || 'Aucune description.')}</p>
+        <div class="tpl-meta">
+          ${badge ? `<span class="tpl-badge">${esc(badge)}</span>` : ''}
+          <span>${esc(
+            [
+              template.summary || template.meta || '',
+              template.authorName ? `par ${template.authorName}` : '',
+              Number(template.uses) > 0 ? `${fmt(template.uses)} utilisation(s)` : '',
+            ]
+              .filter(Boolean)
+              .join(' · '),
+          )}</span>
+        </div>
+        <div class="tpl-actions">
+          ${actions}
+          <button class="icon-btn${favorite ? ' is-fav' : ''}" title="${favorite ? 'Retirer des favoris' : 'Ajouter aux favoris'}" data-action="template-favorite" data-key="${esc(key)}">${icon('star')}</button>
+        </div>
+      </div>
+    </article>`;
+}
+
+function ownTemplateCards() {
+  return (state.ws?.templates || []).map((template) => ({
+    key: `own:${template.id}`,
+    template,
+    badge: template.public ? (Number(template.price) > 0 ? `En vente · ${template.price} crédits` : 'Publié · gratuit') : 'Brouillon',
+    actions: `<button class="btn btn-primary btn-sm" data-action="template-install" data-id="${esc(template.id)}">${icon('download')} Utiliser</button>
+      <button class="icon-btn" title="Modifier et publier" data-action="template-edit" data-id="${esc(template.id)}">${icon('edit')}</button>
+      <button class="icon-btn danger-text" title="Supprimer" data-action="template-delete" data-id="${esc(template.id)}">${icon('trash')}</button>`,
+  }));
+}
+
+function siteTemplateCards() {
+  return TEMPLATES.map((template) => ({
+    key: `site:${template.key}`,
+    template: { ...template, authorName: 'KyllBot Studio' },
+    actions: `<button class="btn btn-ghost btn-sm" data-action="use-template" data-key="${esc(template.key)}">${icon('download')} Utiliser</button>`,
+  }));
+}
+
+function marketTemplateCards() {
+  return (marketTemplates.items || [])
+    .filter((template) => !template.mine)
+    .map((template) => ({
+      key: `market:${template.ownerId}:${template.id}`,
+      template,
+      badge: template.owned ? 'Déjà installé' : '',
+      actions: template.owned
+        ? `<button class="btn btn-ghost btn-sm" data-action="template-buy" data-owner="${esc(template.ownerId)}" data-id="${esc(template.id)}" data-kind="${esc(template.kind)}" data-name="${esc(template.name)}" data-price="0">${icon('download')} Réinstaller</button>`
+        : `<button class="btn btn-primary btn-sm" data-action="template-buy" data-owner="${esc(template.ownerId)}" data-id="${esc(template.id)}" data-kind="${esc(template.kind)}" data-name="${esc(template.name)}" data-price="${Number(template.price) || 0}">${Number(template.price) > 0 ? `${icon('card')} Acheter · ${template.price} cr.` : `${icon('download')} Installer`}</button>`,
+    }));
+}
+
+function templateEmptyState(title, hint, action = '') {
+  return `<div class="tpl-empty">
+      <span class="tpl-empty-icon">${icon('template')}</span>
+      <b>${esc(title)}</b>
+      <p>${esc(hint)}</p>
+      ${action}
+    </div>`;
+}
+
 function viewTemplates() {
+  if (!marketTemplates.loaded && !marketTemplates.loading && !marketTemplates.error) void loadMarketTemplates();
+  const mine = ownTemplateCards();
+  const site = siteTemplateCards();
+  const market = marketTemplateCards();
+  const favorites = [...mine, ...market, ...site].filter((card) => templateFavoriteKeys().includes(card.key));
+  const tabs = [
+    ['mine', `Mes modèles${mine.length ? ` (${mine.length})` : ''}`],
+    ['favorites', `Modèles en favoris${favorites.length ? ` (${favorites.length})` : ''}`],
+    ['site', 'Modèles du site'],
+  ];
+  const grid = (cards) => `<div class="tpl-grid">${cards.map(templateCard).join('')}</div>`;
+
+  let body = '';
+  if (templateTab === 'mine') {
+    body = `${templateAIPanel()}${
+      mine.length
+        ? grid(mine)
+        : templateEmptyState(
+            'Aucun modèle à toi pour le moment',
+            'Enregistre un bot, un flux ou une formation comme modèle : tu pourras le réutiliser, le garder privé ou le publier en crédits.',
+            `<button class="btn btn-primary btn-sm" data-action="create-template">${icon('plus')} Créer un modèle</button>`,
+          )
+    }`;
+  } else if (templateTab === 'favorites') {
+    body = favorites.length
+      ? grid(favorites)
+      : templateEmptyState(
+          'Aucun favori',
+          'Clique sur l’étoile d’un modèle pour le retrouver ici, qu’il vienne de toi, du site ou de la communauté.',
+          `<button class="btn btn-ghost btn-sm" data-action="templates-tab" data-tab="site">Voir les modèles du site</button>`,
+        );
+  } else {
+    body = `${grid(site)}
+      <div class="tpl-section-head">
+        <div>
+          <h3>Publiés par la communauté</h3>
+          <p>Des modèles créés par d’autres membres. Les modèles payants se règlent en crédits : le créateur reçoit les crédits.</p>
+        </div>
+        <span class="pill gray">${market.length}</span>
+      </div>
+      ${
+        marketTemplates.loading && !marketTemplates.loaded
+          ? `<div class="tpl-empty"><span class="tpl-empty-icon">${icon('clock')}</span><b>Chargement…</b><p>On récupère les modèles publiés.</p></div>`
+          : marketTemplates.error
+            ? templateEmptyState(
+                'Impossible de charger les modèles publiés',
+                marketTemplates.error,
+                `<button class="btn btn-ghost btn-sm" data-action="market-retry">Réessayer</button>`,
+              )
+            : market.length
+              ? grid(market)
+              : templateEmptyState('Aucun modèle publié', 'Sois le premier : crée un modèle et publie-le depuis « Mes modèles ».')
+      }`;
+  }
+
   return `<div class="page-head">
       <div>
         <h1>Modèles</h1>
-        <p class="sub">Démarrez avec une base solide : dupliquez, adaptez, publiez.</p>
+        <p class="sub">Réutilise une base solide, garde tes favoris et publie tes propres modèles.</p>
+      </div>
+      <div class="page-actions">
+        <button class="btn btn-primary" data-action="create-template">${icon('plus')} Créer un modèle</button>
       </div>
     </div>
-    ${templateAIPanel()}
-    <div class="tpl-grid">
-      ${TEMPLATES.map(
-        (template) => `<article class="tpl-card">
-          <div class="tpl-cover c${template.cover}">${icon(template.glyph)}</div>
-          <div class="tpl-body">
-            <div class="tk">${template.kind === 'bot' ? 'Bot Discord' : 'Formation'}</div>
-            <h3>${esc(template.name)}</h3>
-            <p>${esc(template.description)}</p>
-            <div style="font-size:10.5px;color:var(--muted-2);margin-top:9px">${esc(template.meta)}</div>
-            <button class="btn btn-ghost btn-sm" data-action="use-template" data-key="${esc(template.key)}">Utiliser ce modèle</button>
-          </div>
-        </article>`,
-      ).join('')}
-    </div>`;
+    <div class="tabs">
+      ${tabs.map(([key, label]) => `<button class="tab${templateTab === key ? ' active' : ''}" data-action="templates-tab" data-tab="${key}">${esc(label)}</button>`).join('')}
+    </div>
+    ${body}`;
+}
+
+async function loadMarketTemplates(force = false) {
+  if (marketTemplates.loading) return;
+  if (marketTemplates.loaded && !force) return;
+  marketTemplates.loading = true;
+  try {
+    const data = await api('/api/market/templates');
+    marketTemplates.items = data.templates || [];
+    marketTemplates.loaded = true;
+    marketTemplates.error = null;
+  } catch (error) {
+    marketTemplates.error = error.message;
+  } finally {
+    marketTemplates.loading = false;
+    render();
+  }
 }
 
 async function installTemplate(template) {
@@ -506,6 +664,220 @@ onAction('use-template', async (el) => {
     el.disabled = false;
     el.textContent = 'Utiliser ce modèle';
   }
+});
+
+/* ------------------------------------------------------------------ */
+/* actions : modèles personnels, favoris, publication, marché          */
+/* ------------------------------------------------------------------ */
+
+onAction('templates-tab', (el) => {
+  templateTab = el.dataset.tab || 'mine';
+  render();
+});
+
+function createTemplateModal() {
+  const bots = state.ws?.bots || [];
+  const courses = state.ws?.courses || [];
+  const flowOptions = bots.flatMap((bot) =>
+    (bot.flows || []).map(
+      (flow) => `<option value="flow:${esc(bot.id)}:${esc(flow.id)}">${esc(bot.name)} → ${esc(flow.name)}</option>`,
+    ),
+  );
+  if (!bots.length && !courses.length) {
+    toast('Crée d’abord un bot, un flux ou une formation à enregistrer.', 'error');
+    return;
+  }
+  openModal({
+    title: 'Créer un modèle',
+    subtitle: 'Enregistre un bot complet, un flux ou une formation comme modèle réutilisable.',
+    wide: true,
+    submitLabel: 'Créer le modèle',
+    body: `<div class="field">
+        <label for="tplSource">Base du modèle</label>
+        <select class="select" id="tplSource" name="source">
+          ${bots.length ? `<optgroup label="Bots">${bots.map((bot) => `<option value="bot:${esc(bot.id)}">${esc(bot.name)} · ${(bot.commands || []).length} commande(s)</option>`).join('')}</optgroup>` : ''}
+          ${flowOptions.length ? `<optgroup label="Flux">${flowOptions.join('')}</optgroup>` : ''}
+          ${courses.length ? `<optgroup label="Formations">${courses.map((course) => `<option value="course:${esc(course.id)}">${esc(course.title)}</option>`).join('')}</optgroup>` : ''}
+        </select>
+        <div class="hint">Le modèle garde une copie figée : modifier le bot ensuite ne change pas le modèle.</div>
+      </div>
+      <div class="field"><label for="tplName">Nom du modèle</label><input class="input" id="tplName" name="name" maxlength="60" placeholder="Ex. Bot communauté complet" autocomplete="off"></div>
+      <div class="field"><label for="tplDesc">Description</label><textarea class="textarea" id="tplDesc" name="description" rows="3" maxlength="240" placeholder="Ce que contient le modèle et à qui il sert."></textarea></div>`,
+    onSubmit: async (formData) => {
+      const source = String(formData.get('source') || '');
+      const [kind, first, second] = source.split(':');
+      const payload = {
+        kind,
+        name: String(formData.get('name') || ''),
+        description: String(formData.get('description') || ''),
+      };
+      if (kind === 'flow') {
+        payload.botId = first;
+        payload.sourceId = second;
+      } else {
+        payload.sourceId = first;
+      }
+      await api('/api/templates', { method: 'POST', body: JSON.stringify(payload) });
+      templateTab = 'mine';
+      await refresh();
+      toast('Modèle créé. Ouvre-le pour le publier et fixer un prix.', 'success');
+    },
+  });
+}
+
+function editTemplateModal(template) {
+  openModal({
+    title: 'Publier le modèle',
+    subtitle: 'Un modèle publié apparaît dans « Modèles du site » pour tous les membres.',
+    wide: true,
+    submitLabel: 'Enregistrer',
+    body: `<div class="field"><label for="tplName">Nom</label><input class="input" id="tplName" name="name" maxlength="60" value="${esc(template.name)}"></div>
+      <div class="field">
+        <label for="tplDesc">Description</label>
+        <textarea class="textarea" id="tplDesc" name="description" rows="3" maxlength="240">${esc(template.description || '')}</textarea>
+        <div class="hint">10 caractères minimum pour publier.</div>
+      </div>
+      <div class="form-row">
+        <div class="field">
+          <label for="tplPrice">Prix en crédits</label>
+          <input class="input" id="tplPrice" name="price" type="number" min="0" max="5000" step="1" value="${Number(template.price) || 0}">
+          <div class="hint">0 = gratuit. Tu reçois les crédits à chaque vente.</div>
+        </div>
+        <div class="field">
+          <label>Visibilité</label>
+          <label class="check-row"><input type="checkbox" name="public" ${template.public ? 'checked' : ''}> <span>Publier dans « Modèles du site »</span></label>
+          <div class="hint">Décoché : le modèle reste privé, visible seulement par toi.</div>
+        </div>
+      </div>`,
+    onSubmit: async (formData) => {
+      await api(`/api/templates/${template.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          name: String(formData.get('name') || ''),
+          description: String(formData.get('description') || ''),
+          price: Number(formData.get('price')) || 0,
+          public: formData.get('public') === 'on',
+        }),
+      });
+      marketTemplates.loaded = false;
+      await refresh();
+      toast('Modèle mis à jour.', 'success');
+    },
+  });
+}
+
+function askBotForFlow() {
+  const bots = state.ws?.bots || [];
+  if (!bots.length) {
+    toast('Crée d’abord un bot pour recevoir ce flux.', 'error');
+    return Promise.resolve(null);
+  }
+  if (bots.length === 1) return Promise.resolve(bots[0].id);
+  return new Promise((resolve) => {
+    openModal({
+      title: 'Choisir le bot',
+      subtitle: 'Le flux sera ajouté à ce bot.',
+      submitLabel: 'Installer le flux',
+      body: `<div class="field"><label for="tplBot">Bot</label><select class="select" id="tplBot" name="botId">${bots
+        .map((bot) => `<option value="${esc(bot.id)}">${esc(bot.name)}</option>`)
+        .join('')}</select></div>`,
+      onSubmit: (formData) => {
+        resolve(String(formData.get('botId') || ''));
+      },
+    });
+    document
+      .getElementById('modalRoot')
+      ?.querySelectorAll('[data-close]')
+      .forEach((button) => button.addEventListener('click', () => resolve(null)));
+  });
+}
+
+onAction('market-retry', () => {
+  marketTemplates.error = null;
+  void loadMarketTemplates(true);
+});
+
+onAction('create-template', () => createTemplateModal());
+
+onAction('template-edit', (el) => {
+  const template = (state.ws?.templates || []).find((entry) => entry.id === el.dataset.id);
+  if (template) editTemplateModal(template);
+});
+
+onAction('template-delete', (el) => {
+  const template = (state.ws?.templates || []).find((entry) => entry.id === el.dataset.id);
+  if (!template) return;
+  confirmDialog({
+    title: `Supprimer « ${template.name} » ?`,
+    message: 'Le modèle sera retiré de ta liste. Les copies déjà installées ne changent pas.',
+    confirmLabel: 'Supprimer',
+    onConfirm: async () => {
+      await api(`/api/templates/${template.id}`, { method: 'DELETE' });
+      marketTemplates.loaded = false;
+      await refresh();
+      toast('Modèle supprimé.');
+    },
+  });
+});
+
+onAction('template-favorite', async (el) => {
+  const key = el.dataset.key || '';
+  if (!key) return;
+  const data = await api('/api/templates/favorite', { method: 'POST', body: JSON.stringify({ key }) });
+  state.ws.templateFavorites = data.favorites || [];
+  render();
+  toast(data.favorite ? 'Ajouté aux favoris.' : 'Retiré des favoris.', 'info');
+});
+
+onAction('template-install', async (el) => {
+  const template = (state.ws?.templates || []).find((entry) => entry.id === el.dataset.id);
+  if (!template) return;
+  const botId = template.kind === 'flow' ? await askBotForFlow() : '';
+  if (template.kind === 'flow' && !botId) return;
+  el.disabled = true;
+  try {
+    const result = await api(`/api/templates/${template.id}/install`, {
+      method: 'POST',
+      body: JSON.stringify({ botId }),
+    });
+    await refresh();
+    toast(`Modèle « ${result.label} » installé.`);
+    window.location.hash = result.hash;
+  } finally {
+    el.disabled = false;
+  }
+});
+
+onAction('template-buy', async (el) => {
+  const { owner, id, kind } = el.dataset;
+  const price = Number(el.dataset.price) || 0;
+  const name = el.dataset.name || 'ce modèle';
+  if (!owner || !id) return;
+  const botId = kind === 'flow' ? await askBotForFlow() : '';
+  if (kind === 'flow' && !botId) return;
+  const buy = async () => {
+    const result = await api(`/api/market/templates/${owner}/${id}/buy`, {
+      method: 'POST',
+      body: JSON.stringify({ botId }),
+    });
+    marketTemplates.loaded = false;
+    await refresh();
+    toast(
+      result.price > 0 ? `Modèle acheté (${result.price} crédits).` : `Modèle « ${result.label} » installé.`,
+      'success',
+    );
+    window.location.hash = result.hash;
+  };
+  if (price > 0) {
+    confirmDialog({
+      title: `Acheter « ${name} » ?`,
+      message: `${price} crédits seront retirés de ton compte et versés au créateur du modèle.`,
+      confirmLabel: `Acheter (${price} cr.)`,
+      onConfirm: buy,
+    });
+    return;
+  }
+  await buy();
 });
 
 /* ------------------------------------------------------------------ */

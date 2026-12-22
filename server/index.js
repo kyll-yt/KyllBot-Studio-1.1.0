@@ -103,6 +103,18 @@ import {
   verifyOwnerCode,
 } from './owner.js';
 import { describeTrigger, ensureBotFlows, flowTemplate, runFlow, sanitizeFlow } from './flows.js';
+import {
+  TEMPLATE_DESCRIPTION_MAX,
+  TEMPLATE_KINDS,
+  TEMPLATE_NAME_MAX,
+  TEMPLATE_PRICE_MAX,
+  ensureTemplates,
+  flowSnapshot,
+  installTemplate,
+  publicTemplate,
+  snapshotBot,
+  snapshotCourse,
+} from './templates.js';
 import { SCRIPT_MODES, checkScript, codingAssist, ensureBotScripts, sanitizeScript } from './coding.js';
 import { courseAssist, templateAssist } from './studio-ai.js';
 import { automationAssist, flowAssist } from './flow-ai.js';
@@ -496,6 +508,7 @@ function migrateWorkspace(ws) {
     ws.events = events;
     changed = true;
   }
+  if (ensureTemplates(ws)) changed = true;
   if (!Array.isArray(ws.purchases)) {
     ws.purchases = [];
     changed = true;
@@ -3389,6 +3402,226 @@ app.delete(
     course.quiz = course.quiz.filter((q) => q.id !== req.params.questionId);
     persist();
     res.json({ ok: true });
+  }),
+);
+
+/* ------------------------------------------------------------------ */
+/* modèles : création, publication, favoris, marché                    */
+/* ------------------------------------------------------------------ */
+
+function ownTemplate(ws, id) {
+  return findOr404(ws.templates || [], id, 'Modèle');
+}
+
+app.post(
+  '/api/templates',
+  requireAuth,
+  wrap(async (req, res) => {
+    const ws = getWorkspace(req.user.id);
+    ensureTemplates(ws);
+    const kind = TEMPLATE_KINDS.includes(req.body?.kind) ? req.body.kind : 'bot';
+    const sourceId = str(req.body?.sourceId, 60);
+    let snapshot;
+    let fallbackName = '';
+    let fallbackDescription = '';
+    if (kind === 'bot') {
+      const bot = findOr404(ws.bots, sourceId, 'Bot');
+      snapshot = snapshotBot(bot);
+      fallbackName = `${bot.name} (modèle)`;
+      fallbackDescription = bot.description || '';
+    } else if (kind === 'flow') {
+      const bot = findOr404(ws.bots, str(req.body?.botId, 60), 'Bot');
+      const flow = findOr404(ensureBotFlows(bot), sourceId, 'Flux');
+      snapshot = flowSnapshot(flow);
+      fallbackName = `${flow.name} (flux)`;
+      fallbackDescription = flow.description || '';
+    } else {
+      const course = findOr404(ws.courses, sourceId, 'Formation');
+      snapshot = snapshotCourse(course);
+      fallbackName = course.title;
+      fallbackDescription = course.description || '';
+    }
+    const name = str(req.body?.name, TEMPLATE_NAME_MAX) || str(fallbackName, TEMPLATE_NAME_MAX);
+    if (name.length < 2) throw bad('Le nom du modèle doit contenir au moins 2 caractères.');
+    if (ws.templates.length >= 50) throw bad('Limite de 50 modèles atteinte.');
+    const now = new Date().toISOString();
+    const template = {
+      id: newId(),
+      kind,
+      name,
+      description: str(req.body?.description, TEMPLATE_DESCRIPTION_MAX) || str(fallbackDescription, TEMPLATE_DESCRIPTION_MAX),
+      authorName: str(req.user.name, 60) || 'Moi',
+      createdBy: req.user.id,
+      snapshot,
+      price: 0,
+      public: false,
+      publishedAt: null,
+      uses: 0,
+      buyers: [],
+      createdAt: now,
+      updatedAt: now,
+    };
+    ws.templates.unshift(template);
+    pushActivity(ws, 'team', `Le modèle « ${template.name} » a été créé`);
+    persist();
+    res.status(201).json({ template: publicTemplate(template, { mine: true, owned: true }) });
+  }),
+);
+
+app.patch(
+  '/api/templates/:id',
+  requireAuth,
+  wrap(async (req, res) => {
+    const ws = getWorkspace(req.user.id);
+    ensureTemplates(ws);
+    const template = ownTemplate(ws, req.params.id);
+    const body = req.body || {};
+    if (body.name !== undefined) {
+      const name = str(body.name, TEMPLATE_NAME_MAX);
+      if (name.length < 2) throw bad('Le nom du modèle doit contenir au moins 2 caractères.');
+      template.name = name;
+    }
+    if (body.description !== undefined) {
+      template.description = str(body.description, TEMPLATE_DESCRIPTION_MAX);
+    }
+    if (body.price !== undefined) {
+      const price = Math.round(Number(body.price) || 0);
+      if (price < 0 || price > TEMPLATE_PRICE_MAX) {
+        throw bad(`Le prix doit être compris entre 0 et ${TEMPLATE_PRICE_MAX} crédits.`);
+      }
+      template.price = price;
+    }
+    if (body.public !== undefined) {
+      const next = Boolean(body.public);
+      if (next && String(template.description || '').trim().length < 10) {
+        throw bad('Ajoute une description (10 caractères minimum) avant de publier le modèle.');
+      }
+      template.public = next;
+      template.publishedAt = next ? template.publishedAt || new Date().toISOString() : null;
+    }
+    template.updatedAt = new Date().toISOString();
+    persist();
+    res.json({ template: publicTemplate(template, { mine: true, owned: true }) });
+  }),
+);
+
+app.delete(
+  '/api/templates/:id',
+  requireAuth,
+  wrap(async (req, res) => {
+    const ws = getWorkspace(req.user.id);
+    ensureTemplates(ws);
+    const template = ownTemplate(ws, req.params.id);
+    ws.templates = ws.templates.filter((entry) => entry.id !== template.id);
+    ws.templateFavorites = ws.templateFavorites.filter((key) => !key.endsWith(`:${template.id}`) && key !== template.id);
+    pushActivity(ws, 'team', `Le modèle « ${template.name} » a été supprimé`);
+    persist();
+    res.json({ ok: true });
+  }),
+);
+
+app.post(
+  '/api/templates/favorite',
+  requireAuth,
+  wrap(async (req, res) => {
+    const ws = getWorkspace(req.user.id);
+    ensureTemplates(ws);
+    const key = str(req.body?.key, 160);
+    if (key.length < 3) throw bad('Modèle introuvable.');
+    const exists = ws.templateFavorites.includes(key);
+    ws.templateFavorites = exists
+      ? ws.templateFavorites.filter((entry) => entry !== key)
+      : [...ws.templateFavorites, key].slice(-200);
+    persist();
+    res.json({ ok: true, favorite: !exists, favorites: ws.templateFavorites });
+  }),
+);
+
+app.post(
+  '/api/templates/:id/install',
+  requireAuth,
+  wrap(async (req, res) => {
+    const ws = getWorkspace(req.user.id);
+    ensureTemplates(ws);
+    const template = ownTemplate(ws, req.params.id);
+    if (template.kind === 'bot') assertLimit(ws, 'bots', ws.bots.length, req.user);
+    if (template.kind === 'course') assertLimit(ws, 'courses', ws.courses.length, req.user);
+    const result = installTemplate(ws, req.user, template, { botId: str(req.body?.botId, 60) });
+    template.uses = (Number(template.uses) || 0) + 1;
+    pushActivity(ws, 'team', `Le modèle « ${template.name} » a été installé`);
+    persist();
+    res.json({ ok: true, ...result });
+  }),
+);
+
+app.get(
+  '/api/market/templates',
+  requireAuth,
+  wrap(async (req, res) => {
+    const me = req.user.id;
+    const ws = getWorkspace(me);
+    ensureTemplates(ws);
+    const items = [];
+    for (const [ownerId, workspace] of Object.entries(db.workspaces || {})) {
+      ensureTemplates(workspace);
+      for (const template of workspace.templates) {
+        if (!template.public) continue;
+        const mine = ownerId === me;
+        const owned = mine || (template.buyers || []).includes(me);
+        items.push(
+          publicTemplate(template, {
+            ownerId,
+            mine,
+            owned,
+            authorName: mine ? str(req.user.name, 60) : str(findUserById(ownerId)?.name, 60) || template.authorName,
+            favorite: ws.templateFavorites.includes(`market:${ownerId}:${template.id}`),
+          }),
+        );
+      }
+    }
+    items.sort((a, b) => (b.uses || 0) - (a.uses || 0) || String(b.createdAt).localeCompare(String(a.createdAt)));
+    res.json({ templates: items.slice(0, 120), credits: Number(ws.credits) || 0 });
+  }),
+);
+
+app.post(
+  '/api/market/templates/:ownerId/:id/buy',
+  requireAuth,
+  wrap(async (req, res) => {
+    if (req.params.ownerId === req.user.id) throw bad('Ce modèle est déjà à toi.');
+    const buyer = getWorkspace(req.user.id);
+    const seller = db.workspaces?.[req.params.ownerId];
+    if (!seller) throw Object.assign(new Error('Modèle introuvable.'), { status: 404 });
+    ensureTemplates(buyer);
+    ensureTemplates(seller);
+    const template = findOr404(seller.templates, req.params.id, 'Modèle');
+    if (!template.public) throw bad('Ce modèle n’est plus publié.');
+    const alreadyOwned = (template.buyers || []).includes(req.user.id);
+    const price = alreadyOwned ? 0 : Math.max(0, Number(template.price) || 0);
+    if (price > 0 && (Number(buyer.credits) || 0) < price) {
+      throw bad(`Il te manque ${price - (Number(buyer.credits) || 0)} crédits pour ce modèle.`);
+    }
+    if (template.kind === 'bot') assertLimit(buyer, 'bots', buyer.bots.length, req.user);
+    if (template.kind === 'course') assertLimit(buyer, 'courses', buyer.courses.length, req.user);
+    const result = installTemplate(buyer, req.user, template, { botId: str(req.body?.botId, 60) });
+    if (price > 0) {
+      buyer.credits = (Number(buyer.credits) || 0) - price;
+      seller.credits = (Number(seller.credits) || 0) + price;
+      seller.templateSales.push({
+        id: newId(),
+        templateId: template.id,
+        name: template.name,
+        buyerName: str(req.user.name, 60) || 'Membre',
+        price,
+        at: new Date().toISOString(),
+      });
+      pushActivity(seller, 'team', `Vente du modèle « ${template.name} » : +${price} crédits`);
+    }
+    if (!alreadyOwned) template.buyers.push(req.user.id);
+    template.uses = (Number(template.uses) || 0) + 1;
+    pushActivity(buyer, 'team', `Le modèle « ${template.name} » a été installé`);
+    persist();
+    res.json({ ok: true, ...result, credits: buyer.credits, price });
   }),
 );
 

@@ -12,6 +12,9 @@ const APP_CHANGELOG = [
     date: '2026-12-02',
     title: 'Serveurs séparés, 35 automatisations et stats en direct',
     items: [
+      'Modèles : crée tes propres modèles (un bot complet, un flux ou une formation) et réinstalle-les en un clic, dans n’importe quel bot.',
+      'Modèles : trois sous-catégories — « Mes modèles », « Modèles en favoris » (une étoile sur chaque carte) et « Modèles du site ».',
+      'Modèles : publie ton modèle et fixe son prix en crédits. Les autres membres l’achètent avec leurs crédits, et tu reçois ces crédits à chaque vente.',
       'Commandes : les « actions prêtes à l’emploi » s’ouvrent dans un bouton en haut du panneau — plus besoin de faire défiler la page pour trouver un modèle.',
       'Le formulaire de commande propose un menu « Action prête à l’emploi » qui remplit les champs d’un coup, au lieu d’une longue liste de boutons.',
       'Éditeur de flux : les blocs sont maintenant espacés automatiquement — plus de blocs collés ni de libellés qui se chevauchent. Un ancien flux trop serré est réorganisé à l’ouverture.',
@@ -465,6 +468,7 @@ const ICONS = {
   arrow: '<path d="M3.5 10h12M11 5.5 15.5 10 11 14.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
   arrowLeft: '<path d="M16.5 10h-12M9 5.5 4.5 10 9 14.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
   spark: '<path d="M8 1.5 9.8 6l4.7.4-3.6 3.1 1.1 4.6L8 11.6l-4 2.5 1.1-4.6L1.5 6.4 6.2 6 8 1.5Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>',
+  star: '<path d="M10 2.4l2.3 4.9 5.2.7-3.8 3.6 1 5.3L10 14.3l-4.7 2.6 1-5.3L2.5 8l5.2-.7L10 2.4Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>',
   mail: '<rect x="2.5" y="4.5" width="15" height="11" rx="2.2" stroke="currentColor" stroke-width="1.5"/><path d="m3.5 6 6.5 4.7L16.5 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>',
   ticket: '<path d="M3 7.5V5.5h14v2a2.5 2.5 0 0 0 0 5v2H3v-2a2.5 2.5 0 0 0 0-5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 5.5v9" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2 2"/>',
   award: '<circle cx="10" cy="8" r="4.5" stroke="currentColor" stroke-width="1.5"/><path d="M7 11.8 6 17.5l4-2 4 2-1-5.7" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>',
