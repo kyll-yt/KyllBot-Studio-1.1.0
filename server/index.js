@@ -414,6 +414,7 @@ function migrateWorkspace(ws) {
       bot.tokenHint = '••••••••';
       bot.tokenNeedsReconnect = true;
       if (bot.status === 'online') bot.status = 'offline';
+      bot.desiredStatus = 'offline';
       changed = true;
     }
     if (bot.tokenEnc === undefined) bot.tokenEnc = null;
@@ -643,6 +644,7 @@ async function applyBotToken(bot, token) {
   bot.tokenNeedsReconnect = false;
   bot.discordAccount = account;
   bot.status = 'online';
+  bot.desiredStatus = 'online';
   if (!bot.discord?.guildId && account.guilds.length) {
     bot.discord = { ...(bot.discord || {}), guildId: account.guilds[0].id, guildName: account.guilds[0].name };
   }
@@ -657,8 +659,14 @@ async function startBotWithTimeout(botId, timeoutMs = 12000) {
 }
 
 async function connectBot(bot) {
+  // Reconnecter un bot, c'est demander qu'il reste en ligne : le watchdog
+  // pourra de nouveau le relancer après une coupure.
+  bot.desiredStatus = 'online';
   const runtime = await startBotWithTimeout(bot.id);
-  if (runtime?.status === 'error' || runtime?.status === 'offline') {
+  // On ne passe « hors ligne » que si Discord refuse le bot (token, intents).
+  // Une coupure réseau ou un démarrage lent ne doit pas bloquer la reconnexion
+  // automatique : le bot doit revenir tout seul.
+  if (runtime?.fatal && runtime.status !== 'online') {
     bot.status = 'offline';
     persist();
   }
@@ -1763,6 +1771,7 @@ app.delete(
     bot.tokenUpdatedAt = null;
     bot.discordAccount = null;
     if (bot.status === 'online') bot.status = 'offline';
+    bot.desiredStatus = 'offline';
     await stopBot(bot.id);
     recordEvent(ws, 'bot.token.removed', { botId: bot.id });
     persist();
@@ -2526,6 +2535,9 @@ app.patch(
     if (body.prefix !== undefined) bot.prefix = str(body.prefix, 4) || '!';
     if (body.status !== undefined) {
       bot.status = ['online', 'offline', 'draft'].includes(body.status) ? body.status : bot.status;
+      // Ce que l'utilisateur veut : « hors ligne » choisi à la main reste hors ligne,
+      // une coupure réseau ne doit pas envoyer le bot en veille définitive.
+      bot.desiredStatus = bot.status === 'offline' ? 'offline' : bot.status === 'online' ? 'online' : bot.desiredStatus;
     }
     if (body.color !== undefined) bot.color = pickColors(body.color);
     if (body.tags !== undefined && Array.isArray(body.tags)) bot.tags = body.tags.slice(0, 5).map((t) => str(t, 24));
@@ -4115,6 +4127,14 @@ function removePidFile() {
     /* rien à nettoyer */
   }
 }
+
+// Une erreur isolée ne doit jamais arrêter le serveur : cela couperait tous les bots.
+process.on('unhandledRejection', (reason) => {
+  console.error('[promesse non gérée]', reason?.stack || reason?.message || reason);
+});
+process.on('uncaughtException', (error) => {
+  console.error('[exception non interceptée]', error?.stack || error?.message || error);
+});
 
 process.on('exit', removePidFile);
 

@@ -482,6 +482,8 @@ server.listen(GATEWAY_PORT, '0.0.0.0', async () => {
 });
 
 let healthCheckRunning = false;
+let healthMisses = 0;
+const HEALTH_MISSES_BEFORE_RESTART = Number(process.env.HEALTH_MISSES_BEFORE_RESTART || 3);
 setInterval(async () => {
   if (!AUTOSTART || shuttingDown || stopping || startPromise || healthCheckRunning) return;
   healthCheckRunning = true;
@@ -489,11 +491,21 @@ setInterval(async () => {
     if (!appReadyOnce && Date.now() - appSpawnedAt < START_TIMEOUT_MS) {
       return;
     }
-    if (!(await isAppUp(1500))) {
-      log('application ne répond plus, redémarrage automatique…');
-      await stopApp();
-      if (!shuttingDown) await ensureApp();
+    if (await isAppUp(8000)) {
+      healthMisses = 0;
+      return;
     }
+    // Un pic de charge (gros import, GC) ne doit pas couper tous les bots :
+    // on ne redémarre qu'après plusieurs échecs consécutifs.
+    healthMisses += 1;
+    if (healthMisses < HEALTH_MISSES_BEFORE_RESTART) {
+      log(`application lente (${healthMisses}/${HEALTH_MISSES_BEFORE_RESTART}), nouvelle vérification…`);
+      return;
+    }
+    healthMisses = 0;
+    log('application ne répond plus, redémarrage automatique…');
+    await stopApp();
+    if (!shuttingDown) await ensureApp();
   } finally {
     healthCheckRunning = false;
   }

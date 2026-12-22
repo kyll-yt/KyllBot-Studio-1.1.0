@@ -12,6 +12,8 @@ const APP_CHANGELOG = [
     date: '2026-12-02',
     title: 'Serveurs séparés, 35 automatisations et stats en direct',
     items: [
+      'Connexion des bots fiabilisée : une coupure réseau de quelques secondes ne laisse plus un bot « hors ligne » pour toujours. Le studio le reconnecte tout seul, avec un délai qui grandit si Discord refuse la connexion, et un bot arrêté à la main reste arrêté.',
+      'Le site ne redémarre plus au moindre ralentissement : il faut 3 vérifications ratées d’affilée (au lieu d’une seule) avant de relancer l’application — les bots ne sont donc plus déconnectés sans raison.',
       'Message d’accueil et MP de bienvenue : nouvelle option « Photo de profil du membre » — petite, à droite, ou grande sous le message. La variable {avatar} donne aussi le lien de la photo.',
       'Flux : {{user.avatar}} affiche la photo du membre dans un bloc Embed (champ image ou thumbnail).',
       'Assistants IA : le champ où tu écris reste toujours visible en bas du panneau — la discussion et le plan défilent au-dessus, même quand le flux préparé est long.',

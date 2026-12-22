@@ -13,6 +13,7 @@ import {
   LabelBuilder,
   MessageFlags,
   ModalBuilder,
+  Options,
   Partials,
   PermissionsBitField,
   RoleSelectMenuBuilder,
@@ -576,6 +577,8 @@ function ensureRuntime(botId) {
       intents: [],
       lastError: null,
       lastErrorAt: null,
+      lastDisconnect: null,
+      fatal: false,
       warning: null,
       lastSyncAt: null,
       commandCount: 0,
@@ -824,6 +827,8 @@ export function getBotRuntime(botId) {
       intents: [],
       lastError: null,
       lastErrorAt: null,
+      lastDisconnect: null,
+      fatal: false,
       warning: null,
       lastSyncAt: null,
       commandCount: 0,
@@ -843,6 +848,8 @@ export function getBotRuntime(botId) {
     intents: runtime.intents || [],
     lastError: runtime.lastError ?? null,
     lastErrorAt: runtime.lastErrorAt ?? null,
+    lastDisconnect: runtime.lastDisconnect ?? null,
+    fatal: Boolean(runtime.fatal),
     warning: runtime.warning ?? null,
     lastSyncAt: runtime.lastSyncAt ?? null,
     commandCount: runtime.commandCount || 0,
@@ -7579,6 +7586,11 @@ function attachHandlers(client, botId) {
     runtime.lastError = null;
     runtime.guilds = client.guilds.cache.map((guild) => ({ id: guild.id, name: guild.name }));
     runtime.warning = null;
+    reconnectState.delete(botId);
+    if (context.bot.status !== 'online') {
+      context.bot.status = 'online';
+      persist();
+    }
     setPresence(client, context.bot);
     log(runtime, 'info', `Connecté en tant que ${client.user.tag} (${client.guilds.cache.size} serveur(s)).`);
     try {
@@ -7629,17 +7641,28 @@ function attachHandlers(client, botId) {
     startScriptTasks(botId, context.bot, client);
   });
   client.on(Events.ShardDisconnect, (event) => {
-    runtime.status = 'error';
+    const code = Number(event?.code) || 0;
     runtime.lastErrorAt = Date.now();
-    runtime.lastError = `Déconnecté de Discord (code ${event?.code || 'inconnu'}).`;
+    runtime.lastDisconnect = { code, at: new Date().toISOString() };
     const live = getBotContext(botId);
     if (live) uptimeFlush(live.bot);
     if (runtime.uptimeTimer) {
       clearInterval(runtime.uptimeTimer);
       runtime.uptimeTimer = null;
     }
+    if (FATAL_DISCONNECT_CODES.has(code)) {
+      runtime.status = 'error';
+      runtime.fatal = true;
+      runtime.lastError = FATAL_DISCONNECT_MESSAGES[code] || `Connexion refusée par Discord (code ${code}).`;
+      log(runtime, 'error', runtime.lastError);
+      persist();
+      return;
+    }
+    // Coupure réseau, redémarrage de Discord… : discord.js reprend la session seul.
+    runtime.status = 'starting';
+    runtime.warning = `Reconnexion à Discord (code ${code || 'réseau'})…`;
+    log(runtime, 'warn', `Connexion coupée (code ${code || 'réseau'}), reconnexion automatique.`);
     persist();
-    log(runtime, 'warn', runtime.lastError);
   });
   client.on(Events.ShardReconnecting, () => {
     runtime.status = 'starting';
@@ -7648,12 +7671,24 @@ function attachHandlers(client, botId) {
   client.on(Events.ShardResume, () => {
     runtime.status = 'online';
     runtime.warning = null;
+    runtime.fatal = false;
+    reconnectState.delete(botId);
+    const live = getBotContext(botId);
+    if (live && live.bot.status !== 'online') {
+      live.bot.status = 'online';
+      persist();
+    }
     log(runtime, 'info', 'Connexion Discord rétablie.');
   });
   client.on(Events.Error, (error) => {
     runtime.lastErrorAt = Date.now();
     runtime.lastError = error.message;
-    log(runtime, 'error', error.message);
+    if (error?.code === 'TokenInvalid' || /invalid token|unauthorized/i.test(String(error?.message || ''))) {
+      runtime.status = 'error';
+      runtime.fatal = true;
+      runtime.lastError = 'Token refusé par Discord : recolle un token valide dans les réglages du bot.';
+    }
+    log(runtime, 'error', runtime.lastError);
   });
   client.on(Events.Warn, (message) => log(runtime, 'warn', message));
   client.on(Events.ChannelDelete, (channel) => ticketMeta.delete(channel.id));
@@ -7706,6 +7741,18 @@ export async function stopBot(botId) {
   log(runtime, 'info', 'Bot déconnecté.');
 }
 
+// Un refus définitif (token, intents) ne se répare pas en réessayant.
+function fatalLoginReason(error) {
+  const message = String(error?.message || '');
+  if (error?.code === 'TokenInvalid' || /invalid token|unauthorized/i.test(message)) {
+    return 'Token refusé par Discord : recolle un token valide dans les réglages du bot.';
+  }
+  if (isDisallowedIntents(error)) {
+    return 'Intents privilégiés refusés : active « Server Members » et « Message Content » sur le portail Discord.';
+  }
+  return '';
+}
+
 export async function startBot(botId, { force = false } = {}) {
   const context = getBotContext(botId);
   if (!context) return null;
@@ -7714,6 +7761,10 @@ export async function startBot(botId, { force = false } = {}) {
   if (!bot.tokenEnc) {
     runtime.status = 'offline';
     runtime.lastError = 'Aucun token Discord enregistré.';
+    return getBotRuntime(botId);
+  }
+  if (bot.desiredStatus !== undefined && bot.desiredStatus !== 'online' && !force) {
+    runtime.status = 'offline';
     return getBotRuntime(botId);
   }
   if (!force && (runtime.status === 'online' || runtime.status === 'starting')) return getBotRuntime(botId);
@@ -7732,7 +7783,7 @@ export async function startBot(botId, { force = false } = {}) {
   runtime.status = 'starting';
   runtime.lastError = null;
   runtime.warning = null;
-  runtime.logs = [];
+  runtime.fatal = false;
   log(runtime, 'info', 'Connexion à Discord…');
 
   const preferred =
@@ -7741,6 +7792,16 @@ export async function startBot(botId, { force = false } = {}) {
     const client = new Client({
       intents: mode === 'full' ? fullIntents() : safeIntents(),
       partials: [Partials.Channel, Partials.Message, Partials.Reaction, Partials.GuildMember, Partials.User],
+      // Mémoire bornée : sur une petite instance, un cache non limité finit par
+      // faire tuer le processus (donc déconnecter tous les bots).
+      makeCache: Options.cacheWithLimits({
+        ...Options.DefaultMakeCacheSettings,
+        PresenceManager: 0,
+      }),
+      sweepers: {
+        presences: { interval: 600, lifetime: 1800, filter: () => true },
+        messages: { interval: 900, lifetime: 3600, filter: () => true },
+      },
     });
     runtime.client = client;
     runtime.mode = mode;
@@ -7762,10 +7823,12 @@ export async function startBot(botId, { force = false } = {}) {
         log(runtime, 'warn', 'Intents privilégiés refusés par Discord, nouvelle tentative en mode sûr.');
         continue;
       }
+      const fatalReason = fatalLoginReason(error);
       runtime.status = 'error';
+      runtime.fatal = Boolean(fatalReason);
       runtime.lastErrorAt = Date.now();
-      runtime.lastError = error.message;
-      log(runtime, 'error', `Connexion impossible : ${error.message}`);
+      runtime.lastError = fatalReason || error.message;
+      log(runtime, 'error', `Connexion impossible : ${runtime.lastError}`);
       return getBotRuntime(botId);
     }
   }
@@ -8176,40 +8239,82 @@ setInterval(() => {
   processAutomationReminders().catch((error) => console.error('[reminders]', error.message));
 }, 20000).unref();
 
+// Codes de fermeture Discord qui ne se réparent pas tout seuls.
+const FATAL_DISCONNECT_CODES = new Set([4004, 4010, 4011, 4012, 4013, 4014]);
+const FATAL_DISCONNECT_MESSAGES = {
+  4004: 'Token refusé par Discord (code 4004) : recolle un token valide dans les réglages du bot.',
+  4010: 'Shard invalide (code 4010) : recrée le bot sur le portail Discord.',
+  4011: 'Sharding obligatoire (code 4011) : le bot est sur trop de serveurs.',
+  4012: 'Version d’API du gateway invalide (code 4012).',
+  4013: 'Intents invalides (code 4013) : vérifie les intents cochés sur le portail Discord.',
+  4014: 'Intents privilégiés refusés (code 4014) : active « Server Members » et « Message Content » sur le portail Discord.',
+};
+
 const WATCHDOG_INTERVAL_MS = Math.max(15000, Number(process.env.BOT_WATCHDOG_MS || 60000));
 const reconnectState = new Map();
 let watchdogTimer = null;
+
+// Un bot doit rester connecté s'il a un token et que l'utilisateur ne l'a pas
+// arrêté volontairement (desiredStatus). Un ancien « offline » venu d'une
+// coupure réseau ne bloque donc plus la reconnexion automatique.
+function wantsBotOnline(bot) {
+  if (!bot.tokenEnc) return false;
+  if (bot.desiredStatus) return bot.desiredStatus === 'online';
+  return bot.status !== 'offline';
+}
 
 function botsToKeepOnline() {
   const list = [];
   for (const ws of Object.values(db.workspaces || {})) {
     for (const bot of ws.bots || []) {
-      if (bot.tokenEnc && bot.status !== 'offline') list.push(bot);
+      if (wantsBotOnline(bot)) list.push(bot);
     }
   }
   return list;
 }
+
+const RECONNECT_GRACE_MS = Math.max(60000, Number(process.env.BOT_RECONNECT_GRACE_MS || 180000));
 
 export async function runBotWatchdog() {
   const now = Date.now();
   for (const bot of botsToKeepOnline()) {
     const runtime = runtimes.get(bot.id);
     const client = runtime?.client;
-    const state = reconnectState.get(bot.id) || { attempts: 0, nextAt: 0, lastAttemptAt: 0 };
+    const state = reconnectState.get(bot.id) || { attempts: 0, nextAt: 0, lastAttemptAt: 0, misses: 0 };
     if (client && typeof client.isReady === 'function' && client.isReady()) {
       reconnectState.delete(bot.id);
       continue;
     }
-    if (runtime?.status === 'starting' && now - state.lastAttemptAt < 90000) continue;
+    if (runtime?.fatal) {
+      // Token ou intents refusés : inutile de marteler le gateway Discord.
+      if (!state.notified) {
+        state.notified = true;
+        reconnectState.set(bot.id, state);
+        log(runtime, 'warn', 'Reconnexion en pause : corrige le token ou les intents du bot.');
+      }
+      continue;
+    }
+    state.misses = (state.misses || 0) + 1;
+    // Une connexion en cours a droit à un délai : on ne coupe jamais un démarrage.
+    if (now - state.lastAttemptAt < RECONNECT_GRACE_MS) {
+      reconnectState.set(bot.id, state);
+      continue;
+    }
+    if (state.misses < 2) {
+      reconnectState.set(bot.id, state);
+      continue;
+    }
     if (now < state.nextAt) continue;
     state.attempts += 1;
+    state.misses = 0;
     state.lastAttemptAt = now;
     state.nextAt = now + Math.min(10 * 60 * 1000, 20000 * 2 ** Math.min(state.attempts - 1, 5));
     reconnectState.set(bot.id, state);
     try {
       if (client) await stopBot(bot.id);
       await startBot(bot.id, { force: true });
-      console.log(`[Discord ${bot.id.slice(0, 8)}] reconnexion automatique (tentative ${state.attempts}).`);
+      const live = runtimes.get(bot.id);
+      if (live) log(live, 'info', `Reconnexion automatique (tentative ${state.attempts}).`);
     } catch (error) {
       console.error(`[Discord ${bot.id.slice(0, 8)}] reconnexion impossible : ${error.message}`);
     }
@@ -8252,7 +8357,7 @@ export function autostartBots() {
   const bots = [];
   for (const ws of Object.values(db.workspaces || {})) {
     for (const bot of ws.bots || []) {
-      if (bot.tokenEnc && bot.status !== 'offline') bots.push(bot);
+      if (wantsBotOnline(bot)) bots.push(bot);
     }
   }
   for (const bot of bots) startBot(bot.id).catch((error) => console.error(`[Discord ${bot.id.slice(0, 8)}]`, error.message));
