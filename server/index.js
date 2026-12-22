@@ -698,6 +698,7 @@ const AUTOMATION_CONFIG_KEYS = new Set([
   'panelMessage',
   'buttonLabel',
   'welcomeMessage',
+  'avatar',
   'maxOpen',
   'namePrefix',
   'reason',

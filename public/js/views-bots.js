@@ -412,6 +412,18 @@ const AUTOMATION_FIELDS = {
     { key: 'channel', label: 'Salon d’accueil', placeholder: '#bienvenue', list: 'channelSuggestions' },
     { key: 'category', label: 'Catégorie', placeholder: 'Accueil', list: 'categorySuggestions' },
     { key: 'message', label: 'Message de bienvenue', type: 'textarea', placeholder: 'Bienvenue {user} !' },
+    {
+      key: 'avatar',
+      label: 'Photo de profil du membre',
+      type: 'select',
+      default: 'none',
+      options: [
+        ['none', 'Ne pas afficher'],
+        ['thumb', 'Petite, à droite de la carte'],
+        ['image', 'Grande, sous le message'],
+      ],
+      hint: 'Avec une photo, le message part dans une carte. Variables : {user}, {server}, {avatar}.',
+    },
   ],
   autorole: [
     { key: 'roles', label: 'Rôles attribués', type: 'roles', placeholder: 'Membre', list: 'roleSuggestions' },
@@ -612,7 +624,19 @@ const AUTOMATION_FIELDS = {
       label: 'Message privé envoyé à l’arrivée',
       type: 'textarea',
       placeholder: 'Bienvenue sur {server} ! Pense à lire les règles, et à bientôt dans les salons.',
-      hint: 'Variables : {user}, {server}. Le bot doit pouvoir envoyer des MP (option « Autoriser les messages privés » activée sur le serveur).',
+      hint: 'Variables : {user}, {server}, {avatar}. Le bot doit pouvoir envoyer des MP (option « Autoriser les messages privés » activée sur le serveur).',
+    },
+    {
+      key: 'avatar',
+      label: 'Photo de profil du membre',
+      type: 'select',
+      default: 'none',
+      options: [
+        ['none', 'Ne pas afficher'],
+        ['thumb', 'Petite, à droite de la carte'],
+        ['image', 'Grande, sous le message'],
+      ],
+      hint: 'Le MP part dans une carte avec la photo du membre.',
     },
   ],
   tempVoice: [

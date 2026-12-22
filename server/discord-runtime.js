@@ -2123,7 +2123,21 @@ function renderTemplate(text, { guild, member, interaction, client }) {
     .replace(/\{channel\}/g, interaction?.channel?.name ? `#${interaction.channel.name}` : '')
     .replace(/\{latency\}/g, String(client?.ws?.ping ?? 0))
     .replace(/\{level\}/g, '1')
-    .replace(/\{xp\}/g, '0');
+    .replace(/\{xp\}/g, '0')
+    .replace(/\{avatar\}|\{user\.avatar\}|\{user\.photo\}/g, user?.displayAvatarURL?.({ size: 256 }) || '');
+}
+
+// Carte d'accueil avec la photo du membre (option « avatar » des automatisations).
+const CARD_MODES = new Set(['thumb', 'image']);
+
+function memberCard(text, member, mode) {
+  const embed = {
+    description: String(text || '').slice(0, 4000) || 'Bienvenue !',
+    color: 0x7c5cff,
+  };
+  const url = member?.displayAvatarURL?.({ size: 256 }) || '';
+  if (url) embed[mode === 'thumb' ? 'thumbnail' : 'image'] = { url };
+  return embed;
 }
 
 function commandResponseText(command) {
@@ -2922,6 +2936,7 @@ async function executeFlow({ bot, ws, flow, guild, member, channel, message, int
       createdTimestamp: user?.createdTimestamp || 0,
       bot: Boolean(user?.bot),
       hasAvatar: Boolean(user?.avatar),
+      avatar: user?.displayAvatarURL?.({ size: 256 }) || '',
     },
     server: guild?.name || 'Message privé',
     channel: channel?.name ? `#${channel.name}` : '',
@@ -7241,10 +7256,17 @@ async function handleMemberAdd(botId, member) {
         member,
         client: ensureRuntime(botId).client,
       });
-      await sendInChunks(
-        (chunk) => channel.send(chunk),
-        { content: text, allowedMentions: { parse: ['users'] } },
-      ).catch((error) => log(ensureRuntime(botId), 'error', `Message d’accueil : ${error.message}`));
+      const cardMode = CARD_MODES.has(String(welcome.config?.avatar || '')) ? welcome.config.avatar : '';
+      if (cardMode) {
+        await channel
+          .send({ embeds: [memberCard(text, member, cardMode)], allowedMentions: { parse: ['users'] } })
+          .catch((error) => log(ensureRuntime(botId), 'error', `Message d’accueil : ${error.message}`));
+      } else {
+        await sendInChunks(
+          (chunk) => channel.send(chunk),
+          { content: text, allowedMentions: { parse: ['users'] } },
+        ).catch((error) => log(ensureRuntime(botId), 'error', `Message d’accueil : ${error.message}`));
+      }
       await runTriggeredFlows({ bot, ws, type: 'automation', guild, member, channel, message: null, interaction: null, match: 'welcome', vars: { automation: 'welcome' } });
     }
   }
@@ -7271,9 +7293,11 @@ async function handleMemberAdd(botId, member) {
       member,
       client: ensureRuntime(botId).client,
     });
-    await member
-      .send({ content: text.slice(0, 1900), allowedMentions: { parse: [] } })
-      .catch((error) => log(ensureRuntime(botId), 'warn', `MP de bienvenue : ${error.message}`));
+    const dmCard = CARD_MODES.has(String(joinDm.config?.avatar || '')) ? joinDm.config.avatar : '';
+    await (dmCard
+      ? member.send({ embeds: [memberCard(text, member, dmCard)] })
+      : member.send({ content: text.slice(0, 1900), allowedMentions: { parse: [] } })
+    ).catch((error) => log(ensureRuntime(botId), 'warn', `MP de bienvenue : ${error.message}`));
     await runTriggeredFlows({ bot, ws, type: 'automation', guild, member, channel: guild.systemChannel, message: null, interaction: null, match: 'joinDm', vars: { automation: 'joinDm' } });
   }
   await runTriggeredFlows({

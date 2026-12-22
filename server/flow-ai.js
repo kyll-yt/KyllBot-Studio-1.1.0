@@ -53,7 +53,7 @@ const AUTOMATION_LABELS = {
 };
 
 const AUTOMATION_KEYS = {
-  welcome: ['channel', 'category', 'message'],
+  welcome: ['channel', 'category', 'message', 'avatar'],
   autorole: ['roles', 'category'],
   levels: ['channel', 'xpPerMessage', 'announce', 'cooldownSeconds'],
   ticketPanel: ['channel', 'category', 'staffRoles', 'logChannel', 'panelTitle', 'panelMessage', 'buttonLabel', 'maxOpen'],
@@ -66,7 +66,7 @@ const AUTOMATION_KEYS = {
   logs: ['channel'],
   reminders: ['channel', 'cron', 'message'],
   autoResponder: ['channel', 'triggers', 'cooldownSeconds'],
-  joinDm: ['message'],
+  joinDm: ['message', 'avatar'],
   tempVoice: ['hubChannel', 'nameTemplate', 'userLimit', 'deleteWhenEmpty'],
   reactionRoles: ['channel', 'title', 'message', 'roles', 'maxRoles'],
 };
@@ -195,7 +195,8 @@ Règles :
 - Champs utiles : text, channel, title, description, color, role, roles, action, minutes, seconds, emoji, question, options, prize, duration, message, buttons, url, amount, then, else.
 - Boutons : "buttons": [{"label": "Voir les règles", "value": "regles"}] (5 maximum).
 - Condition : "block": "condition" avec "target" (rôle à tester) ; "then" et "else" sont les numéros (à partir de 0) des blocs à exécuter selon le résultat.
-- Variables utilisables : {{user.mention}}, {{user.name}}, {{user.roles}}, {{server.name}}, {{message}}, {{ping}}.
+- Variables utilisables : {{user.mention}}, {{user.name}}, {{user.roles}}, {{user.avatar}} (photo de profil), {{server.name}}, {{message}}, {{ping}}.
+- Photo du membre : mets {{user.avatar}} dans "thumbnail" ou "image" d'un bloc embed. Pour une grande photo, utilise "image".
 - Ne mets jamais de HTML ni de balisage Markdown complexe.
 - Respecte les mots exacts du membre : s'il dit « réponds salut » ou cite un texte entre guillemets, recopie ce texte dans "text" ; ne le remplace jamais par une phrase générique.
 - Recopie le salon cité (#salon) dans "channel" de chaque bloc qui envoie un message.
@@ -413,7 +414,9 @@ function localSteps(text, trigger) {
     const prize = text.match(/(?:gagner|pour|prix)\s+(.{3,40})/i)?.[1] || 'un cadeau';
     steps.push({ block: 'giveaway', prize: prize.slice(0, 60), duration: 60, channel });
   }
-  const wantsEmbed = trigger?.type !== 'ping' && /embed|carte|annonce/.test(lower.replace(/#[\p{L}0-9_-]+/gu, ''));
+  const plain = lower.replace(/#[\p{L}0-9_-]+/gu, '');
+  const wantsAvatar = /\bavatar\b|photo de profil|\bpdp\b|sa photo|son image|sa t[êe]te/.test(plain);
+  const wantsEmbed = trigger?.type !== 'ping' && (wantsAvatar || /embed|carte|annonce/.test(plain));
   const genericWelcome = /^(la\s+)?bienvenue$/i.test(requested);
   const body = requested && !genericWelcome
     ? requested
@@ -427,7 +430,9 @@ function localSteps(text, trigger) {
             ? '😢 **{{user.name}}** a quitté le serveur.'
             : /rappel/.test(lower)
               ? '⏰ Petit rappel du jour !'
-              : 'Message envoyé par le bot.';
+              : wantsAvatar
+                ? '**{{user.name}}**\n{{user.mention}}'
+                : 'Message envoyé par le bot.';
   const wantsDm = /\bmp\b|message priv[ée]|en priv[ée]/.test(lower);
   const wantsPublic = /pr[ée]venir|annonce|message|r[ée]pond|dit|bienvenue|accueil|envoie|affiche|[ée]cris|poste|pr[ée]sente/.test(lower);
   const dmOnly = wantsDm && !channel && !/annonce|embed|public|salon/.test(lower.replace(/#[\p{L}0-9_-]+/gu, ''));
@@ -435,7 +440,14 @@ function localSteps(text, trigger) {
   if (!handled && wantsPublic && !dmOnly && !steps.some((step) => ['message', 'embed', 'reply', 'ai'].includes(step.block))) {
     steps.unshift(
       wantsEmbed
-        ? { block: 'embed', title: embedTitleFrom(text, trigger), description: body, color: '#7c5cff', channel }
+        ? {
+            block: 'embed',
+            title: embedTitleFrom(text, trigger),
+            description: body,
+            color: '#7c5cff',
+            channel,
+            ...(wantsAvatar ? { thumbnail: '{{user.avatar}}' } : {}),
+          }
         : { block: 'message', text: body, channel },
     );
   }
@@ -619,7 +631,8 @@ Réponds UNIQUEMENT en JSON :
 }
 
 Règles :
-- Champs de config autorisés : channel, category, message, roles, xpPerMessage, announce, cooldownSeconds, threshold, action, timeoutMinutes, joinThreshold, joinWindow, logChannel, cron, triggers, hubChannel, nameTemplate, userLimit, deleteWhenEmpty, title, maxRoles.
+- Champs de config autorisés : channel, category, message, roles, xpPerMessage, announce, cooldownSeconds, threshold, action, timeoutMinutes, joinThreshold, joinWindow, logChannel, cron, triggers, hubChannel, nameTemplate, userLimit, deleteWhenEmpty, title, maxRoles, avatar.
+- Photo du membre : pour « message d'accueil » et « message privé de bienvenue », "avatar" vaut "image" (grande photo) ou "thumb" (petite, à droite) ; "none" sinon. Dans le texte, {avatar} affiche le lien de la photo.
 - Si l'utilisateur n'a pas dit de salon important, tu peux mettre "#général" mais pose la question quand le salon change tout.
 - Si la demande est trop vague, laisse "automation": null et pose une question.
 - Respecte les mots exacts : « réponds bonjour quand on dit salut » → "triggers": "salut=bonjour" ; recopie le salon et le rôle cités.
@@ -704,13 +717,22 @@ function autoResponderPair(text) {
   };
 }
 
+function wantsMemberPhoto(text) {
+  return /\bavatar\b|photo de profil|\bpdp\b|sa photo|son image|sa t[êe]te|avec (?:la )?photo/i.test(String(text || ''));
+}
+
 function localAutomationConfig(type, text, existing) {
   const channel = channelFrom(text) || existing?.config?.channel || '';
   const role = roleFrom(text);
   const base = existing?.config ? { ...existing.config } : {};
   switch (type) {
     case 'welcome':
-      return { ...base, channel: channel || '#bienvenue', message: pickQuoted(text) || 'Bienvenue {user} sur **{server}** ! Pense à lire les règles.' };
+      return {
+        ...base,
+        channel: channel || '#bienvenue',
+        message: pickQuoted(text) || 'Bienvenue {user} sur **{server}** ! Pense à lire les règles.',
+        ...(wantsMemberPhoto(text) ? { avatar: 'image' } : {}),
+      };
     case 'autorole':
       return { ...base, roles: role ? [role] : ['Membre'] };
     case 'levels':
@@ -739,7 +761,11 @@ function localAutomationConfig(type, text, existing) {
       return { ...base, channel, triggers: `${keyword}=${answer}`, cooldownSeconds: 30 };
     }
     case 'joinDm':
-      return { ...base, message: pickQuoted(text) || 'Bienvenue sur {server} ! Voici les règles, et à bientôt dans les salons.' };
+      return {
+        ...base,
+        message: pickQuoted(text) || 'Bienvenue sur {server} ! Voici les règles, et à bientôt dans les salons.',
+        ...(wantsMemberPhoto(text) ? { avatar: 'thumb' } : {}),
+      };
     case 'tempVoice':
       return { ...base, hubChannel: channel || '#crée-ton-vocal', nameTemplate: '🔊 {user}', userLimit: 0, deleteWhenEmpty: true };
     case 'reactionRoles':

@@ -517,3 +517,10 @@ Champ `postNext` du bloc inscription (`sanitizeFlow`, `runFlow`, éditeur, résu
 - `flowAiApplyPlan()` (views-flows.js) relie `thenId`/`elseId` via ces index ; un bloc visé par un `else` n'est pas chaîné au bloc précédent. `sanitizeSteps()` accepte désormais `buttons` (oubli historique : le modèle ne pouvait pas en produire) et `then`/`else`.
 - Mot-clé limité à un salon : `localTrigger()` garde `channel`, et `triggerChannelAllows()` (discord-runtime.js) empêche le flux de répondre ailleurs.
 - Assistant codage : `dailyReminder` (mode tâche + « tous les jours / chaque jour / 18h ») envoie le message à chaque passage au lieu de générer un `setTimeout` de rappel différé.
+
+## Photo du membre dans les automatisations d'arrivée (1.1.7, cache live-20261219-152)
+- Clé de config `avatar` (`none` | `thumb` | `image`) autorisée dans `AUTOMATION_CONFIG_KEYS` (server/index.js) et proposée par `AUTOMATION_FIELDS.welcome` / `.joinDm` (views-bots.js) via un `select`.
+- `memberCard()` + `CARD_MODES` (discord-runtime.js) envoient le texte dans un embed (`thumbnail` ou `image` = `displayAvatarURL({ size: 256 })`) pour `handleMemberAdd` (salon d'accueil) et le MP `joinDm`. Sans option, l'envoi reste un message classique (`sendInChunks`).
+- `renderTemplate()` gère `{avatar}`, `{user.avatar}` et `{user.photo}`.
+- Flux : `runFlow` reçoit `user.avatar` et `resolvePath` répond à `user.avatar` / `user.photo` / `avatar` / `photo`. Les champs `image`, `thumbnail`, `authorIcon` et `footerIcon` d'un bloc `embed` sont maintenant interpolés (ils ne l'étaient pas).
+- Assistants : `wantsMemberPhoto()` (flow-ai.js) fait produire un embed avec `thumbnail: '{{user.avatar}}'` (flux) ou `avatar: 'image'` / `'thumb'` (automatisations) dès que la demande parle d'avatar, photo de profil ou pdp.

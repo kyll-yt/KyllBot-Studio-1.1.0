@@ -1753,6 +1753,7 @@ function resolvePath(expr, ctx, vars) {
   if (expr === 'user.mention') return ctx.user.mention || `<@${ctx.user.id || ctx.user.name}>`;
   if (expr === 'mention' || expr === 'member') return ctx.user.mention || `<@${ctx.user.id || ctx.user.name}>`;
   if (expr === 'user.roles') return ctx.user.roles.join(', ');
+  if (['user.avatar', 'user.photo', 'user.image', 'avatar', 'photo'].includes(expr)) return ctx.user.avatar || '';
   if (expr === 'server.name' || expr === 'server') return ctx.server;
   if (expr === 'channel' || expr === 'channel.name') return ctx.channel;
   if (expr === 'message') return ctx.message;
@@ -2002,6 +2003,7 @@ export async function runFlow(flow, input = {}) {
       createdTimestamp: Number(input.user?.createdTimestamp) || 0,
       bot: Boolean(input.user?.bot),
       hasAvatar: Boolean(input.user?.hasAvatar),
+      avatar: str(input.user?.avatar, 500),
     },
     server: str(input.server, 60) || 'Mon serveur',
     channel: str(input.channel, 60) || '#général',
@@ -2086,10 +2088,10 @@ export async function runFlow(flow, input = {}) {
           color: block.color,
           footer: interpolate(block.footer, ctx, vars),
           author: interpolate(block.author, ctx, vars),
-          authorIcon: block.authorIcon,
-          image: block.image,
-          thumbnail: block.thumbnail,
-          footerIcon: block.footerIcon,
+          authorIcon: interpolate(block.authorIcon, ctx, vars),
+          image: interpolate(block.image, ctx, vars),
+          thumbnail: interpolate(block.thumbnail, ctx, vars),
+          footerIcon: interpolate(block.footerIcon, ctx, vars),
           timestamp: block.timestamp,
           fields: (block.fields || []).map((field) => ({
             ...field,

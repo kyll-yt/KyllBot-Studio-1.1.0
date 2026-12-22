@@ -12,6 +12,8 @@ const APP_CHANGELOG = [
     date: '2026-12-02',
     title: 'Serveurs séparés, 35 automatisations et stats en direct',
     items: [
+      'Message d’accueil et MP de bienvenue : nouvelle option « Photo de profil du membre » — petite, à droite, ou grande sous le message. La variable {avatar} donne aussi le lien de la photo.',
+      'Flux : {{user.avatar}} affiche la photo du membre dans un bloc Embed (champ image ou thumbnail).',
       'Assistants IA : le champ où tu écris reste toujours visible en bas du panneau — la discussion et le plan défilent au-dessus, même quand le flux préparé est long.',
       'Assistant du flux : il produit le flux complet demandé — boutons avec tes propres libellés, condition « si … sinon … » reliée à ses deux branches, salon du mot-clé et titre d’embed adaptés.',
       'Assistant codage : « tous les jours à 18h » crée une tâche qui envoie le message à chaque passage, au lieu d’un rappel différé qui ne partait jamais.',
