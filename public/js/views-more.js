@@ -479,6 +479,7 @@ function viewTemplates() {
   const tabs = [
     ['mine', `Mes modèles${mine.length ? ` (${mine.length})` : ''}`],
     ['favorites', `Modèles en favoris${favorites.length ? ` (${favorites.length})` : ''}`],
+    ['community', `Communauté${market.length ? ` (${market.length})` : ''}`],
     ['site', 'Modèles du site'],
   ];
   const grid = (cards) => `<div class="tpl-grid">${cards.map(templateCard).join('')}</div>`;
@@ -500,13 +501,12 @@ function viewTemplates() {
       : templateEmptyState(
           'Aucun favori',
           'Clique sur l’étoile d’un modèle pour le retrouver ici, qu’il vienne de toi, du site ou de la communauté.',
-          `<button class="btn btn-ghost btn-sm" data-action="templates-tab" data-tab="site">Voir les modèles du site</button>`,
+          `<button class="btn btn-ghost btn-sm" data-action="templates-tab" data-tab="community">Voir les modèles de la communauté</button>`,
         );
-  } else {
-    body = `${grid(site)}
-      <div class="tpl-section-head">
+  } else if (templateTab === 'community') {
+    body = `<div class="tpl-section-head">
         <div>
-          <h3>Publiés par la communauté</h3>
+          <h3>Modèles publiés par la communauté</h3>
           <p>Des modèles créés par d’autres membres. Les modèles payants se règlent en crédits : le créateur reçoit les crédits.</p>
         </div>
         <span class="pill gray">${market.length}</span>
@@ -516,14 +516,27 @@ function viewTemplates() {
           ? `<div class="tpl-empty"><span class="tpl-empty-icon">${icon('clock')}</span><b>Chargement…</b><p>On récupère les modèles publiés.</p></div>`
           : marketTemplates.error
             ? templateEmptyState(
-                'Impossible de charger les modèles publiés',
+                'Impossible de charger les modèles de la communauté',
                 marketTemplates.error,
                 `<button class="btn btn-ghost btn-sm" data-action="market-retry">Réessayer</button>`,
               )
             : market.length
               ? grid(market)
-              : templateEmptyState('Aucun modèle publié', 'Sois le premier : crée un modèle et publie-le depuis « Mes modèles ».')
+              : templateEmptyState(
+                  'Aucun modèle publié par la communauté',
+                  'Sois le premier : crée un modèle, puis publie-le depuis « Mes modèles ». Il apparaîtra ici pour tous les membres.',
+                  `<button class="btn btn-primary btn-sm" data-action="create-template">${icon('plus')} Créer un modèle</button>`,
+                )
       }`;
+  } else {
+    body = `<div class="tpl-section-head">
+        <div>
+          <h3>Modèles officiels du studio</h3>
+          <p>Des bases prêtes à l’emploi, gratuites, entretenues par KyllBot Studio.</p>
+        </div>
+        <span class="pill gray">${site.length}</span>
+      </div>
+      ${grid(site)}`;
   }
 
   return `<div class="page-head">

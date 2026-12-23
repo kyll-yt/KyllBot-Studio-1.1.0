@@ -232,11 +232,12 @@ const DOCS_SECTIONS = [
       <p>Avec le crayon, tu peux <b>publier</b> un modèle et fixer son <b>prix en crédits</b> (0 = gratuit). Un modèle
       publié apparaît dans « Modèles du site » pour tous les membres : les autres l’achètent avec leurs crédits et le
       créateur reçoit ces crédits. Décoché, le modèle reste privé et visible seulement par toi.</p>
-      <h4>Les trois sous-catégories</h4>
+      <h4>Les quatre sous-catégories</h4>
       <ul>
         <li><b>Mes modèles</b> : ceux que tu as enregistrés (brouillons et modèles publiés).</li>
         <li><b>Modèles en favoris</b> : ceux que tu as marqués avec l’étoile, qu’ils viennent de toi, du site ou de la communauté.</li>
-        <li><b>Modèles du site</b> : les modèles officiels du studio et ceux publiés par les autres membres.</li>
+        <li><b>Communauté</b> : les modèles publiés par les autres membres, avec leur prix en crédits. Un modèle déjà acheté s’y réinstalle gratuitement.</li>
+        <li><b>Modèles du site</b> : les modèles officiels du studio, gratuits et entretenus par KyllBot Studio.</li>
       </ul>
       <div class="docs-callout"><b>À savoir :</b> un modèle payant se règle en crédits, pas en euros. Tu gagnes des
       crédits avec le bonus quotidien, ton abonnement et la vente de tes modèles.</div>`,

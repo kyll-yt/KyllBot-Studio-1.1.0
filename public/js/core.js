@@ -13,7 +13,7 @@ const APP_CHANGELOG = [
     title: 'Serveurs séparés, 35 automatisations et stats en direct',
     items: [
       'Modèles : crée tes propres modèles (un bot complet, un flux ou une formation) et réinstalle-les en un clic, dans n’importe quel bot.',
-      'Modèles : trois sous-catégories — « Mes modèles », « Modèles en favoris » (une étoile sur chaque carte) et « Modèles du site ».',
+      'Modèles : quatre sous-catégories — « Mes modèles », « Modèles en favoris » (une étoile sur chaque carte), « Communauté » (les modèles publiés par les autres membres) et « Modèles du site ».',
       'Modèles : publie ton modèle et fixe son prix en crédits. Les autres membres l’achètent avec leurs crédits, et tu reçois ces crédits à chaque vente.',
       'Commandes : les « actions prêtes à l’emploi » s’ouvrent dans un bouton en haut du panneau — plus besoin de faire défiler la page pour trouver un modèle.',
       'Le formulaire de commande propose un menu « Action prête à l’emploi » qui remplit les champs d’un coup, au lieu d’une longue liste de boutons.',
