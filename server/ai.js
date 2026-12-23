@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { cleanAIPrompt, localAIResponse, wikipediaAIResponse, wikidataLeaderAnswer } from './local-ai.js';
+import { capabilitiesPrompt } from './capabilities.js';
 
 const AI_SYSTEM_PROMPT =
   'Tu es KyllBot, un assistant francophone amical, polyvalent et naturel. ' +
@@ -87,7 +88,7 @@ function writeAICache(key, text) {
 
 function aiMessages(history, userPrompt) {
   return [
-    { role: 'system', content: AI_SYSTEM_PROMPT },
+    { role: 'system', content: `${AI_SYSTEM_PROMPT}\n\n${capabilitiesPrompt()}` },
     ...history.slice(-AI_HISTORY_LIMIT),
     { role: 'user', content: userPrompt },
   ];

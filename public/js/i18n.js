@@ -86,7 +86,7 @@ const I18N = {
         lang: `Langue du site`,
       },
       hero: {
-        badge: `KyllBot Studio Officiel · v1.1.7`,
+        badge: `KyllBot Studio Officiel · v1.1.8`,
         title: `Créez vos bots Discord et vos <span class="gradient-text">formations interactives</span>. Sans code, ou avec du code.`,
         lead: `Un seul studio pour tout faire : composer un bot au glisser-déposer (flux, commandes, embeds, automatisations, tickets, niveaux, modération) ou écrire vos propres scripts JavaScript, avec les assistants IA, l'API et les webhooks. Et côté formation : cours, quiz notés, certificats et suivi des apprenants.`,
         start: `Commencer gratuitement`,
@@ -340,7 +340,7 @@ const I18N = {
         lang: `Site language`,
       },
       hero: {
-        badge: `KyllBot Studio · v1.1.7`,
+        badge: `KyllBot Studio · v1.1.8`,
         title: `Build your Discord bots and your <span class="gradient-text">interactive courses</span>. No-code, or code if you want.`,
         lead: `One studio for everything: drag and drop your bot (flows, commands, embeds, automations, tickets, levels, moderation) or write your own JavaScript scripts, with AI assistants, API and webhooks. On the course side: lessons, graded quizzes, certificates and learner tracking.`,
         start: `Start for free`,
@@ -594,7 +594,7 @@ const I18N = {
         lang: `Idioma del sitio`,
       },
       hero: {
-        badge: `KyllBot Studio · v1.1.7`,
+        badge: `KyllBot Studio · v1.1.8`,
         title: `Crea tus bots de Discord y tus <span class="gradient-text">cursos interactivos</span>. Sin código, o con código.`,
         lead: `Un solo estudio para todo: monta tu bot arrastrando bloques (flujos, comandos, embeds, automatizaciones, tickets, niveles, moderación) o escribe tus propios scripts JavaScript, con asistentes de IA, API y webhooks. Y en formación: lecciones, cuestionarios corregidos, certificados y seguimiento de alumnos.`,
         start: `Empezar gratis`,

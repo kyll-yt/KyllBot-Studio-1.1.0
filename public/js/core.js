@@ -4,9 +4,25 @@
 /* état & utilitaires                                                  */
 /* ------------------------------------------------------------------ */
 
-const APP_VERSION = '1.1.7';
+const APP_VERSION = '1.1.8';
 
 const APP_CHANGELOG = [
+  {
+    version: '1.1.8',
+    date: '2026-12-02',
+    title: 'Modèles vérifiés, IA qui connaît le studio et vraies statistiques',
+    items: [
+      'Modèles : chaque modèle reçoit maintenant une note de confiance sur 100 et une pastille « Vérifié », « À vérifier » ou « Arnaque probable ». Le studio cherche les demandes de token, de mot de passe, de code 2FA, les promesses de Nitro gratuit, les paiements réels, les raids et le contenu caché.',
+      'Modèles : un modèle jugé dangereux ne peut plus être publié ni acheté, et l’installation affiche un avertissement clair avec la liste des problèmes. Un modèle douteux reste utilisable mais demande une confirmation.',
+      'Modèles : nouveau bouton « Vérifier ce modèle » dans l’éditeur — le scan tourne avant même d’enregistrer, et les modèles installés depuis l’IA sont déjà contrôlés.',
+      'IA : le studio expose désormais son manifeste réel (blocs, déclencheurs, automatisations, sections, limites) et le donne à lire à l’assistant. Fini les blocs inventés ou les fonctions qui n’existent pas.',
+      'IA : la génération de modèles de bots produit un pack complet de 10 à 14 commandes (accueil, aide, règles, animation, support, modération), au lieu de quatre commandes isolées.',
+      'IA : les formations générées comptent 4 à 6 modules, une leçon d’exercice par module et 6 à 10 questions de quiz.',
+      'Constructeur de serveur : l’IA propose maintenant 10 à 14 commandes, 4 à 7 flux de 4 à 7 blocs avec des embeds et des boutons, et sait aussi ajouter des images, des réponses, des suppressions de messages et des délais anti-spam.',
+      'Statistiques : les exécutions de commandes et les déclenchements de flux sont enregistrés pour de vrai, avec la source (studio ou Discord), la dernière date d’exécution et le bot concerné. Le tableau « Commandes les plus utilisées » ne liste plus des commandes jamais lancées.',
+      'Nouvelle page discrète « #/ai » : elle affiche le manifeste exact des capacités et permet de créer un jeton d’accès pour brancher un assistant, sans jamais exposer ta session.',
+    ],
+  },
   {
     version: '1.1.7',
     date: '2026-12-02',
@@ -466,6 +482,7 @@ const ICONS = {
   key: '<circle cx="7" cy="10" r="3.2" stroke="currentColor" stroke-width="1.5"/><path d="M10 10h7M14 10v2.5M16.5 10v2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>',
   copy: '<rect x="7" y="7" width="9.5" height="9.5" rx="1.8" stroke="currentColor" stroke-width="1.4"/><path d="M12.5 7V4.8c0-.7-.6-1.3-1.3-1.3H4.8c-.7 0-1.3.6-1.3 1.3v6.4c0 .7.6 1.3 1.3 1.3H7" stroke="currentColor" stroke-width="1.4"/>',
   download: '<path d="M10 3v9m0 0 3.5-3.5M10 12 6.5 8.5M3.5 15.5h13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>',
+  refresh: '<path d="M16.5 10a6.5 6.5 0 1 1-2-4.7M16.5 3.5v3.2h-3.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>',
   shield: '<path d="M10 2.5 16 5v5c0 3.8-2.5 6.5-6 7.5-3.5-1-6-3.7-6-7.5V5l6-2.5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>',
   zap: '<path d="M11 2 4 11h5l-1 7 8-9.5h-5L11 2Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>',
   arrow: '<path d="M3.5 10h12M11 5.5 15.5 10 11 14.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
@@ -964,6 +981,7 @@ function render() {
     billing: viewBilling,
     settings: viewSettings,
     docs: viewDocs,
+    ai: viewAI,
   };
   const renderer = routes[name] || viewDashboard;
   view.innerHTML = renderer();

@@ -1,4 +1,5 @@
 import { chatComplete } from './ai.js';
+import { capabilitiesPrompt } from './capabilities.js';
 
 const MAX_PROMPT = 600;
 const MAX_HISTORY = 8;
@@ -28,13 +29,13 @@ const STEP_KEYS = [
   'replyWhen', 'keywords', 'insultRule',
 ];
 
-const AUTOMATION_TYPES = [
+export const AUTOMATION_TYPES = [
   'welcome', 'autorole', 'levels', 'ticketPanel', 'moderation', 'antiSpam', 'autoMod',
   'antiRaid', 'botGuard', 'repair', 'logs', 'reminders', 'autoResponder', 'joinDm', 'tempVoice',
   'reactionRoles',
 ];
 
-const AUTOMATION_LABELS = {
+export const AUTOMATION_LABELS = {
   welcome: 'Message d’accueil',
   autorole: 'Rôle automatique',
   levels: 'Niveaux et XP',
@@ -53,7 +54,7 @@ const AUTOMATION_LABELS = {
   reactionRoles: 'Rôles par boutons',
 };
 
-const AUTOMATION_KEYS = {
+export const AUTOMATION_KEYS = {
   welcome: ['channel', 'category', 'message', 'avatar'],
   autorole: ['roles', 'category'],
   levels: ['channel', 'xpPerMessage', 'announce', 'cooldownSeconds'],
@@ -517,6 +518,7 @@ function localSteps(text, trigger) {
   if (/bannir|ban\b/.test(lower)) steps.push({ block: 'ban', action: 'ban' });
   else if (/expulser|kick/.test(lower)) steps.push({ block: 'kick', action: 'kick' });
   else if (/mute|exclure|timeout/.test(lower)) steps.push({ block: 'timeout', minutes: 10 });
+  if (/anti[- ]?spam|cooldown|d[ée]lai minimum/.test(lower)) steps.push({ block: 'cooldown', seconds: 10 });
   if (/supprimer|efface|nettoie/.test(lower)) steps.push({ block: 'delete', amount: 5 });
   if (!steps.length) return [];
   return steps.slice(0, 12);
@@ -619,7 +621,7 @@ export async function flowAssist({ prompt = '', history = [], flow = null, ai = 
     ? `Flux actuel : ${clean(flow.name, 60)} · déclencheur ${clean(flow.trigger?.type, 20) || 'aucun'} · ${(flow.blocks || []).length} bloc(s).`
     : 'Aucun flux existant.';
   const raw = await askModel({
-    system: FLOW_SYSTEM,
+    system: `${FLOW_SYSTEM}\n\n${capabilitiesPrompt()}`,
     prompt: `${context}\nConversation :\n${historyPrompt(history)}\nNouveau message : ${request}`,
     ai,
     maxTokens: 900,

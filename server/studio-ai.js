@@ -1,4 +1,5 @@
 import { chatComplete } from './ai.js';
+import { capabilitiesPrompt } from './capabilities.js';
 
 const MAX_PROMPT = 600;
 
@@ -168,6 +169,21 @@ const BOT_FALLBACK = {
   ],
 };
 
+// Commandes utiles sur tous les serveurs : elles complètent un thème pour
+// obtenir un pack réellement utilisable au lieu de quatre commandes isolées.
+const UNIVERSAL_COMMANDS = [
+  ['aide', 'Liste les commandes du bot', 'Voici ce que je sais faire, {user} : tape /aide pour la liste complète et découvre les salons utiles de **{server}**.'],
+  ['bienvenue', 'Souhaite la bienvenue à un membre', 'Bienvenue {user} sur **{server}** ! Lis les règles, présente-toi et rejoins la discussion.'],
+  ['regles', 'Rappelle les règles du serveur', 'Les règles de **{server}** : respect, pas de spam, pas de liens douteux. Le détail est dans le salon des règles.'],
+  ['sondage', 'Lance un sondage rapide', 'Sondage lancé par {user} : vote avec 👍 ou 👎 et donne ton avis en message.'],
+  ['presentation', 'Explique comment se présenter', 'Présente-toi en trois lignes, {user} : ton pseudo, ce que tu aimes et ce que tu cherches ici.'],
+  ['profil', 'Affiche la carte de membre', '{user}, tu es niveau **{level}** avec **{xp} XP**. Continue à discuter pour débloquer de nouveaux rôles.'],
+  ['support', 'Ouvre un ticket ou contacte le staff', 'Besoin d’aide, {user} ? Ouvre un ticket dans le salon support : l’équipe de **{server}** arrive.'],
+  ['idee', 'Propose une idée pour le serveur', 'Ton idée est notée, {user} ! Décris-la en quelques lignes pour que l’équipe puisse la lire et voter.'],
+  ['stats', 'Affiche l’activité du serveur', 'Voici l’activité de **{server}** : membres actifs, messages et événements de la semaine.'],
+  ['merci', 'Remercie un membre', '{user} remercie la personne juste au-dessus : merci pour ton aide sur **{server}** !'],
+];
+
 // Le thème le plus cité l'emporte ; à égalité, celui mentionné en premier.
 function bestTheme(themes, prompt) {
   const clean = String(prompt || '');
@@ -214,15 +230,23 @@ function uniqueCommandNames(commands) {
   });
 }
 
+function packCommands(primary, extraLists, maximum = 14) {
+  const seen = new Set();
+  const commands = [];
+  for (const row of [...primary, ...extraLists.flat()]) {
+    const name = slug(row?.[0], 'commande');
+    const description = text(row?.[1], 100);
+    const response = text(row?.[2], 240);
+    if (!name || !description || !response || seen.has(name)) continue;
+    seen.add(name);
+    commands.push({ name, description, response });
+  }
+  return commands.slice(0, maximum);
+}
+
 function botTemplateFrom(theme, prompt) {
   const source = theme || BOT_FALLBACK;
-  const commands = uniqueCommandNames(
-    source.commands.map(([name, description, response]) => ({
-      name,
-      description: text(description, 100),
-      response: text(response, 200),
-    })),
-  );
+  const commands = packCommands(source.commands, [UNIVERSAL_COMMANDS]);
   const topic = cleanPrompt(prompt);
   return {
     kind: 'bot',
@@ -386,11 +410,12 @@ function lessonsFrom(list) {
 function courseDraftFrom(theme, prompt, { level, category } = {}) {
   const source = theme || COURSE_FALLBACK;
   const topic = cleanPrompt(prompt);
-  const modules = source.modules.map(([title, lessons], index) => ({
+  const rows = [...source.modules, PRACTICE_MODULE];
+  const modules = rows.map(([title, lessons], index) => ({
     title: text(`${index + 1}. ${title}`, 100),
-    lessons: lessonsFrom(lessons),
+    lessons: lessonsFrom([...lessons, ...practiceLesson(title)]),
   }));
-  const quiz = source.quiz.map(([question, options, answer]) => ({
+  const quiz = [...source.quiz, ...METHOD_QUIZ].map(([question, options, answer]) => ({
     question: text(question, 300),
     options: options.map((option) => text(option, 120)),
     answer: Math.max(0, Math.min(options.length - 1, Number(answer) || 0)),
@@ -408,27 +433,55 @@ function courseDraftFrom(theme, prompt, { level, category } = {}) {
   };
 }
 
+// Une leçon d'application par module : sans exercice, un parcours reste théorique.
+function practiceLesson(moduleTitle) {
+  const label = String(moduleTitle || '').replace(/^[\d.\s]+/, '').trim() || 'la notion';
+  return [
+    [
+      `Exercice — ${label}`,
+      `À toi de jouer : reprends « ${label} » et applique-la sur ton propre serveur ou ton propre projet. Écris les trois étapes que tu as suivies, puis note ce qui a coincé. Tu peux comparer ton résultat avec la leçon précédente et corriger une seule chose à la fois.`,
+    ],
+  ];
+}
+
+const PRACTICE_MODULE = [
+  'Mettre en pratique',
+  [
+    ['Défi de la semaine', 'Choisis un seul objectif mesurable pour la semaine (par exemple : créer un salon utile, écrire une fonction, modérer une situation). Note ton objectif, la date et le résultat obtenu. Un petit défi tenu vaut mieux qu’un grand projet abandonné.'],
+    ['Auto-évaluation', 'Relis tes notes de la semaine et entoure ce que tu sais expliquer avec tes propres mots. Pour chaque point encore flou, refais l’exercice correspondant. C’est la meilleure façon de savoir si le parcours est vraiment acquis.'],
+  ],
+];
+
+const METHOD_QUIZ = [
+  ['Quel est le meilleur moyen de retenir une leçon ?', ['La mettre en pratique tout de suite', 'La relire sans jamais essayer', 'La recopier sans comprendre', 'Attendre le jour du quiz'], 0],
+  ['Que faire juste après un exercice réussi ?', ['Noter ce qui a marché et passer au suivant', 'Tout recommencer', 'Arrêter la formation', 'Sauter le quiz'], 0],
+];
+
 /* ------------------------------------------------------------------ */
 /* appels IA                                                           */
 /* ------------------------------------------------------------------ */
 
-const BOT_SYSTEM =
-  'Tu conçois des modèles de bots Discord en français pour des créateurs débutants. ' +
-  'Réponds UNIQUEMENT par un objet JSON valide, sans texte autour ni balises de code. ' +
-  'Forme attendue : {"name":"...","description":"...","prefix":"!","color":"#7c5cff","commands":[{"name":"...","description":"...","response":"..."}]}. ' +
-  'Règles : name ≤ 60 caractères, description ≤ 140 caractères, 3 à 6 commandes, ' +
-  'nom de commande en minuscules sans espace ni accent, description ≤ 100 caractères, ' +
-  'response ≤ 200 caractères et peut utiliser {user} et {server}.';
+const BOT_SYSTEM = [
+  'Tu conçois des modèles de bots Discord complets en français pour des créateurs débutants.',
+  'Réponds UNIQUEMENT par un objet JSON valide, sans texte autour ni balises de code.',
+  'Forme attendue : {"name":"...","description":"...","prefix":"!","color":"#7c5cff","commands":[{"name":"...","description":"...","response":"..."}]}.',
+  'Règles : name ≤ 60 caractères, description ≤ 140 caractères, entre 10 et 14 commandes complémentaires (jamais de doublon),',
+  'nom de commande en minuscules sans espace ni accent, description ≤ 100 caractères,',
+  'response ≤ 240 caractères, en une ou deux phrases utiles et peut utiliser {user} et {server}.',
+  'Couvre tout le parcours du serveur : accueil, règles, aide, rôles, animation, support et modération légère.',
+  'Interdit : promesse de Nitro gratuit, demande de token ou de mot de passe, paiement réel, raid ou contenu caché.',
+].join(' ');
 
-const COURSE_SYSTEM =
-  'Tu conçois des formations en français pour des débutants. ' +
-  'Réponds UNIQUEMENT par un objet JSON valide, sans texte autour ni balises de code. ' +
-  'Forme attendue : {"title":"...","description":"...","category":"...","level":"Débutant|Intermédiaire|Avancé",' +
-  '"modules":[{"title":"...","lessons":[{"title":"...","content":"..."}]}],' +
-  '"quiz":[{"question":"...","options":["...","..."],"answer":0}]}. ' +
-  'Règles : 3 à 4 modules, 2 à 3 leçons par module, contenu de leçon ≤ 700 caractères, ' +
-  '4 à 6 questions de quiz avec 3 ou 4 options et un seul index de bonne réponse. ' +
-  'Écris des phrases courtes, concrètes et vraies, sans promesse commerciale.';
+const COURSE_SYSTEM = [
+  'Tu conçois des formations complètes en français pour des débutants.',
+  'Réponds UNIQUEMENT par un objet JSON valide, sans texte autour ni balises de code.',
+  'Forme attendue : {"title":"...","description":"...","category":"...","level":"Débutant|Intermédiaire|Avancé",',
+  '"modules":[{"title":"...","lessons":[{"title":"...","content":"..."}]}],',
+  '"quiz":[{"question":"...","options":["...","..."],"answer":0}]}.',
+  'Règles : 4 à 6 modules, 3 à 4 leçons par module, contenu de leçon ≤ 900 caractères et vraiment concret,',
+  '6 à 10 questions de quiz avec 3 ou 4 options et un seul index de bonne réponse.',
+  'Chaque module se termine par une leçon d’exercice pratique. Écris des phrases courtes, vraies, sans promesse commerciale.',
+].join(' ');
 
 function parseJSON(raw) {
   if (!raw) return null;
@@ -445,26 +498,28 @@ function parseJSON(raw) {
 
 function sanitizeBotTemplate(raw, prompt) {
   if (!raw || typeof raw !== 'object') return null;
+  const theme = botThemeFor(prompt);
   const commands = Array.isArray(raw.commands) ? raw.commands : [];
-  const clean = uniqueCommandNames(
-    commands
-      .map((command) => ({
-        name: command?.name,
-        description: text(command?.description, 100),
-        response: text(command?.response, 200),
-      }))
-      .filter((command) => command.description && command.response)
-      .slice(0, 6),
-  );
+  const clean = commands
+    .map((command) => ({
+      name: command?.name,
+      description: text(command?.description, 100),
+      response: text(command?.response, 240),
+    }))
+    .filter((command) => command.description && command.response);
   if (clean.length < 2) return null;
-  const fallback = botTemplateFrom(botThemeFor(prompt), prompt);
+  const fallback = botTemplateFrom(theme, prompt);
+  const packed = packCommands(
+    clean.map((command) => [command.name, command.description, command.response]),
+    [theme?.commands || [], UNIVERSAL_COMMANDS],
+  );
   return {
     kind: 'bot',
     name: text(raw.name, 60) || fallback.name,
     description: sentence(raw.description, 140) || fallback.description,
     color: /^#[0-9a-f]{6}$/i.test(String(raw.color || '')) ? String(raw.color) : fallback.color,
     prefix: text(raw.prefix, 2) || fallback.prefix,
-    commands: clean,
+    commands: packed.length >= clean.length ? packed : uniqueCommandNames(clean).slice(0, 14),
   };
 }
 
@@ -484,7 +539,7 @@ function sanitizeCourse(raw, prompt, { level, category } = {}) {
         .slice(0, 4),
     }))
     .filter((module) => module.title && module.lessons.length)
-    .slice(0, 5);
+    .slice(0, 6);
   if (!modules.length) return null;
   const quiz = (Array.isArray(raw.quiz) ? raw.quiz : [])
     .map((item) => {
@@ -501,16 +556,18 @@ function sanitizeCourse(raw, prompt, { level, category } = {}) {
       };
     })
     .filter((item) => item && item.question)
-    .slice(0, 6);
+    .slice(0, 10);
   const fallback = courseDraftFrom(courseThemeFor(prompt), prompt, { level, category });
+  const mergedModules = modules.length >= 4 ? modules : [...modules, ...fallback.modules.slice(modules.length)];
+  const mergedQuiz = quiz.length >= 6 ? quiz : [...quiz, ...fallback.quiz.slice(quiz.length)];
   return {
     kind: 'course',
     title: text(raw.title, 100) || fallback.title,
     description: sentence(raw.description, 400) || fallback.description,
     category: text(raw.category || category || fallback.category, 40),
     level: ['Débutant', 'Intermédiaire', 'Avancé'].includes(raw.level) ? raw.level : fallback.level,
-    modules,
-    quiz,
+    modules: mergedModules,
+    quiz: mergedQuiz,
   };
 }
 
@@ -543,10 +600,10 @@ export async function templateAssist({ prompt = '', kind = 'bot', ai = {} } = {}
     return draft?.error ? draft : { ...draft, source: draft.source };
   }
   const raw = await askModel({
-    system: BOT_SYSTEM,
+    system: `${BOT_SYSTEM}\n\n${capabilitiesPrompt()}`,
     prompt: `Projet demandé : ${request}`,
     ai,
-    maxTokens: 1200,
+    maxTokens: 3200,
   });
   const draft = sanitizeBotTemplate(raw, request);
   if (draft) return { ...draft, source: 'ai' };
@@ -559,10 +616,10 @@ export async function courseAssist({ prompt = '', level = '', category = '', ai 
     return { error: 'Décris la formation en quelques mots (par exemple « apprendre à modérer un serveur Discord »).' };
   }
   const raw = await askModel({
-    system: COURSE_SYSTEM,
+    system: `${COURSE_SYSTEM}\n\n${capabilitiesPrompt()}`,
     prompt: `Formation demandée : ${request}${level ? `\nNiveau visé : ${level}` : ''}${category ? `\nCatégorie : ${category}` : ''}`,
     ai,
-    maxTokens: 2600,
+    maxTokens: 4200,
   });
   const draft = sanitizeCourse(raw, request, { level, category });
   if (draft) return { ...draft, source: 'ai' };

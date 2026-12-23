@@ -6,9 +6,20 @@
 - Pas de framework de test : utiliser `node --check <fichier>` et de petits scripts `.mjs` jetables.
 
 ## Version affichée (règle)
-- La version affichée est **1.1.7** (demandée explicitement le 2026-12-02) : `package.json`, `package-lock.json`, `APP_VERSION` (core.js), badges `index.html`/`login.html`/`app.html`, `sw.js` et `checklists.js`.
-- Ne jamais incrémenter le numéro sans demande explicite de l'utilisateur. Pour forcer un rafraîchissement du navigateur, changer seulement le suffixe du cache (`-live-AAAAMMJJ-N`) et garder `1.1.7`.
+- La version affichée est **1.1.8** (demandée explicitement le 2026-12-02) : `package.json`, `package-lock.json`, `APP_VERSION` (core.js), badges `index.html`/`login.html`/`app.html`, `sw.js` et `checklists.js` (`server/index.js` lit la version depuis `package.json` via `APP_VERSION`).
+- Ne jamais incrémenter le numéro sans demande explicite de l'utilisateur. Pour forcer un rafraîchissement du navigateur, changer seulement le suffixe du cache (`-live-AAAAMMJJ-N`) et garder `1.1.8`.
 - `APP_CHANGELOG` : ajouter les nouveautés à l'entrée de la version courante, sans créer de version suivante.
+
+## Fiabilité des modèles, manifeste IA et vraies statistiques (1.1.8, cache live-20261223-161)
+- `server/template-trust.js` : `analyzeTemplate({ kind, snapshot, name, description, price })` et `trustFromSnapshot(template)` → `{ score 0–100, level: safe|caution|danger, label, flags[{ id, label, detail, severity, weight }], canPublish, checkedAt, contentSize }`. Détecte token/mot de passe/2FA, Nitro gratuit, paiement réel, raid, contenu caché, attribution d'admin.
+- Trust stocké sur `template.trust`, recalculé au PATCH et renvoyé par `/api/workspace` (`workspace.templates`), `/api/market/templates` et `POST /api/templates/scan`. Publication et achat bloqués si `canPublish === false` (403).
+- Front modèles (`public/js/views-more.js`) : `templateTrustBadge()`, `templateTrustPanel()`, action `tpl-scan` (bouton « Vérifier ce modèle » dans l'éditeur), confirmation avant installation d'un modèle douteux, badge dans `templateAIPreview`.
+- `server/capabilities.js` : `buildCapabilities({ version })`, `capabilitiesText()`, `capabilitiesPrompt()`, `capabilitiesAnswer()`. Source unique des capacités (sections, commandes, flux via `flows.js`, automatisations via `flow-ai.js`, plans via `plans.js`, limites).
+- Routes IA : `GET/POST/DELETE /api/ai/token` (jeton `kyll_ai_*`, seule l'empreinte SHA-256 est stockée dans `ws.settings.aiToken`), `GET /api/ai/manifest` (JSON) et `GET /api/ai/manifest.txt` — accessibles par session ou par `Authorization: Bearer <jeton>`, sinon 401.
+- Le manifeste est injecté dans les prompts de `ai.js`, `studio-ai.js` et `flow-ai.js` : l'IA ne propose plus de blocs inexistants. `local-ai.js` répond aux questions « que sais-tu faire / liste des blocs » avec `capabilitiesAnswer()`.
+- Génération plus complète : `studio-ai.js` (`packCommands` + `UNIVERSAL_COMMANDS` → 10–14 commandes, formations 4–6 modules avec leçon d'exercice `practiceLesson` et quiz `METHOD_QUIZ`), `ai-plan.js` (10–14 commandes, 4–7 flux de 4–7 blocs, nouveaux blocs `embed|button|image|reply|delete|cooldown|setvar`).
+- Statistiques : `eventUsage(ws)` agrège `ws.events` par commande et par flux avec `{ runs, studio, discord, lastRunAt }`; `/api/stats` renvoie `runs { total, studio, discord, commands, flows }`, `flowRuns`, `topCommands`, `topFlows`. Chaque run enregistre sa source (`studio` pour les tests, `discord` depuis le runtime).
+- Page cachée `#/ai` (`viewAI` dans `views-more.js`, route `ai` dans core.js) : jeton + manifeste + commande curl. Volontairement absente de la navigation.
 
 ## Modèles personnels, favoris et marché en crédits (1.1.7, cache live-20261222-157)
 - `server/templates.js` : `ensureTemplates(ws)` (migration de `ws.templates`, `ws.templateFavorites`, `ws.templateSales`), `snapshotBot` / `flowSnapshot` / `snapshotCourse` (copies figées, ids retirés), `installTemplate(ws, user, template, { botId })` → `{ kind, hash, label }`.

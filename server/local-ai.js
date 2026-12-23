@@ -1,3 +1,5 @@
+import { capabilitiesAnswer } from './capabilities.js';
+
 const QUESTION_START =
   /^(?:qui|que|quel(?:le|s|les)?|où|quand|pourquoi|comment|combien|est-ce que|peux-tu|tu peux|pourrais-tu|donne-moi|dis-moi|explique|raconte|traduis|résume|calcule|crée|créer|ajoute|supprime|modifie|configure|aide|merci|j['’]aimerais|je veux|je voudrais|je cherche|j['’]ai besoin|je n['’]arrive pas|je bloque|je suis bloqu[ée]|ça ne marche pas)\b/i;
 
@@ -435,6 +437,13 @@ export function localAIResponse(prompt, { fallback = true } = {}) {
   if (/([çc]a va|comment vas[- ]tu|comment tu vas|how are you)/i.test(lower)) {
     return 'Je vais très bien, merci ! Et toi ? Je suis prêt à discuter ou à t’aider sur ton serveur.';
   }
+  if (
+    /(?:qu['’]est[- ]ce (?:qui|que) (?:est|on peut)|que (?:peux|sais)[- ]tu faire|quelles? (?:fonctionnalit[ée]s?|possibilit[ée]s?|commandes? (?:existent|disponibles)|blocs?)|liste (?:des|les) (?:blocs?|fonctionnalit[ée]s?)|ce qui est possible|c['’]est quoi kyllbot studio)/i.test(
+      lower,
+    )
+  ) {
+    return capabilitiesAnswer();
+  }
   if (/(que (peux|sais)[- ]tu faire|^aide$|^help$|besoin d['’]aide)/i.test(lower)) {
     return 'Je peux répondre à tes questions, expliquer un sujet, t’aider à apprendre à coder, ou te guider pour créer des commandes, des flux, des tickets, des giveaways et des rôles. Je peux aussi parler des plans, des crédits et de la connexion d’un bot Discord.';
   }
@@ -492,7 +501,7 @@ function buildWikiQuery(message) {
 async function fetchWikiJSON(url) {
   const response = await fetch(url, {
     headers: {
-      'User-Agent': 'KyllBotStudio/1.1.7 (https://kyllbot-studio-1-1-0.onrender.com)',
+      'User-Agent': 'KyllBotStudio/1.1.8 (https://kyllbot-studio-1-1-0.onrender.com)',
       Accept: 'application/json',
     },
     signal: AbortSignal.timeout(3500),
@@ -504,7 +513,7 @@ async function fetchWikiJSON(url) {
 async function fetchWikidataJSON(url) {
   const response = await fetch(url, {
     headers: {
-      'User-Agent': 'KyllBotStudio/1.1.7 (https://kyllbot-studio-1-1-0.onrender.com)',
+      'User-Agent': 'KyllBotStudio/1.1.8 (https://kyllbot-studio-1-1-0.onrender.com)',
       Accept: 'application/sparql-results+json',
     },
     signal: AbortSignal.timeout(8000),

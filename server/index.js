@@ -118,6 +118,8 @@ import {
   sanitizeSnapshot,
 } from './templates.js';
 import { SCRIPT_MODES, checkScript, codingAssist, ensureBotScripts, sanitizeScript } from './coding.js';
+import { analyzeTemplate, trustFromSnapshot } from './template-trust.js';
+import { buildCapabilities, capabilitiesText } from './capabilities.js';
 import { courseAssist, templateAssist } from './studio-ai.js';
 import { automationAssist, flowAssist } from './flow-ai.js';
 import {
@@ -340,6 +342,13 @@ const str = (value, max = 200) => String(value ?? '').trim().slice(0, max);
 const describeFlowTrigger = (trigger) => describeTrigger(trigger);
 
 const SCHEMA_VERSION = 4;
+const APP_VERSION = (() => {
+  try {
+    return JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+  } catch {
+    return '1.1.8';
+  }
+})();
 const FAKE_EMAIL = /(?:^demo@|^demo\+|@example\.(?:com|org|net)$)/i;
 const FAKE_NAME = /Emma Petit|Lucas Moreau|Sarah Benali|Hugo Lefèvre|Inès Garnier|Nathan Roy|Léa Martin|Noah Bernard|Alex Démo|Apprenant\s+[A-Z]|Étudiant\s+[A-Z]|^(?:test|demo|démo)\b/i;
 const TEST_ACTIVITY =
@@ -1135,6 +1144,8 @@ function computeStats(ws) {
     };
   });
 
+  const usage = eventUsage(ws);
+
   return {
     bots: ws.bots.length,
     botsOnline: ws.bots.filter((bot) => getBotRuntime(bot.id).status === 'online').length,
@@ -1144,6 +1155,9 @@ function computeStats(ws) {
     flowRuns,
     flowRuns7d,
     activeLearners7d,
+    runs: usage.totals,
+    topCommands: usage.commands,
+    topFlows: usage.flows,
     hasActivity: events.some((event) => ACTIVITY_EVENTS.has(event.type)),
     courses: ws.courses.length,
     published,
@@ -1158,9 +1172,94 @@ function computeStats(ws) {
       id: bot.id,
       name: bot.name,
       color: bot.color,
-      uses: bot.commands.reduce((sum, command) => sum + (command.uses || 0), 0),
+      uses:
+        bot.commands.reduce((sum, command) => sum + (command.uses || 0), 0) +
+        (bot.flows || []).reduce((sum, flow) => sum + (flow.runs || 0), 0),
+      commands: bot.commands.length,
+      flows: (bot.flows || []).length,
     })),
   };
+}
+
+/**
+ * Compte les vraies exécutions par commande et par flux.
+ * Les événements donnent le détail (date, source) ; les compteurs du bot
+ * servent de secours pour les exécutions antérieures à leur enregistrement.
+ */
+function eventUsage(ws) {
+  const commandStats = new Map();
+  const flowStats = new Map();
+  const totals = { total: 0, studio: 0, discord: 0 };
+
+  for (const bot of ws.bots) {
+    for (const command of bot.commands || []) {
+      commandStats.set(command.id, {
+        id: command.id,
+        name: command.name,
+        botId: bot.id,
+        botName: bot.name,
+        runs: 0,
+        studio: 0,
+        discord: 0,
+        lastRunAt: command.lastUsedAt || null,
+      });
+    }
+    for (const flow of bot.flows || []) {
+      if (!flow?.id) continue;
+      flowStats.set(flow.id, {
+        id: flow.id,
+        name: flow.name,
+        botId: bot.id,
+        botName: bot.name,
+        runs: 0,
+        studio: 0,
+        discord: 0,
+        lastRunAt: flow.lastRunAt || null,
+      });
+    }
+  }
+
+  for (const event of Array.isArray(ws.events) ? ws.events : []) {
+    if (event.type !== 'command.run' && event.type !== 'flow.run') continue;
+    const bucket = event.type === 'command.run' ? commandStats : flowStats;
+    const entry = bucket.get(event.type === 'command.run' ? event.commandId : event.flowId);
+    if (!entry) continue;
+    const source = event.source === 'studio' ? 'studio' : 'discord';
+    entry.runs += 1;
+    entry[source] += 1;
+    if (!entry.lastRunAt || String(event.at) > entry.lastRunAt) entry.lastRunAt = event.at;
+    totals.total += 1;
+    totals[source] += 1;
+  }
+
+  // Le compteur du bot reste la référence quand l'historique d'événements
+  // a été purgé : on prend le plus grand des deux, jamais la somme.
+  const finalize = (entry, stored) => {
+    const runs = Math.max(entry.runs, stored);
+    const studio = Math.min(entry.studio, runs);
+    return { ...entry, runs, studio, discord: runs - studio };
+  };
+  const sortRuns = (entries) =>
+    entries
+      .filter((entry) => entry.runs > 0)
+      .sort((a, b) => b.runs - a.runs || String(b.lastRunAt || '').localeCompare(String(a.lastRunAt || '')));
+
+  const commands = sortRuns(
+    [...commandStats.values()].map((entry) => {
+      const command = ws.bots.find((bot) => bot.id === entry.botId)?.commands.find((item) => item.id === entry.id);
+      return finalize(entry, Number(command?.uses) || 0);
+    }),
+  );
+  const flows = sortRuns(
+    [...flowStats.values()].map((entry) => {
+      const flow = ws.bots.find((bot) => bot.id === entry.botId)?.flows?.find((item) => item.id === entry.id);
+      return finalize(entry, Number(flow?.runs) || 0);
+    }),
+  );
+  totals.commands = commands.reduce((sum, entry) => sum + entry.runs, 0);
+  totals.flows = flows.reduce((sum, entry) => sum + entry.runs, 0);
+  totals.total = Math.max(totals.total, totals.commands + totals.flows);
+  return { commands, flows, totals };
 }
 
 function workspacePayload(user, req) {
@@ -1175,7 +1274,12 @@ function workspacePayload(user, req) {
   workspace.bots = ws.bots.map(publicBot);
   ensureTemplates(ws);
   workspace.templates = ws.templates.map((template) =>
-    publicTemplate(template, { mine: true, owned: true, snapshot: template.snapshot }),
+    publicTemplate(template, {
+      mine: true,
+      owned: true,
+      snapshot: template.snapshot,
+      trust: trustFromSnapshot(template),
+    }),
   );
   workspace.deletedBots = (ws.deletedBots || []).map((bot) => ({
     id: bot.id,
@@ -1987,6 +2091,19 @@ app.post(
       memberId: str(req.body?.memberId, 30),
       guildId: str(req.body?.guildId, 30),
     });
+    if (result.ok) {
+      const flow = (bot.flows || []).find((entry) => entry.id === req.params.flowId);
+      if (flow) {
+        flow.runs = (flow.runs || 0) + 1;
+        flow.lastRunAt = new Date().toISOString();
+        recordEvent(ws, 'flow.run', {
+          botId: bot.id,
+          flowId: flow.id,
+          source: result.sent ? 'discord' : 'studio',
+        });
+        persist();
+      }
+    }
     res.status(result.ok ? 200 : 400).json(result);
   }),
 );
@@ -2387,7 +2504,14 @@ app.post(
       ai: workspaceAIConfig(ws),
     });
     if (draft?.error) throw bad(draft.error);
-    res.json({ template: draft });
+    const trust = analyzeTemplate({
+      kind,
+      snapshot: draft,
+      name: draft.name || draft.title,
+      description: draft.description,
+      price: 0,
+    });
+    res.json({ template: { ...draft, trust } });
   }),
 );
 
@@ -2449,6 +2573,107 @@ app.post(
     });
     if (result?.error) throw bad(result.error);
     res.json(result);
+  }),
+);
+
+/* ------------------------------------------------------------------ */
+/* IA : jeton d'accès et manifeste des capacités                       */
+/* ------------------------------------------------------------------ */
+
+const hashAIToken = (value) => crypto.createHash('sha256').update(String(value)).digest('hex');
+
+function aiTokenOwner(req) {
+  const header = String(req.headers.authorization || '');
+  const bearer = header.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() : '';
+  const token = bearer || str(req.query?.token, 200);
+  if (token.length < 20) return null;
+  const wanted = hashAIToken(token);
+  for (const [ownerId, workspace] of Object.entries(db.workspaces || {})) {
+    const stored = workspace?.settings?.aiToken?.hash;
+    if (stored && stored === wanted) return { ownerId, workspace, user: findUserById(ownerId) };
+  }
+  return null;
+}
+
+app.get(
+  '/api/ai/token',
+  requireAuth,
+  wrap(async (req, res) => {
+    const ws = getWorkspace(req.user.id);
+    const token = ws.settings?.aiToken;
+    res.json({
+      token: token
+        ? { hint: token.hint, createdAt: token.createdAt, lastUsed: token.lastUsed || null }
+        : null,
+    });
+  }),
+);
+
+app.post(
+  '/api/ai/token',
+  requireAuth,
+  wrap(async (req, res) => {
+    const ws = getWorkspace(req.user.id);
+    const secret = `kyll_ai_${crypto.randomBytes(24).toString('hex')}`;
+    ws.settings.aiToken = {
+      hash: hashAIToken(secret),
+      hint: secret.slice(-4),
+      createdAt: new Date().toISOString(),
+      lastUsed: null,
+    };
+    pushActivity(ws, 'team', 'Jeton IA régénéré');
+    persist();
+    res.status(201).json({ token: secret, hint: secret.slice(-4) });
+  }),
+);
+
+app.delete(
+  '/api/ai/token',
+  requireAuth,
+  wrap(async (req, res) => {
+    const ws = getWorkspace(req.user.id);
+    delete ws.settings.aiToken;
+    persist();
+    res.json({ ok: true });
+  }),
+);
+
+function manifestRequester(req) {
+  const ai = aiTokenOwner(req);
+  if (ai) {
+    ai.workspace.settings.aiToken.lastUsed = new Date().toISOString();
+    persist();
+    return ai;
+  }
+  const user = userFromRequest(req);
+  if (user) return { ownerId: user.id, workspace: getWorkspace(user.id), user };
+  return null;
+}
+
+app.get(
+  '/api/ai/manifest',
+  wrap(async (req, res) => {
+    const requester = manifestRequester(req);
+    if (!requester) {
+      throw Object.assign(
+        new Error('Jeton IA requis. Crée-le dans la page #/ai, puis envoie-le en « Authorization: Bearer … ».'),
+        { status: 401 },
+      );
+    }
+    res.set('Cache-Control', 'no-store');
+    res.json({ ...buildCapabilities({ version: APP_VERSION }), viewer: requester.workspace?.studioName || '' });
+  }),
+);
+
+app.get(
+  '/api/ai/manifest.txt',
+  wrap(async (req, res) => {
+    const requester = manifestRequester(req);
+    if (!requester) {
+      throw Object.assign(new Error('Jeton IA requis (Authorization: Bearer …).'), { status: 401 });
+    }
+    res.set('Cache-Control', 'no-store');
+    res.type('text/plain; charset=utf-8').send(capabilitiesText(buildCapabilities({ version: APP_VERSION })));
   }),
 );
 
@@ -2807,7 +3032,7 @@ app.post(
     const command = findOr404(bot.commands, req.params.commandId, 'Commande');
     command.uses = (command.uses || 0) + 1;
     command.lastUsedAt = new Date().toISOString();
-    recordEvent(ws, 'command.run', { botId: bot.id, commandId: command.id });
+    recordEvent(ws, 'command.run', { botId: bot.id, commandId: command.id, source: 'studio' });
     persist();
     res.json({ command, uses: command.uses });
   }),
@@ -3168,12 +3393,10 @@ app.post(
           : `@${str(flow.trigger.role, 40) || 'Membre'}`;
     }
     const result = await runFlow(flow, { ...req.body, vars, bot: bot.name });
-    if (req.body?.live) {
-      flow.runs = (flow.runs || 0) + 1;
-      flow.lastRunAt = new Date().toISOString();
-      recordEvent(ws, 'flow.run', { botId: bot.id, flowId: flow.id });
-      persist();
-    }
+    flow.runs = (flow.runs || 0) + 1;
+    flow.lastRunAt = new Date().toISOString();
+    recordEvent(ws, 'flow.run', { botId: bot.id, flowId: flow.id, source: req.body?.live ? 'discord' : 'studio' });
+    persist();
     res.json(result);
   }),
 );
@@ -3474,12 +3697,22 @@ app.post(
     const name = str(req.body?.name, TEMPLATE_NAME_MAX) || str(fallbackName, TEMPLATE_NAME_MAX);
     if (name.length < 2) throw bad('Le nom du modèle doit contenir au moins 2 caractères.');
     if (ws.templates.length >= 50) throw bad('Limite de 50 modèles atteinte.');
+    const description = str(req.body?.description, TEMPLATE_DESCRIPTION_MAX) || str(fallbackDescription, TEMPLATE_DESCRIPTION_MAX);
+    const trust = analyzeTemplate({ kind, snapshot, name, description, price: priceInput });
+    if (status !== 'test' && !trust.canPublish) {
+      throw bad(
+        `Publication bloquée par la vérification anti-arnaque (${trust.label}) : ${trust.flags
+          .filter((flag) => flag.severity === 'danger')
+          .map((flag) => flag.label)
+          .join(', ')}. Corrige le contenu ou garde le modèle en test.`,
+      );
+    }
     const now = new Date().toISOString();
     const template = {
       id: newId(),
       kind,
       name,
-      description: str(req.body?.description, TEMPLATE_DESCRIPTION_MAX) || str(fallbackDescription, TEMPLATE_DESCRIPTION_MAX),
+      description,
       authorName: str(req.user.name, 60) || 'Moi',
       createdBy: req.user.id,
       snapshot,
@@ -3489,13 +3722,16 @@ app.post(
       publishedAt: status !== 'test' ? now : null,
       uses: 0,
       buyers: [],
+      trust: { ...trust, checkedAt: now },
       createdAt: now,
       updatedAt: now,
     };
     ws.templates.unshift(template);
     pushActivity(ws, 'team', `Le modèle « ${template.name} » a été créé`);
     persist();
-    res.status(201).json({ template: publicTemplate(template, { mine: true, owned: true, snapshot: template.snapshot }) });
+    res.status(201).json({
+      template: publicTemplate(template, { mine: true, owned: true, snapshot: template.snapshot, trust }),
+    });
   }),
 );
 
@@ -3542,9 +3778,19 @@ app.patch(
     if (body.snapshot !== undefined) {
       template.snapshot = sanitizeSnapshot(template.kind, body.snapshot);
     }
+    const trust = trustFromSnapshot(template);
+    if (template.status !== 'test' && !trust.canPublish) {
+      throw bad(
+        `Publication bloquée par la vérification anti-arnaque (${trust.label}) : ${trust.flags
+          .filter((flag) => flag.severity === 'danger')
+          .map((flag) => flag.label)
+          .join(', ')}. Corrige le contenu ou repasse le modèle en test.`,
+      );
+    }
+    template.trust = trust;
     template.updatedAt = new Date().toISOString();
     persist();
-    res.json({ template: publicTemplate(template, { mine: true, owned: true, snapshot: template.snapshot }) });
+    res.json({ template: publicTemplate(template, { mine: true, owned: true, snapshot: template.snapshot, trust }) });
   }),
 );
 
@@ -3577,6 +3823,22 @@ app.post(
       : [...ws.templateFavorites, key].slice(-200);
     persist();
     res.json({ ok: true, favorite: !exists, favorites: ws.templateFavorites });
+  }),
+);
+
+app.post(
+  '/api/templates/scan',
+  requireAuth,
+  wrap(async (req, res) => {
+    const kind = TEMPLATE_KINDS.includes(req.body?.kind) ? req.body.kind : 'bot';
+    const trust = analyzeTemplate({
+      kind,
+      snapshot: sanitizeSnapshot(kind, req.body?.snapshot || {}),
+      name: str(req.body?.name, TEMPLATE_NAME_MAX),
+      description: str(req.body?.description, TEMPLATE_DESCRIPTION_MAX),
+      price: Math.max(0, Math.round(Number(req.body?.price) || 0)),
+    });
+    res.json({ trust });
   }),
 );
 
@@ -3618,6 +3880,7 @@ app.get(
             owned,
             authorName: mine ? str(req.user.name, 60) : str(findUserById(ownerId)?.name, 60) || template.authorName,
             favorite: ws.templateFavorites.includes(`market:${ownerId}:${template.id}`),
+            trust: trustFromSnapshot(template),
           }),
         );
       }
@@ -3639,6 +3902,15 @@ app.post(
     ensureTemplates(seller);
     const template = findOr404(seller.templates, req.params.id, 'Modèle');
     if (!template.public) throw bad('Ce modèle n’est plus publié.');
+    const trust = trustFromSnapshot(template);
+    if (!trust.canPublish) {
+      throw bad(
+        `Installation refusée : la vérification anti-arnaque a classé ce modèle « ${trust.label} ». ${trust.flags
+          .filter((flag) => flag.severity === 'danger')
+          .map((flag) => flag.label)
+          .join(', ')}.`,
+      );
+    }
     const alreadyOwned = (template.buyers || []).includes(req.user.id);
     const price = alreadyOwned ? 0 : Math.max(0, Number(template.price) || 0);
     if (price > 0 && (Number(buyer.credits) || 0) < price) {

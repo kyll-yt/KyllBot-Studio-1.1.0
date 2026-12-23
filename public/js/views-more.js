@@ -58,12 +58,37 @@ function viewNews() {
 /* vue : statistiques                                                  */
 /* ------------------------------------------------------------------ */
 
+function runSourceText(entry) {
+  const parts = [];
+  if (entry.studio) parts.push(`${fmt(entry.studio)} studio`);
+  if (entry.discord) parts.push(`${fmt(entry.discord)} Discord`);
+  return parts.length ? parts.join(' · ') : '—';
+}
+
+function runTable(rows, { nameLabel, emptyText, namePrefix = '/' }) {
+  if (!rows.length) {
+    return `<div class="empty" style="padding:32px 20px"><p>${esc(emptyText)}</p></div>`;
+  }
+  return `<div class="table-wrap"><table class="table">
+      <thead><tr><th>${esc(nameLabel)}</th><th>Bot</th><th style="text-align:right">Exécutions</th><th>Source</th><th>Dernière</th></tr></thead>
+      <tbody>${rows
+        .map(
+          (entry) => `<tr>
+            <td><span class="cmd-name">${esc(namePrefix === '/' ? `/${entry.name}` : entry.name)}</span></td>
+            <td style="color:var(--muted)">${esc(entry.botName)}</td>
+            <td style="text-align:right;font-weight:600">${fmt(entry.runs)}</td>
+            <td style="color:var(--muted);font-size:11.5px">${esc(runSourceText(entry))}</td>
+            <td style="color:var(--muted-2);font-size:11.5px" title="${esc(entry.lastRunAt || '')}">${entry.lastRunAt ? esc(timeAgo(entry.lastRunAt)) : '—'}</td>
+          </tr>`,
+        )
+        .join('')}</tbody>
+    </table></div>`;
+}
+
 function viewStats() {
   const { stats, ws } = state;
-  const commands = ws.bots
-    .flatMap((bot) => bot.commands.map((command) => ({ ...command, botName: bot.name, color: bot.color })))
-    .sort((a, b) => b.uses - a.uses)
-    .slice(0, 8);
+  const topCommands = (stats.topCommands || []).slice(0, 8);
+  const topFlows = (stats.topFlows || []).slice(0, 6);
 
   const buckets = [
     { label: '0 – 25 %', count: 0 },
@@ -82,6 +107,7 @@ function viewStats() {
   const maxBucket = Math.max(...buckets.map((bucket) => bucket.count), 1);
 
   const activeAutomations = ws.bots.reduce((sum, bot) => sum + bot.automations.filter((a) => a.enabled).length, 0);
+  const totalRuns = stats.runs?.total || 0;
 
   return `<div class="page-head">
       <div>
@@ -95,11 +121,15 @@ function viewStats() {
     </div>
 
     <div class="grid-stats">
-      ${statCard('Commandes exécutées', fmt(stats.executions), 'cumul sur tous les bots', 'zap')}
+      ${statCard('Commandes exécutées', fmt(stats.executions), `${fmt(stats.executions7d)} sur les 7 derniers jours`, 'zap')}
+      ${statCard('Flux déclenchés', fmt(stats.flowRuns), `${fmt(stats.flowRuns7d)} sur les 7 derniers jours`, 'flow')}
       ${statCard('Automatisations actives', String(activeAutomations), `sur ${ws.bots.reduce((s, b) => s + b.automations.length, 0)} configurées`, 'shield')}
       ${statCard('Progression moyenne', `${stats.avgProgress} %`, `${stats.learners} apprenants suivis`, 'chart')}
-      ${statCard('Certificats délivrés', String(stats.certificates), `${stats.lessons} leçons publiées`, 'award')}
     </div>
+
+    <p class="stats-note">${icon('check')} ${totalRuns
+      ? `${fmt(totalRuns)} exécution(s) enregistrée(s) au total : ${fmt(stats.runs?.studio || 0)} depuis le studio, ${fmt(stats.runs?.discord || 0)} depuis Discord.`
+      : 'Aucune exécution pour le moment : lance une commande depuis « Tester le bot » ou déclenche un flux, le compteur monte aussitôt.'}</p>
 
     <div class="panel" style="margin-top:16px">
       <div class="panel-head">
@@ -109,26 +139,31 @@ function viewStats() {
       <div class="panel-body">${areaChart(stats.series)}</div>
     </div>
 
-    <div class="dash-grid">
+    <div class="panel" style="margin-top:16px">
+      <div class="panel-head">
+        <h3>Commandes les plus utilisées</h3>
+        <span class="pill gray">${fmt(stats.runs?.commands || 0)} exécution(s)</span>
+      </div>
+      <div class="panel-body tight">
+        ${runTable(topCommands, {
+          nameLabel: 'Commande',
+          emptyText: 'Aucune commande exécutée pour le moment. Ouvre un bot, va dans « Tester le bot » et exécute une commande.',
+        })}
+      </div>
+    </div>
+
+    <div class="dash-grid" style="margin-top:16px">
       <div class="panel">
-        <div class="panel-head"><h3>Commandes les plus utilisées</h3></div>
+        <div class="panel-head">
+          <h3>Flux les plus déclenchés</h3>
+          <span class="pill gray">${fmt(stats.runs?.flows || 0)} déclenchement(s)</span>
+        </div>
         <div class="panel-body tight">
-          ${
-            commands.length
-              ? `<div class="table-wrap"><table class="table">
-                  <thead><tr><th>Commande</th><th>Bot</th><th style="text-align:right">Exécutions</th></tr></thead>
-                  <tbody>${commands
-                    .map(
-                      (command) => `<tr>
-                        <td><span class="cmd-name">/${esc(command.name)}</span></td>
-                        <td style="color:var(--muted)">${esc(command.botName)}</td>
-                        <td style="text-align:right;font-weight:600">${fmt(command.uses)}</td>
-                      </tr>`,
-                    )
-                    .join('')}</tbody>
-                </table></div>`
-              : '<div class="empty" style="padding:36px 20px"><p>Aucune commande exécutée pour le moment.</p></div>'
-          }
+          ${runTable(topFlows, {
+            nameLabel: 'Flux',
+            namePrefix: '',
+            emptyText: 'Aucun flux déclenché pour le moment. Teste un bloc depuis l’éditeur ou laisse le bot déclencher un flux sur Discord.',
+          })}
         </div>
       </div>
       <div class="panel">
@@ -344,9 +379,11 @@ function templateAIPreview(draft) {
         <span class="pill violet">${isCourse ? 'Formation' : 'Bot Discord'}</span>
         <b>${esc(isCourse ? draft.title : draft.name)}</b>
         <small>${draft.source === 'local' ? 'Généré avec les modèles du studio' : 'Généré par l’IA'}</small>
+        ${templateTrustBadge(draft.trust)}
       </div>
       <p>${esc(draft.description)}</p>
       ${detail}
+      ${draft.trust ? templateTrustPanel(draft.trust) : ''}
       <div class="bot-actions" style="margin-top:12px">
         <button class="btn btn-primary btn-sm" data-action="install-ai-template">${icon('download')} ${isCourse ? 'Créer la formation' : 'Installer ce modèle'}</button>
         <button class="btn btn-ghost btn-sm" data-action="discard-ai-template">${icon('x')} Recommencer</button>
@@ -361,8 +398,9 @@ function templateAIPanel() {
       <span class="pill gray">facultatif</span>
     </div>
     <div class="panel-body">
-      <p class="hint">Décris ton projet en une phrase : l’assistant prépare un modèle de bot (commandes prêtes)
-      ou une formation (modules, leçons et quiz). Tu peux tout modifier ensuite.</p>
+      <p class="hint">Décris ton projet en une phrase : l’assistant prépare un modèle de bot complet (10 à 14 commandes),
+      une formation (modules, leçons et quiz) ou un kit de commandes prêtes à réutiliser.
+      Il connaît les flux, les automatisations et les blocs du studio, donc ses réponses collent à ce que tu peux vraiment installer.</p>
       <form class="ai-form" data-form="template-ai">
         <select class="select" name="kind">
           <option value="bot" ${templateAI.kind === 'course' ? '' : 'selected'}>Modèle de bot</option>
@@ -423,6 +461,49 @@ function templateKindMeta(kind) {
   return TEMPLATE_KIND_META[kind] || { label: 'Modèle', glyph: 'template', cover: 3 };
 }
 
+const TEMPLATE_TRUST_META = {
+  safe: { label: 'Vérifié', pill: 'pill green', glyph: 'check' },
+  caution: { label: 'À vérifier', pill: 'pill amber', glyph: 'alert' },
+  danger: { label: 'Arnaque probable', pill: 'pill red', glyph: 'x' },
+};
+
+function templateTrustMeta(trust) {
+  return trust ? TEMPLATE_TRUST_META[trust.level] || TEMPLATE_TRUST_META.caution : null;
+}
+
+function templateTrustBadge(trust) {
+  const meta = templateTrustMeta(trust);
+  if (!meta || !trust) return '';
+  return `<span class="${meta.pill}" title="Score ${esc(String(trust.score))}/100">${icon(meta.glyph)} ${esc(meta.label)}</span>`;
+}
+
+function templateTrustPanel(trust) {
+  if (!trust) return '';
+  const meta = templateTrustMeta(trust) || TEMPLATE_TRUST_META.caution;
+  const flags = Array.isArray(trust.flags) ? trust.flags : [];
+  return `<div class="tpl-trust" style="margin-top:14px;border:1px solid var(--line);border-radius:12px;padding:14px">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <span class="${meta.pill}">${icon(meta.glyph)} ${esc(meta.label)}</span>
+        <b style="font-size:12.5px">Vérification anti-arnaque · ${esc(String(trust.score))}/100</b>
+      </div>
+      ${
+        flags.length
+          ? `<ul style="margin:10px 0 0;padding-left:18px;font-size:12px;color:var(--muted);line-height:1.6">${flags
+              .map(
+                (flag) =>
+                  `<li><b style="color:var(--text)">${esc(flag.label)}</b> — ${esc(flag.detail)}</li>`,
+              )
+              .join('')}</ul>`
+          : '<p style="margin:8px 0 0;font-size:12px;color:var(--muted)">Aucun signal d’arnaque détecté : token, mot de passe, paiement réel, Nitro gratuit, raid et contenu caché sont contrôlés automatiquement.</p>'
+      }
+      ${
+        trust.canPublish === false
+          ? '<p style="margin:10px 0 0;font-size:12px;color:var(--danger,#f87171)">Publication bloquée tant que ces points ne sont pas corrigés.</p>'
+          : ''
+      }
+    </div>`;
+}
+
 function templateFavoriteKeys() {
   return Array.isArray(state.ws?.templateFavorites) ? state.ws.templateFavorites : [];
 }
@@ -446,6 +527,7 @@ function templateCard({ key, template, actions = '', badge = '', price }) {
         <p>${esc(template.description || 'Aucune description.')}</p>
         <div class="tpl-meta">
           ${badge ? `<span class="tpl-badge">${esc(badge)}</span>` : ''}
+          ${templateTrustBadge(template.trust)}
           <span>${esc(
             [
               template.summary || template.meta || '',
@@ -684,6 +766,20 @@ onForm('template-ai', async (form, formData) => {
 onAction('install-ai-template', async (el) => {
   const template = templateAI.draft;
   if (!template) return;
+  const trust = template.trust;
+  if (trust && trust.level === 'danger') {
+    const ok = window.confirm(
+      `Attention : ce modèle ne passe pas la vérification anti-arnaque (${trust.score}/100).\n\n${(trust.flags || [])
+        .map((flag) => `• ${flag.label}`)
+        .join('\n')}\n\nL’installer quand même ?`,
+    );
+    if (!ok) return;
+  } else if (trust && trust.level === 'caution') {
+    const ok = window.confirm(
+      `Ce modèle est à vérifier (${trust.score}/100) : ${(trust.flags || []).map((flag) => flag.label).join(', ')}.\n\nL’installer ?`,
+    );
+    if (!ok) return;
+  }
   el.disabled = true;
   el.textContent = 'Installation…';
   try {
@@ -695,6 +791,31 @@ onAction('install-ai-template', async (el) => {
     toast(error.message, 'error');
     el.disabled = false;
     el.textContent = template.kind === 'course' ? 'Créer la formation' : 'Installer ce modèle';
+  }
+});
+
+onAction('tpl-scan', async (el) => {
+  const form = el.closest('form');
+  if (!form) return;
+  syncTemplateEditor(form);
+  const out = form.querySelector('#tplTrustOut');
+  el.disabled = true;
+  try {
+    const payload = templateEditorPayload();
+    const result = await api('/api/templates/scan', {
+      method: 'POST',
+      body: JSON.stringify({
+        ...payload,
+        name: templateDraft.name,
+        description: templateDraft.description,
+        price: templateDraft.price,
+      }),
+    });
+    if (out) out.innerHTML = templateTrustPanel(result.trust);
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    el.disabled = false;
   }
 });
 
@@ -1057,7 +1178,12 @@ function templateWizardEditor() {
     wide: true,
     fullscreen: draft.kind === 'course',
     submitLabel: editing ? 'Enregistrer le contenu' : 'Enregistrer le modèle',
-    body: tplEditorBody(draft),
+    body: `${tplEditorBody(draft)}
+      <div class="tpl-scan-row" style="margin-top:16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <button type="button" class="btn btn-ghost btn-sm" data-action="tpl-scan">${icon('shield')} Vérifier ce modèle</button>
+        <span class="hint" style="margin:0">Contrôle token, mot de passe, paiement réel, Nitro gratuit et contenu caché.</span>
+      </div>
+      <div id="tplTrustOut"></div>`,
     onSubmit: async (formData, formEl) => {
       syncTemplateEditor(formEl);
       const payload = templateEditorPayload();
@@ -2021,4 +2147,149 @@ onAction('copy-text', async (el) => {
   } catch {
     toast('Copie impossible dans ce navigateur.', 'error');
   }
+});
+
+/* ------------------------------------------------------------------ */
+/* vue : accès IA (page non listée, via #/ai)                          */
+/* ------------------------------------------------------------------ */
+
+const aiAccess = { manifest: null, token: undefined, secret: '', busy: false, error: null };
+
+async function loadAIAccess() {
+  try {
+    const [manifest, token] = await Promise.all([
+      api('/api/ai/manifest'),
+      api('/api/ai/token'),
+    ]);
+    aiAccess.manifest = manifest;
+    aiAccess.token = token.token || null;
+    aiAccess.error = null;
+  } catch (error) {
+    aiAccess.error = error.message;
+  }
+  render();
+}
+
+function viewAI() {
+  if (aiAccess.token === undefined && !aiAccess.error) {
+    void loadAIAccess();
+  }
+  const manifest = aiAccess.manifest;
+  const token = aiAccess.token;
+  const origin = window.location.origin;
+  return `<div class="page-head">
+      <div>
+        <h1>Accès IA</h1>
+        <p class="sub">Page réservée : elle contient le manifeste exact des capacités du studio, lisible par un assistant qui t’aide à créer des bots.</p>
+      </div>
+      <div class="page-actions">
+        <span class="pill violet">${icon('spark')} Hors navigation</span>
+        <button class="btn btn-ghost" data-action="ai-reload">${icon('refresh')} Recharger</button>
+      </div>
+    </div>
+
+    ${aiAccess.error ? `<div class="panel"><div class="panel-body"><p style="margin:0;color:var(--muted)">${esc(aiAccess.error)}</p></div></div>` : ''}
+
+    <div class="panel">
+      <div class="panel-head">
+        <h3>Jeton d’accès</h3>
+        <span class="pill ${token ? 'green' : 'gray'}">${token ? `actif ·••${esc(token.hint)}` : 'aucun jeton'}</span>
+      </div>
+      <div class="panel-body">
+        <p class="hint">Le jeton permet à un assistant de lire <code>/api/ai/manifest</code> sans passer par ta session. Le serveur ne garde que son empreinte : il ne s’affiche qu’une seule fois.</p>
+        ${
+          aiAccess.secret
+            ? `<div class="key-line" style="margin:12px 0"><code>${esc(aiAccess.secret)}</code>
+                <button class="btn btn-ghost btn-sm" data-action="copy-text" data-text="${esc(aiAccess.secret)}">${icon('copy')} Copier</button></div>
+                <p class="hint">Note-le maintenant : il ne sera plus jamais affiché.</p>`
+            : ''
+        }
+        <div class="bot-actions" style="margin-top:12px">
+          <button class="btn ${token ? 'btn-ghost' : 'btn-primary'}" data-action="ai-token-new" ${aiAccess.busy ? 'disabled' : ''}>${icon('key')} ${token ? 'Régénérer le jeton' : 'Créer un jeton'}</button>
+          ${token ? `<button class="btn btn-ghost" data-action="ai-token-revoke">${icon('trash')} Révoquer</button>` : ''}
+        </div>
+        ${
+          token
+            ? `<p class="hint" style="margin-top:10px">Créé le ${esc(new Date(token.createdAt).toLocaleString('fr-FR'))}${
+                token.lastUsed ? ` · dernier usage ${esc(timeAgo(token.lastUsed))}` : ' · jamais utilisé'
+              }.</p>`
+            : ''
+        }
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top:16px">
+      <div class="panel-head">
+        <h3>Comment le brancher sur une IA</h3>
+      </div>
+      <div class="panel-body">
+        <ol class="ai-steps" style="margin:0;padding-left:18px;font-size:12.5px;line-height:1.9;color:var(--muted)">
+          <li>Crée un jeton ci-dessus et copie-le.</li>
+          <li>Donne à ton assistant cette adresse : <code>${esc(origin)}/api/ai/manifest.txt</code></li>
+          <li>Ajoute l’en-tête <code>Authorization: Bearer &lt;ton jeton&gt;</code>. Sans jeton, le serveur répond 401.</li>
+          <li>L’assistant lit alors les blocs, déclencheurs, automatisations et limites réels : il n’invente plus de fonctions.</li>
+        </ol>
+        <div class="key-line" style="margin-top:12px"><code>curl -H "Authorization: Bearer $JETON" ${esc(origin)}/api/ai/manifest.txt</code>
+          <button class="btn btn-ghost btn-sm" data-action="copy-text" data-text="curl -H &quot;Authorization: Bearer $JETON&quot; ${esc(origin)}/api/ai/manifest.txt">${icon('copy')} Copier</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top:16px">
+      <div class="panel-head">
+        <h3>Manifeste des capacités</h3>
+        ${manifest ? `<span class="pill green">${icon('check')} v${esc(manifest.version || '')}</span>` : ''}
+      </div>
+      <div class="panel-body">
+        ${
+          manifest
+            ? `<p class="hint" style="margin-top:0">${esc(String(manifest.bot.flows.blockCount))} blocs de flux, ${esc(
+                String(manifest.bot.flows.triggers.length),
+              )} déclencheurs, ${esc(String(manifest.bot.automations.length))} automatisations, ${
+                manifest.studio.sections.length
+              } sections documentées.</p>
+              <pre class="code-block" style="max-height:420px;overflow:auto;font-size:11.5px">${esc(
+                JSON.stringify(manifest, null, 2),
+              )}</pre>`
+            : `<p class="hint" style="margin:0">Chargement du manifeste…</p>`
+        }
+      </div>
+    </div>`;
+}
+
+onAction('ai-reload', () => {
+  aiAccess.token = undefined;
+  aiAccess.manifest = null;
+  aiAccess.error = null;
+  void loadAIAccess();
+});
+
+onAction('ai-token-new', async (el) => {
+  aiAccess.busy = true;
+  el.disabled = true;
+  try {
+    const result = await api('/api/ai/token', { method: 'POST' });
+    aiAccess.secret = result.token;
+    await loadAIAccess();
+    toast('Nouveau jeton créé. Copie-le tout de suite.', 'success');
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    aiAccess.busy = false;
+    el.disabled = false;
+  }
+});
+
+onAction('ai-token-revoke', () => {
+  confirmDialog({
+    title: 'Révoquer le jeton IA ?',
+    message: 'Les assistants qui l’utilisent perdront l’accès au manifeste jusqu’à la création d’un nouveau jeton.',
+    confirmLabel: 'Révoquer',
+    onConfirm: async () => {
+      await api('/api/ai/token', { method: 'DELETE' });
+      aiAccess.secret = '';
+      await loadAIAccess();
+      toast('Jeton révoqué.', 'info');
+    },
+  });
 });

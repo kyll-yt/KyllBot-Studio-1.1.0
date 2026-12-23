@@ -40,7 +40,10 @@ const PERMISSIONS = new Set([
 const CHANNEL_TYPES = new Set(['text', 'voice', 'announcement', 'forum']);
 const ACCESS = new Set(['', 'readonly', 'staff']);
 const TRIGGERS = new Set(['join', 'leave', 'keyword', 'reaction', 'button', 'schedule', 'booster', 'botJoin', 'automation', 'dm', 'slash']);
-const BLOCK_TYPES = new Set(['message', 'dm', 'role', 'react', 'wait', 'typing', 'thread', 'log', 'poll', 'level']);
+const BLOCK_TYPES = new Set([
+  'message', 'embed', 'button', 'image', 'reply', 'dm', 'role', 'react', 'wait', 'typing',
+  'thread', 'log', 'poll', 'level', 'delete', 'cooldown', 'setvar',
+]);
 
 const CACHE = new Map();
 const FAILURES = new Map();
@@ -255,8 +258,8 @@ function budgets(base) {
   return {
     roleBudget: Math.max(5, (base.roles || []).length, (base.intent?.requiredRoles || []).length + 4),
     categoryBudget: Math.max(3, (base.categories || []).length),
-    commandBudget: Math.max(5, (base.commands || []).length),
-    flowBudget: Math.max(3, (base.flows || []).length),
+    commandBudget: Math.max(10, (base.commands || []).length),
+    flowBudget: Math.max(4, (base.flows || []).length),
     excluded: (base.intent?.exclusions || []).map((entry) => entry.label).join(', ') || 'aucune',
     voice: base.intent?.wantsVoice ? 'oui' : 'non',
     roleExample: (base.roles || [])[0]?.name || '👑 Fondateur',
@@ -295,7 +298,7 @@ CONTRAINTES :
 - Au moins ${Math.max(budget.categoryBudget, 5)} catégories et au moins 3 salons par catégorie : pas de maximum, tu peux en créer autant que la demande le justifie (un seul salon par besoin).
 - Aucun salon redondant : un seul salon par besoin (pas de #support + #tickets, ni #signaler + #signalements, ni #general + #discussion).
 - Chaque salon doit servir à quelque chose de précis dans ce serveur ; pas de salon décoratif.
-- Entre 5 et ${Math.min(budget.commandBudget, 6)} commandes réellement utiles, réponse de 150 caractères maximum.
+- Entre 10 et ${Math.min(budget.commandBudget, 14)} commandes réellement utiles (accueil, aide, règles, annonces, support, animation, modération), réponse de 220 caractères maximum.
 - Salons vocaux : ${budget.voice}. Éléments à exclure : ${budget.excluded}.
 - Reprends les rôles, salons et catégories explicitement cités dans la demande, avec leurs noms exacts.
 - Complète la hiérarchie : si le thème a des grades ou des fonctions (armée, police, école, entreprise, sport, jeu…), liste TOUS les rôles pertinents de ce thème, du plus haut au plus bas, puis les spécialités. Ne t'arrête pas aux rôles cités.
@@ -319,11 +322,11 @@ RÈGLES POUR LES SALONS :
 - Le nom ne contient ni "#" ni espace.
 
 FLUX AUTOMATIQUES (dans le même JSON, clé "flows") :
-- Entre 3 et ${budget.flowBudget} flux, chacun avec 3 à 5 blocs, utiles à cette communauté.
+- Entre 4 et ${budget.flowBudget} flux, chacun avec 4 à 7 blocs, utiles à cette communauté (arrivée, départ, support, règles, animation).
 - Utilise uniquement les salons et rôles que tu définis toi-même ci-dessus (noms exacts).
 - trigger.type ∈ ${[...TRIGGERS].join(', ')}.
 - blocks[].type ∈ ${[...BLOCK_TYPES].join(', ')}.
-- Champs par bloc : message {channel, text} ; dm {text} ; role {action: add|remove, role} ; react {emoji} ; wait {seconds} ; typing {seconds} ; thread {name} ; log {text} ; poll {channel, question, options} ; level {amount}.
+- Champs par bloc : message {channel, text} ; embed {channel, title, description, color, footer, image} ; button {channel, text, buttons:[{label, value}]} ; image {channel, url} ; reply {text} ; dm {text} ; role {action: add|remove, role} ; react {emoji} ; wait {seconds} ; typing {seconds} ; thread {name} ; log {text} ; poll {channel, question, options} ; level {amount} ; delete {channel, amount} ; cooldown {seconds} ; setvar {name, value}.
 - Textes de 250 caractères maximum. Variables : {user}, {server}, {{user.mention}}, {{user.name}}, {{server.name}}.
 
 Réponds maintenant avec le JSON complet, compact, sans commentaire.`;
@@ -482,13 +485,13 @@ function normalizeAIPlan(raw, base) {
   const commands = uniqueBy(
     (Array.isArray(raw?.commands) ? raw.commands : []).map((command, index) => normalizeCommand(command, base, index)).filter(Boolean),
     (command) => command.name,
-  ).slice(0, Math.max(4, (base.commands || []).length));
+  ).slice(0, Math.max(8, (base.commands || []).length));
 
   const flows = uniqueBy(
     (Array.isArray(raw?.flows) ? raw.flows : []).map(normalizeFlow).filter(Boolean),
     (flow) => norm(flow.name),
   )
-    .slice(0, Math.max(2, (base.flows || []).length))
+    .slice(0, Math.max(4, (base.flows || []).length))
     .map(({ _index, ...flow }) => flow);
 
   return {
