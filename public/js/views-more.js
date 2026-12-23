@@ -380,7 +380,41 @@ const TEMPLATE_KIND_META = {
   bot: { label: 'Bot Discord', glyph: 'bot', cover: 0 },
   flow: { label: 'Flux', glyph: 'flow', cover: 1 },
   course: { label: 'Formation', glyph: 'book', cover: 2 },
+  commands: { label: 'Commandes', glyph: 'slash', cover: 3 },
 };
+
+const TEMPLATE_STATUS_META = {
+  test: { label: 'En test', hint: 'Visible seulement par toi.', pill: 'pill gray' },
+  beta: { label: 'En bêta', hint: 'Publié et marqué « Bêta » sur le marché.', pill: 'pill amber' },
+  public: { label: 'Public', hint: 'Publié pour tous les membres.', pill: 'pill violet' },
+};
+
+const TEMPLATE_TYPE_CARDS = [
+  {
+    kind: 'commands',
+    label: 'Commandes',
+    hint: 'Des commandes slash prêtes à ajouter à un bot existant.',
+    glyph: 'slash',
+  },
+  {
+    kind: 'flow',
+    label: 'Flux',
+    hint: 'Un scénario : un déclencheur, puis des messages.',
+    glyph: 'flow',
+  },
+  {
+    kind: 'course',
+    label: 'Formation',
+    hint: 'Des modules et des leçons pour tes apprenants.',
+    glyph: 'book',
+  },
+  {
+    kind: 'bot',
+    label: 'Bot complet',
+    hint: 'Un bot neuf avec son nom, son préfixe et ses commandes.',
+    glyph: 'bot',
+  },
+];
 
 let templateTab = 'mine';
 const marketTemplates = { loaded: false, loading: false, error: null, items: [] };
@@ -397,15 +431,16 @@ function templatePriceLabel(price) {
   return Number(price) > 0 ? `${fmt(price)} crédits` : 'Gratuit';
 }
 
-function templateCard({ key, template, actions = '', badge = '' }) {
+function templateCard({ key, template, actions = '', badge = '', price }) {
   const meta = templateKindMeta(template.kind);
   const favorite = templateFavoriteKeys().includes(key);
+  const priceLabel = price === undefined ? templatePriceLabel(template.price) : price;
   return `<article class="tpl-card">
       <div class="tpl-cover c${meta.cover}">${icon(template.glyph || meta.glyph)}</div>
       <div class="tpl-body">
         <div class="tpl-top">
           <span class="tk">${esc(template.kindLabel || meta.label)}</span>
-          <span class="tpl-price${Number(template.price) > 0 ? ' is-paid' : ''}">${esc(templatePriceLabel(template.price))}</span>
+          ${priceLabel ? `<span class="tpl-price${Number(template.price) > 0 ? ' is-paid' : ''}">${esc(priceLabel)}</span>` : ''}
         </div>
         <h3>${esc(template.name)}</h3>
         <p>${esc(template.description || 'Aucune description.')}</p>
@@ -430,14 +465,18 @@ function templateCard({ key, template, actions = '', badge = '' }) {
 }
 
 function ownTemplateCards() {
-  return (state.ws?.templates || []).map((template) => ({
-    key: `own:${template.id}`,
-    template,
-    badge: template.public ? (Number(template.price) > 0 ? `En vente · ${template.price} crédits` : 'Publié · gratuit') : 'Brouillon',
-    actions: `<button class="btn btn-primary btn-sm" data-action="template-install" data-id="${esc(template.id)}">${icon('download')} Utiliser</button>
+  return (state.ws?.templates || []).map((template) => {
+    const status = TEMPLATE_STATUS_META[template.status] || TEMPLATE_STATUS_META.test;
+    return {
+      key: `own:${template.id}`,
+      template,
+      badge: status.label,
+      price: template.public ? templatePriceLabel(template.price) : '',
+      actions: `<button class="btn btn-primary btn-sm" data-action="template-install" data-id="${esc(template.id)}">${icon('download')} Utiliser</button>
       <button class="icon-btn" title="Modifier et publier" data-action="template-edit" data-id="${esc(template.id)}">${icon('edit')}</button>
       <button class="icon-btn danger-text" title="Supprimer" data-action="template-delete" data-id="${esc(template.id)}">${icon('trash')}</button>`,
-  }));
+    };
+  });
 }
 
 function siteTemplateCards() {
@@ -454,7 +493,7 @@ function marketTemplateCards() {
     .map((template) => ({
       key: `market:${template.ownerId}:${template.id}`,
       template,
-      badge: template.owned ? 'Déjà installé' : '',
+      badge: template.owned ? 'Déjà installé' : template.beta ? 'Bêta' : '',
       actions: template.owned
         ? `<button class="btn btn-ghost btn-sm" data-action="template-buy" data-owner="${esc(template.ownerId)}" data-id="${esc(template.id)}" data-kind="${esc(template.kind)}" data-name="${esc(template.name)}" data-price="0">${icon('download')} Réinstaller</button>`
         : `<button class="btn btn-primary btn-sm" data-action="template-buy" data-owner="${esc(template.ownerId)}" data-id="${esc(template.id)}" data-kind="${esc(template.kind)}" data-name="${esc(template.name)}" data-price="${Number(template.price) || 0}">${Number(template.price) > 0 ? `${icon('card')} Acheter · ${template.price} cr.` : `${icon('download')} Installer`}</button>`,
@@ -688,41 +727,511 @@ onAction('templates-tab', (el) => {
   render();
 });
 
-function createTemplateModal() {
+/* ------------------------------------------------------------------ */
+/* assistant de création de modèle (type → détails → contenu)          */
+/* ------------------------------------------------------------------ */
+
+const emptyCommand = () => ({ name: '', description: '', response: '' });
+const emptyTplDraft = () => ({
+  kind: 'commands',
+  name: '',
+  description: '',
+  price: 0,
+  status: 'test',
+  bot: { name: '', prefix: '!' },
+  commands: [emptyCommand()],
+  flow: { name: '', triggerType: 'slash', command: '', keyword: '', messages: [''] },
+  course: {
+    title: '',
+    description: '',
+    level: 'Débutant',
+    modules: [{ title: '', lessons: [{ title: '', content: '' }] }],
+  },
+});
+
+let templateDraft = emptyTplDraft();
+let templateEditingId = '';
+
+const tplClean = (value) => String(value ?? '').trim();
+
+function tplStatusChoices(selected) {
+  return `<div class="tpl-status-row">
+    ${['test', 'beta', 'public']
+      .map((key) => {
+        const meta = TEMPLATE_STATUS_META[key];
+        return `<label class="tpl-status${selected === key ? ' is-active' : ''}">
+          <input type="radio" name="status" value="${key}" ${selected === key ? 'checked' : ''}>
+          <span class="tpl-status-pill ${meta.pill}">${esc(meta.label)}</span>
+          <span class="tpl-status-hint">${esc(meta.hint)}</span>
+        </label>`;
+      })
+      .join('')}
+  </div>`;
+}
+
+function templateWizardStart() {
+  templateDraft = emptyTplDraft();
+  templateEditingId = '';
+  openModal({
+    title: 'Créer un modèle',
+    subtitle: 'Choisis ce que tu veux préparer : le contenu s’écrit juste après.',
+    wide: true,
+    hideFooter: true,
+    body: `<div class="tpl-type-grid">
+        ${TEMPLATE_TYPE_CARDS.map(
+          (card) => `<button type="button" class="tpl-type" data-action="tpl-type" data-kind="${card.kind}">
+            <span class="tpl-type-icon">${icon(card.glyph)}</span>
+            <b>${esc(card.label)}</b>
+            <span>${esc(card.hint)}</span>
+          </button>`,
+        ).join('')}
+      </div>
+      <p class="hint tpl-import-hint">Tu as déjà un bot, un flux ou une formation à réutiliser ?
+        <button type="button" class="btn btn-ghost btn-sm" data-action="tpl-import">Importer depuis mon studio</button></p>`,
+    onSubmit: () => false,
+  });
+}
+
+function templateWizardDetails() {
+  const draft = templateDraft;
+  const type = TEMPLATE_TYPE_CARDS.find((card) => card.kind === draft.kind);
+  openModal({
+    title: `Nouveau modèle · ${type?.label || 'Modèle'}`,
+    subtitle: 'Le nom, le prix et le statut. Le contenu vient à l’étape suivante.',
+    wide: true,
+    submitLabel: 'Continuer →',
+    body: `<div class="field">
+        <label for="tplName">Nom du modèle</label>
+        <input class="input" id="tplName" name="name" maxlength="60" value="${esc(draft.name)}" placeholder="Ex. Pack accueil + tickets" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="tplDesc">Description</label>
+        <textarea class="textarea" id="tplDesc" name="description" rows="3" maxlength="240" placeholder="Ce que contient le modèle et à qui il sert.">${esc(draft.description)}</textarea>
+        <div class="hint">10 caractères minimum pour passer en bêta ou en public.</div>
+      </div>
+      <div class="form-row">
+        <div class="field">
+          <label for="tplPrice">Prix en crédits</label>
+          <input class="input" id="tplPrice" name="price" type="number" min="0" max="5000" step="1" value="${Number(draft.price) || 0}">
+          <div class="hint">0 = gratuit. Tu reçois les crédits à chaque vente.</div>
+        </div>
+        <div class="field">
+          <label>Statut</label>
+          ${tplStatusChoices(draft.status)}
+        </div>
+      </div>`,
+    onSubmit: (formData) => {
+      draft.name = tplClean(formData.get('name'));
+      draft.description = tplClean(formData.get('description'));
+      draft.price = Math.max(0, Math.min(5000, Math.round(Number(formData.get('price')) || 0)));
+      const status = String(formData.get('status') || 'test');
+      draft.status = ['test', 'beta', 'public'].includes(status) ? status : 'test';
+      if (draft.name.length < 2) {
+        toast('Donne un nom au modèle (2 caractères minimum).', 'error');
+        return false;
+      }
+      if (draft.status !== 'test' && draft.description.length < 10) {
+        toast('Ajoute une description de 10 caractères minimum pour publier.', 'error');
+        return false;
+      }
+      templateWizardEditor();
+      return false;
+    },
+  });
+}
+
+function tplCommandRows(commands) {
+  return commands
+    .map(
+      (command, index) => `<div class="tpl-row" data-cmd-row>
+          <div class="form-row">
+            <div class="field"><label>Nom de la commande</label><input class="input" data-f="name" maxlength="40" value="${esc(command.name)}" placeholder="bienvenue" autocomplete="off"></div>
+            <div class="field"><label>Description</label><input class="input" data-f="description" maxlength="100" value="${esc(command.description)}" placeholder="Affiche le message d’accueil"></div>
+          </div>
+          <div class="field"><label>Réponse</label><textarea class="textarea" rows="2" data-f="response" placeholder="Bienvenue {{user.mention}} !">${esc(command.response)}</textarea></div>
+          ${
+            commands.length > 1
+              ? `<button type="button" class="btn btn-ghost btn-sm danger-text tpl-row-remove" data-action="tpl-row-remove" data-list="commands" data-index="${index}">${icon('trash')} Retirer</button>`
+              : ''
+          }
+        </div>`,
+    )
+    .join('');
+}
+
+function tplEditorBody(draft) {
+  if (draft.kind === 'commands' || draft.kind === 'bot') {
+    const botFields =
+      draft.kind === 'bot'
+        ? `<div class="form-row">
+            <div class="field"><label>Nom du bot</label><input class="input" data-f="botName" maxlength="60" value="${esc(draft.bot.name)}" placeholder="Mon bot communautaire" autocomplete="off"></div>
+            <div class="field"><label>Préfixe</label><input class="input" data-f="prefix" maxlength="4" value="${esc(draft.bot.prefix || '!')}" autocomplete="off"></div>
+          </div>`
+        : '';
+    return `${botFields}
+      <div class="tpl-editor-head">
+        <b>Commandes du modèle</b>
+        <span class="hint">Elles seront ajoutées au bot choisi au moment de l’installation.</span>
+      </div>
+      <div class="tpl-rows" data-cmd-list>${tplCommandRows(draft.commands)}</div>
+      <button type="button" class="btn btn-ghost btn-sm" data-action="tpl-row-add" data-list="commands">${icon('plus')} Ajouter une commande</button>`;
+  }
+  if (draft.kind === 'flow') {
+    return `<div class="form-row">
+        <div class="field"><label>Nom du flux</label><input class="input" data-f="flowName" maxlength="60" value="${esc(draft.flow.name)}" placeholder="Accueil des nouveaux" autocomplete="off"></div>
+        <div class="field"><label>Déclencheur</label>
+          <select class="select" data-f="triggerType">
+            <option value="slash" ${draft.flow.triggerType === 'slash' ? 'selected' : ''}>Commande slash</option>
+            <option value="keyword" ${draft.flow.triggerType === 'keyword' ? 'selected' : ''}>Mot-clé dans un message</option>
+            <option value="join" ${draft.flow.triggerType === 'join' ? 'selected' : ''}>Arrivée d’un membre</option>
+            <option value="leave" ${draft.flow.triggerType === 'leave' ? 'selected' : ''}>Départ d’un membre</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="field"><label>Nom de la commande</label><input class="input" data-f="flowCommand" maxlength="40" value="${esc(draft.flow.command)}" placeholder="salut" autocomplete="off"><div class="hint">Pour un déclencheur « commande slash ».</div></div>
+        <div class="field"><label>Mot-clé</label><input class="input" data-f="flowKeyword" maxlength="120" value="${esc(draft.flow.keyword)}" placeholder="salut"><div class="hint">Pour un déclencheur « mot-clé ».</div></div>
+      </div>
+      <div class="tpl-editor-head">
+        <b>Messages envoyés</b>
+        <span class="hint">Un message par bloc, dans l’ordre.</span>
+      </div>
+      <div class="tpl-rows" data-msg-list>${draft.flow.messages
+        .map(
+          (text, index) => `<div class="tpl-row" data-msg-row>
+            <div class="field"><label>Message ${index + 1}</label><textarea class="textarea" rows="2" data-f="text" placeholder="Salut {{user.mention}} !">${esc(text)}</textarea></div>
+            ${
+              draft.flow.messages.length > 1
+                ? `<button type="button" class="btn btn-ghost btn-sm danger-text tpl-row-remove" data-action="tpl-row-remove" data-list="flowMessages" data-index="${index}">${icon('trash')} Retirer</button>`
+                : ''
+            }
+          </div>`,
+        )
+        .join('')}</div>
+      <button type="button" class="btn btn-ghost btn-sm" data-action="tpl-row-add" data-list="flowMessages">${icon('plus')} Ajouter un message</button>`;
+  }
+  return `<div class="form-row">
+      <div class="field"><label>Titre de la formation</label><input class="input" data-f="courseTitle" maxlength="100" value="${esc(draft.course.title)}" placeholder="Débuter avec Discord" autocomplete="off"></div>
+      <div class="field"><label>Niveau</label>
+        <select class="select" data-f="courseLevel">
+          ${['Débutant', 'Intermédiaire', 'Avancé']
+            .map(
+              (level) => `<option value="${level}" ${draft.course.level === level ? 'selected' : ''}>${level}</option>`,
+            )
+            .join('')}
+        </select>
+      </div>
+    </div>
+    <div class="field"><label>Description de la formation</label><textarea class="textarea" data-f="courseDescription" rows="2" maxlength="400">${esc(draft.course.description)}</textarea></div>
+    <div class="tpl-editor-head">
+      <b>Modules et leçons</b>
+      <span class="hint">Chaque module regroupe des leçons, dans l’ordre.</span>
+    </div>
+    ${draft.course.modules
+      .map(
+        (module, moduleIndex) => `<div class="tpl-row" data-module-row>
+          <div class="field"><label>Module ${moduleIndex + 1}</label><input class="input" data-f="title" maxlength="100" value="${esc(module.title)}" placeholder="Module 1 — Les bases"></div>
+          ${module.lessons
+            .map(
+              (lesson, lessonIndex) => `<div class="tpl-lesson" data-lesson-row>
+                <input class="input" data-f="lessonTitle" maxlength="100" value="${esc(lesson.title)}" placeholder="Leçon ${lessonIndex + 1}">
+                <textarea class="textarea" data-f="lessonContent" rows="2" placeholder="Ce que l’apprenant doit retenir.">${esc(lesson.content)}</textarea>
+                ${
+                  module.lessons.length > 1
+                    ? `<button type="button" class="btn btn-ghost btn-sm danger-text" data-action="tpl-row-remove" data-list="lessons" data-index="${moduleIndex}:${lessonIndex}">${icon('trash')} Retirer</button>`
+                    : ''
+                }
+              </div>`,
+            )
+            .join('')}
+          <div class="tpl-row-actions">
+            <button type="button" class="btn btn-ghost btn-sm" data-action="tpl-row-add" data-list="lessons" data-index="${moduleIndex}">${icon('plus')} Ajouter une leçon</button>
+            ${
+              draft.course.modules.length > 1
+                ? `<button type="button" class="btn btn-ghost btn-sm danger-text" data-action="tpl-row-remove" data-list="modules" data-index="${moduleIndex}">${icon('trash')} Retirer le module</button>`
+                : ''
+            }
+          </div>
+        </div>`,
+      )
+      .join('')}
+    <button type="button" class="btn btn-ghost btn-sm" data-action="tpl-row-add" data-list="modules">${icon('plus')} Ajouter un module</button>`;
+}
+
+function syncTemplateEditor(form) {
+  const draft = templateDraft;
+  const read = (name) => form.querySelector(`[data-f="${name}"]`)?.value ?? '';
+  if (draft.kind === 'bot') {
+    draft.bot.name = tplClean(read('botName'));
+    draft.bot.prefix = tplClean(read('prefix')) || '!';
+  }
+  if (draft.kind === 'commands' || draft.kind === 'bot') {
+    draft.commands = [...form.querySelectorAll('[data-cmd-row]')].map((row) => ({
+      name: tplClean(row.querySelector('[data-f="name"]').value)
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]/g, ''),
+      description: tplClean(row.querySelector('[data-f="description"]').value),
+      response: row.querySelector('[data-f="response"]').value,
+    }));
+    return;
+  }
+  if (draft.kind === 'flow') {
+    draft.flow.name = tplClean(read('flowName'));
+    draft.flow.triggerType = read('triggerType') || 'slash';
+    draft.flow.command = tplClean(read('flowCommand'))
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, '');
+    draft.flow.keyword = tplClean(read('flowKeyword'));
+    draft.flow.messages = [...form.querySelectorAll('[data-msg-row]')].map(
+      (row) => row.querySelector('[data-f="text"]').value,
+    );
+    return;
+  }
+  draft.course.title = tplClean(read('courseTitle'));
+  draft.course.description = tplClean(read('courseDescription'));
+  draft.course.level = read('courseLevel') || 'Débutant';
+  draft.course.modules = [...form.querySelectorAll('[data-module-row]')].map((row) => ({
+    title: tplClean(row.querySelector('[data-f="title"]').value),
+    lessons: [...row.querySelectorAll('[data-lesson-row]')].map((lessonRow) => ({
+      title: tplClean(lessonRow.querySelector('[data-f="lessonTitle"]').value),
+      content: lessonRow.querySelector('[data-f="lessonContent"]').value,
+    })),
+  }));
+}
+
+function templateEditorPayload() {
+  const draft = templateDraft;
+  if (draft.kind === 'commands' || draft.kind === 'bot') {
+    const commands = draft.commands.filter((command) => command.name);
+    if (draft.kind === 'bot') {
+      return {
+        kind: 'bot',
+        snapshot: {
+          name: draft.bot.name || draft.name,
+          description: draft.description,
+          prefix: draft.bot.prefix || '!',
+          commands,
+        },
+      };
+    }
+    return { kind: 'commands', snapshot: { commands } };
+  }
+  if (draft.kind === 'flow') {
+    const messages = draft.flow.messages.map(tplClean).filter(Boolean);
+    const trigger = { type: draft.flow.triggerType };
+    if (trigger.type === 'slash') trigger.command = draft.flow.command;
+    if (trigger.type === 'keyword') trigger.keyword = draft.flow.keyword;
+    return {
+      kind: 'flow',
+      snapshot: {
+        name: draft.flow.name || draft.name,
+        description: draft.description,
+        trigger,
+        blocks: messages.map((text) => ({ type: 'message', text })),
+      },
+    };
+  }
+  return {
+    kind: 'course',
+    snapshot: {
+      title: draft.course.title || draft.name,
+      description: draft.course.description || draft.description,
+      level: draft.course.level,
+      modules: draft.course.modules
+        .filter((module) => module.title)
+        .map((module) => ({
+          title: module.title,
+          lessons: module.lessons.filter((lesson) => lesson.title || tplClean(lesson.content)),
+        })),
+    },
+  };
+}
+
+function templateWizardEditor() {
+  const draft = templateDraft;
+  const type = TEMPLATE_TYPE_CARDS.find((card) => card.kind === draft.kind);
+  const editing = Boolean(templateEditingId);
+  const form = openModal({
+    title: `${editing ? 'Modifier le contenu' : 'Nouveau modèle'} · ${type?.label || 'Modèle'}`,
+    subtitle: 'Ce contenu est écrit dans le modèle, pas dans un de tes bots.',
+    wide: true,
+    fullscreen: draft.kind === 'course',
+    submitLabel: editing ? 'Enregistrer le contenu' : 'Enregistrer le modèle',
+    body: tplEditorBody(draft),
+    onSubmit: async (formData, formEl) => {
+      syncTemplateEditor(formEl);
+      const payload = templateEditorPayload();
+      if (templateEditingId) {
+        await api(`/api/templates/${templateEditingId}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ snapshot: payload.snapshot }),
+        });
+        toast('Contenu du modèle mis à jour.', 'success');
+      } else {
+        await api('/api/templates', {
+          method: 'POST',
+          body: JSON.stringify({
+            ...payload,
+            name: draft.name,
+            description: draft.description,
+            price: draft.price,
+            status: draft.status,
+          }),
+        });
+        toast('Modèle créé. Ouvre-le avec le crayon pour changer son statut ou son prix.', 'success');
+      }
+      templateEditingId = '';
+      marketTemplates.loaded = false;
+      templateTab = 'mine';
+      await refresh();
+    },
+  });
+  bindTemplateEditorRows(form);
+  return form;
+}
+
+function bindTemplateEditorRows(form) {
+  form.querySelectorAll('[data-action="tpl-row-add"]').forEach((button) => {
+    button.addEventListener('click', () => {
+      syncTemplateEditor(form);
+      const index = Number(button.dataset.index);
+      if (button.dataset.list === 'commands') templateDraft.commands.push(emptyCommand());
+      if (button.dataset.list === 'flowMessages') templateDraft.flow.messages.push('');
+      if (button.dataset.list === 'lessons') {
+        templateDraft.course.modules[index]?.lessons.push({ title: '', content: '' });
+      }
+      if (button.dataset.list === 'modules') {
+        templateDraft.course.modules.push({ title: '', lessons: [{ title: '', content: '' }] });
+      }
+      templateWizardEditor();
+    });
+  });
+  form.querySelectorAll('[data-action="tpl-row-remove"]').forEach((button) => {
+    button.addEventListener('click', () => {
+      syncTemplateEditor(form);
+      const [first, second] = String(button.dataset.index || '').split(':');
+      if (button.dataset.list === 'commands' && templateDraft.commands.length > 1) {
+        templateDraft.commands.splice(Number(first), 1);
+      }
+      if (button.dataset.list === 'flowMessages' && templateDraft.flow.messages.length > 1) {
+        templateDraft.flow.messages.splice(Number(first), 1);
+      }
+      if (button.dataset.list === 'lessons') {
+        const lessons = templateDraft.course.modules[Number(first)]?.lessons || [];
+        if (lessons.length > 1) lessons.splice(Number(second), 1);
+      }
+      if (button.dataset.list === 'modules' && templateDraft.course.modules.length > 1) {
+        templateDraft.course.modules.splice(Number(first), 1);
+      }
+      templateWizardEditor();
+    });
+  });
+}
+
+function draftFromTemplate(template) {
+  const draft = emptyTplDraft();
+  const snapshot = template.snapshot || {};
+  draft.kind = template.kind;
+  draft.name = template.name || '';
+  draft.description = template.description || '';
+  draft.price = Number(template.price) || 0;
+  draft.status = TEMPLATE_STATUS_META[template.status] ? template.status : 'test';
+  if (template.kind === 'commands' || template.kind === 'bot') {
+    const commands = (snapshot.commands || []).map((command) => ({
+      name: command.name || '',
+      description: command.description || '',
+      response: command.response || '',
+    }));
+    draft.commands = commands.length ? commands : [emptyCommand()];
+    draft.bot = { name: snapshot.name || template.name || '', prefix: snapshot.prefix || '!' };
+  }
+  if (template.kind === 'flow') {
+    const messages = (snapshot.blocks || [])
+      .filter((block) => block.type === 'message')
+      .map((block) => block.text || '');
+    draft.flow = {
+      name: snapshot.name || '',
+      triggerType: snapshot.trigger?.type || 'slash',
+      command: snapshot.trigger?.command || '',
+      keyword: snapshot.trigger?.keyword || '',
+      messages: messages.length ? messages : [''],
+    };
+  }
+  if (template.kind === 'course') {
+    const modules = (snapshot.modules || []).map((module) => ({
+      title: module.title || '',
+      lessons: (module.lessons || []).map((lesson) => ({ title: lesson.title || '', content: lesson.content || '' })),
+    }));
+    draft.course = {
+      title: snapshot.title || template.name || '',
+      description: snapshot.description || '',
+      level: snapshot.level || 'Débutant',
+      modules: modules.length ? modules : [{ title: '', lessons: [{ title: '', content: '' }] }],
+    };
+  }
+  return draft;
+}
+
+function editTemplateContent(template) {
+  templateDraft = draftFromTemplate(template);
+  templateEditingId = template.id;
+  templateWizardEditor();
+}
+
+function importTemplateModal() {
   const bots = state.ws?.bots || [];
   const courses = state.ws?.courses || [];
+  if (!bots.length && !courses.length) {
+    toast('Crée d’abord un bot ou une formation dans ton studio.', 'error');
+    return;
+  }
   const flowOptions = bots.flatMap((bot) =>
     (bot.flows || []).map(
       (flow) => `<option value="flow:${esc(bot.id)}:${esc(flow.id)}">${esc(bot.name)} → ${esc(flow.name)}</option>`,
     ),
   );
-  if (!bots.length && !courses.length) {
-    toast('Crée d’abord un bot, un flux ou une formation à enregistrer.', 'error');
-    return;
-  }
   openModal({
-    title: 'Créer un modèle',
-    subtitle: 'Enregistre un bot complet, un flux ou une formation comme modèle réutilisable.',
+    title: 'Importer depuis mon studio',
+    subtitle: 'Le modèle garde une copie figée : modifier le bot ensuite ne change pas le modèle.',
     wide: true,
-    submitLabel: 'Créer le modèle',
+    submitLabel: 'Importer',
     body: `<div class="field">
-        <label for="tplSource">Base du modèle</label>
+        <label for="tplSource">Ce que tu importes</label>
         <select class="select" id="tplSource" name="source">
-          ${bots.length ? `<optgroup label="Bots">${bots.map((bot) => `<option value="bot:${esc(bot.id)}">${esc(bot.name)} · ${(bot.commands || []).length} commande(s)</option>`).join('')}</optgroup>` : ''}
+          ${
+            bots.length
+              ? `<optgroup label="Bots complets">${bots
+                  .map(
+                    (bot) =>
+                      `<option value="bot:${esc(bot.id)}">${esc(bot.name)} · ${(bot.commands || []).length} commande(s)</option>`,
+                  )
+                  .join('')}</optgroup>`
+              : ''
+          }
           ${flowOptions.length ? `<optgroup label="Flux">${flowOptions.join('')}</optgroup>` : ''}
-          ${courses.length ? `<optgroup label="Formations">${courses.map((course) => `<option value="course:${esc(course.id)}">${esc(course.title)}</option>`).join('')}</optgroup>` : ''}
+          ${
+            courses.length
+              ? `<optgroup label="Formations">${courses
+                  .map((course) => `<option value="course:${esc(course.id)}">${esc(course.title)}</option>`)
+                  .join('')}</optgroup>`
+              : ''
+          }
         </select>
-        <div class="hint">Le modèle garde une copie figée : modifier le bot ensuite ne change pas le modèle.</div>
       </div>
       <div class="field"><label for="tplName">Nom du modèle</label><input class="input" id="tplName" name="name" maxlength="60" placeholder="Ex. Bot communauté complet" autocomplete="off"></div>
-      <div class="field"><label for="tplDesc">Description</label><textarea class="textarea" id="tplDesc" name="description" rows="3" maxlength="240" placeholder="Ce que contient le modèle et à qui il sert."></textarea></div>`,
+      <div class="field"><label for="tplDesc">Description</label><textarea class="textarea" id="tplDesc" name="description" rows="3" maxlength="240" placeholder="Ce que contient le modèle et à qui il sert."></textarea></div>
+      <div class="form-row">
+        <div class="field"><label for="tplPrice">Prix en crédits</label><input class="input" id="tplPrice" name="price" type="number" min="0" max="5000" step="1" value="0"></div>
+        <div class="field"><label>Statut</label>${tplStatusChoices('test')}</div>
+      </div>`,
     onSubmit: async (formData) => {
-      const source = String(formData.get('source') || '');
-      const [kind, first, second] = source.split(':');
+      const [kind, first, second] = String(formData.get('source') || '').split(':');
       const payload = {
         kind,
         name: String(formData.get('name') || ''),
         description: String(formData.get('description') || ''),
+        price: Number(formData.get('price')) || 0,
+        status: String(formData.get('status') || 'test'),
       };
       if (kind === 'flow') {
         payload.botId = first;
@@ -733,22 +1242,23 @@ function createTemplateModal() {
       await api('/api/templates', { method: 'POST', body: JSON.stringify(payload) });
       templateTab = 'mine';
       await refresh();
-      toast('Modèle créé. Ouvre-le pour le publier et fixer un prix.', 'success');
+      toast('Modèle importé.', 'success');
     },
   });
 }
 
 function editTemplateModal(template) {
+  const status = TEMPLATE_STATUS_META[template.status] ? template.status : 'test';
   openModal({
-    title: 'Publier le modèle',
-    subtitle: 'Un modèle publié apparaît dans « Modèles du site » pour tous les membres.',
+    title: 'Modifier le modèle',
+    subtitle: 'Nom, description, prix et statut. Le contenu se modifie à part.',
     wide: true,
     submitLabel: 'Enregistrer',
     body: `<div class="field"><label for="tplName">Nom</label><input class="input" id="tplName" name="name" maxlength="60" value="${esc(template.name)}"></div>
       <div class="field">
         <label for="tplDesc">Description</label>
         <textarea class="textarea" id="tplDesc" name="description" rows="3" maxlength="240">${esc(template.description || '')}</textarea>
-        <div class="hint">10 caractères minimum pour publier.</div>
+        <div class="hint">10 caractères minimum pour passer en bêta ou en public.</div>
       </div>
       <div class="form-row">
         <div class="field">
@@ -757,11 +1267,11 @@ function editTemplateModal(template) {
           <div class="hint">0 = gratuit. Tu reçois les crédits à chaque vente.</div>
         </div>
         <div class="field">
-          <label>Visibilité</label>
-          <label class="check-row"><input type="checkbox" name="public" ${template.public ? 'checked' : ''}> <span>Publier dans « Modèles du site »</span></label>
-          <div class="hint">Décoché : le modèle reste privé, visible seulement par toi.</div>
+          <label>Statut</label>
+          ${tplStatusChoices(status)}
         </div>
-      </div>`,
+      </div>
+      <button type="button" class="btn btn-ghost btn-sm" data-action="template-edit-content" data-id="${esc(template.id)}">${icon('edit')} Modifier le contenu</button>`,
     onSubmit: async (formData) => {
       await api(`/api/templates/${template.id}`, {
         method: 'PATCH',
@@ -769,7 +1279,7 @@ function editTemplateModal(template) {
           name: String(formData.get('name') || ''),
           description: String(formData.get('description') || ''),
           price: Number(formData.get('price')) || 0,
-          public: formData.get('public') === 'on',
+          status: String(formData.get('status') || 'test'),
         }),
       });
       marketTemplates.loaded = false;
@@ -779,18 +1289,19 @@ function editTemplateModal(template) {
   });
 }
 
-function askBotForFlow() {
+function askBotFor(kind) {
   const bots = state.ws?.bots || [];
+  const subtitle = kind === 'flow' ? 'Le flux sera ajouté à ce bot.' : 'Les commandes seront ajoutées à ce bot.';
   if (!bots.length) {
-    toast('Crée d’abord un bot pour recevoir ce flux.', 'error');
+    toast('Crée d’abord un bot pour recevoir ce modèle.', 'error');
     return Promise.resolve(null);
   }
   if (bots.length === 1) return Promise.resolve(bots[0].id);
   return new Promise((resolve) => {
     openModal({
       title: 'Choisir le bot',
-      subtitle: 'Le flux sera ajouté à ce bot.',
-      submitLabel: 'Installer le flux',
+      subtitle,
+      submitLabel: 'Installer',
       body: `<div class="field"><label for="tplBot">Bot</label><select class="select" id="tplBot" name="botId">${bots
         .map((bot) => `<option value="${esc(bot.id)}">${esc(bot.name)}</option>`)
         .join('')}</select></div>`,
@@ -810,7 +1321,29 @@ onAction('market-retry', () => {
   void loadMarketTemplates(true);
 });
 
-onAction('create-template', () => createTemplateModal());
+onAction('create-template', () => templateWizardStart());
+
+onAction('tpl-type', (el) => {
+  const kind = el.dataset.kind;
+  if (!TEMPLATE_TYPE_CARDS.some((card) => card.kind === kind)) return;
+  templateDraft.kind = kind;
+  templateEditingId = '';
+  if (!templateDraft.name) {
+    templateDraft.name =
+      { commands: 'Pack de commandes', flow: 'Flux prêt à l’emploi', course: 'Formation express', bot: 'Bot complet' }[kind] ||
+      'Mon modèle';
+  }
+  templateWizardDetails();
+});
+
+onAction('tpl-import', () => importTemplateModal());
+
+onAction('template-edit-content', (el) => {
+  const template = (state.ws?.templates || []).find((entry) => entry.id === el.dataset.id);
+  if (!template) return;
+  closeModal();
+  editTemplateContent(template);
+});
 
 onAction('template-edit', (el) => {
   const template = (state.ws?.templates || []).find((entry) => entry.id === el.dataset.id);
@@ -845,8 +1378,9 @@ onAction('template-favorite', async (el) => {
 onAction('template-install', async (el) => {
   const template = (state.ws?.templates || []).find((entry) => entry.id === el.dataset.id);
   if (!template) return;
-  const botId = template.kind === 'flow' ? await askBotForFlow() : '';
-  if (template.kind === 'flow' && !botId) return;
+  const needsBot = template.kind === 'flow' || template.kind === 'commands';
+  const botId = needsBot ? await askBotFor(template.kind) : '';
+  if (needsBot && !botId) return;
   el.disabled = true;
   try {
     const result = await api(`/api/templates/${template.id}/install`, {
@@ -866,8 +1400,9 @@ onAction('template-buy', async (el) => {
   const price = Number(el.dataset.price) || 0;
   const name = el.dataset.name || 'ce modèle';
   if (!owner || !id) return;
-  const botId = kind === 'flow' ? await askBotForFlow() : '';
-  if (kind === 'flow' && !botId) return;
+  const needsBot = kind === 'flow' || kind === 'commands';
+  const botId = needsBot ? await askBotFor(kind) : '';
+  if (needsBot && !botId) return;
   const buy = async () => {
     const result = await api(`/api/market/templates/${owner}/${id}/buy`, {
       method: 'POST',

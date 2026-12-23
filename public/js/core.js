@@ -12,6 +12,9 @@ const APP_CHANGELOG = [
     date: '2026-12-02',
     title: 'Serveurs séparés, 35 automatisations et stats en direct',
     items: [
+      'Modèles : « Créer un modèle » devient un assistant en trois étapes — tu choisis le type (Commandes, Flux, Formation ou Bot complet), le nom, le prix, puis l’éditeur du type s’ouvre pour écrire le contenu directement dans le modèle.',
+      'Modèles : chaque modèle a maintenant un statut — « En test » (privé), « En bêta » (publié avec la pastille Bêta) ou « Public » — et le crayon permet de modifier le contenu à tout moment.',
+      'Modèles : le bouton « Importer depuis mon studio » garde un bot, un flux ou une formation existants comme copie figée si tu préfères partir d’une base déjà prête.',
       'Modèles : crée tes propres modèles (un bot complet, un flux ou une formation) et réinstalle-les en un clic, dans n’importe quel bot.',
       'Modèles : quatre sous-catégories — « Mes modèles », « Modèles en favoris » (une étoile sur chaque carte), « Communauté » (les modèles publiés par les autres membres) et « Modèles du site ».',
       'Modèles : publie ton modèle et fixe son prix en crédits. Les autres membres l’achètent avec leurs crédits, et tu reçois ces crédits à chaque vente.',

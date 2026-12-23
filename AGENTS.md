@@ -16,7 +16,10 @@
 - Un modèle `public` est visible de tous. L'achat débite les crédits de l'acheteur, crédite le vendeur (`templateSales`) puis installe une copie ; un modèle déjà acheté se réinstalle gratuitement (achat impossible sur son propre modèle). Le `snapshot` n'est jamais renvoyé par `/api/market/templates`.
 - Front : `public/js/views-more.js` — `templateTab` (`mine` / `favorites` / `site`), `templateCard()`, actions `create-template`, `template-edit`, `template-delete`, `template-favorite`, `template-install`, `template-buy`, cache `marketTemplates` (forcer un rechargement avec `marketTemplates.loaded = false`).
 - CSS : `.tpl-top`, `.tpl-price`, `.tpl-meta`, `.tpl-badge`, `.tpl-actions`, `.tpl-empty`, `.tpl-section-head` (public/css/app.css). Icône `star` ajoutée dans `ICONS` (core.js).
-- La page « Modèles du site » garde les gabarits `TEMPLATES` et ajoute la section « Publiés par la communauté ».
+- La page « Modèles du site » garde les gabarits `TEMPLATES` ; les modèles publiés par les autres membres vivent dans l'onglet « Communauté » (`templateTab = 'community'`).
+- Assistant de création (cache live-20261223-160) : `templateWizardStart()` (type) → `templateWizardDetails()` (nom, description, prix, statut) → `templateWizardEditor()` (éditeur du type). Les types sont `commands`, `flow`, `course`, `bot` (`TEMPLATE_TYPE_CARDS`) ; le brouillon vit dans `templateDraft`, l'édition d'un contenu existant passe par `templateEditingId` (PATCH `snapshot`).
+- Statuts : `TEMPLATE_STATUSES = ['test', 'beta', 'public']` (`En test` privé, `En bêta` publié + pastille Bêta, `Public`). `template.public === status !== 'test'` ; passer en bêta ou en public exige une description de 10 caractères minimum. `/api/market/templates` ne renvoie que `public` (bêta inclus).
+- `POST /api/templates` accepte soit `sourceId` (import d'un bot/flux/formation, copie figée), soit `snapshot` (contenu écrit dans l'assistant, normalisé par `sanitizeSnapshot(kind, raw)`). `PATCH` accepte `snapshot` et `status`. Un modèle `commands` s'installe dans le bot choisi (`installTemplate` → `#/bots/:id/commands`).
 
 ## Langues de l'interface (1.1.7, cache live-20261219-147)
 - `public/js/i18n.js` : dictionnaires `fr` / `en` / `es` (`I18N`), aplatis dans `I18N_FLAT`. API : `i18nT(clé, vars)`, `i18nList(clé)`, `i18nApply(racine)`, `i18nSetLang(code)`, `i18nSelectHtml(attrs)`.

@@ -108,12 +108,14 @@ import {
   TEMPLATE_KINDS,
   TEMPLATE_NAME_MAX,
   TEMPLATE_PRICE_MAX,
+  TEMPLATE_STATUSES,
   ensureTemplates,
   flowSnapshot,
   installTemplate,
   publicTemplate,
   snapshotBot,
   snapshotCourse,
+  sanitizeSnapshot,
 } from './templates.js';
 import { SCRIPT_MODES, checkScript, codingAssist, ensureBotScripts, sanitizeScript } from './coding.js';
 import { courseAssist, templateAssist } from './studio-ai.js';
@@ -1171,6 +1173,10 @@ function workspacePayload(user, req) {
   const { events, ...workspace } = ws;
   workspace.settings = { ...ws.settings, ai: publicAISettings(ws) };
   workspace.bots = ws.bots.map(publicBot);
+  ensureTemplates(ws);
+  workspace.templates = ws.templates.map((template) =>
+    publicTemplate(template, { mine: true, owned: true, snapshot: template.snapshot }),
+  );
   workspace.deletedBots = (ws.deletedBots || []).map((bot) => ({
     id: bot.id,
     name: bot.name,
@@ -3421,10 +3427,34 @@ app.post(
     ensureTemplates(ws);
     const kind = TEMPLATE_KINDS.includes(req.body?.kind) ? req.body.kind : 'bot';
     const sourceId = str(req.body?.sourceId, 60);
+    const status = TEMPLATE_STATUSES.includes(req.body?.status) ? req.body.status : 'test';
+    const priceInput = Math.round(Number(req.body?.price) || 0);
+    if (priceInput < 0 || priceInput > TEMPLATE_PRICE_MAX) {
+      throw bad(`Le prix doit être compris entre 0 et ${TEMPLATE_PRICE_MAX} crédits.`);
+    }
     let snapshot;
     let fallbackName = '';
     let fallbackDescription = '';
-    if (kind === 'bot') {
+    if (req.body?.snapshot) {
+      snapshot = sanitizeSnapshot(kind, req.body.snapshot);
+      if (kind === 'commands' && !snapshot.commands.length) {
+        throw bad('Ajoute au moins une commande (avec un nom) pour créer ce modèle.');
+      }
+      if (kind === 'bot') {
+        if (snapshot.name.length < 2) throw bad('Donne un nom au bot du modèle.');
+        if (!snapshot.commands.length) {
+          throw bad('Ajoute au moins une commande (avec un nom) pour créer ce modèle.');
+        }
+      }
+      if (kind === 'flow' && !snapshot.blocks.length) {
+        throw bad('Ajoute au moins un message dans le flux du modèle.');
+      }
+      if (kind === 'course') {
+        if (snapshot.title.length < 2) throw bad('Donne un titre à la formation du modèle.');
+        if (!snapshot.modules.length) throw bad('Ajoute au moins un module à la formation.');
+      }
+      fallbackName = kind === 'course' ? snapshot.title : snapshot.name;
+    } else if (kind === 'bot') {
       const bot = findOr404(ws.bots, sourceId, 'Bot');
       snapshot = snapshotBot(bot);
       fallbackName = `${bot.name} (modèle)`;
@@ -3453,9 +3483,10 @@ app.post(
       authorName: str(req.user.name, 60) || 'Moi',
       createdBy: req.user.id,
       snapshot,
-      price: 0,
-      public: false,
-      publishedAt: null,
+      price: priceInput,
+      status,
+      public: status !== 'test',
+      publishedAt: status !== 'test' ? now : null,
       uses: 0,
       buyers: [],
       createdAt: now,
@@ -3464,7 +3495,7 @@ app.post(
     ws.templates.unshift(template);
     pushActivity(ws, 'team', `Le modèle « ${template.name} » a été créé`);
     persist();
-    res.status(201).json({ template: publicTemplate(template, { mine: true, owned: true }) });
+    res.status(201).json({ template: publicTemplate(template, { mine: true, owned: true, snapshot: template.snapshot }) });
   }),
 );
 
@@ -3491,17 +3522,29 @@ app.patch(
       }
       template.price = price;
     }
-    if (body.public !== undefined) {
+    if (body.status !== undefined) {
+      const next = TEMPLATE_STATUSES.includes(body.status) ? body.status : 'test';
+      if (next !== 'test' && String(template.description || '').trim().length < 10) {
+        throw bad('Ajoute une description (10 caractères minimum) avant de publier le modèle.');
+      }
+      template.status = next;
+      template.public = next !== 'test';
+      template.publishedAt = next !== 'test' ? template.publishedAt || new Date().toISOString() : null;
+    } else if (body.public !== undefined) {
       const next = Boolean(body.public);
       if (next && String(template.description || '').trim().length < 10) {
         throw bad('Ajoute une description (10 caractères minimum) avant de publier le modèle.');
       }
+      template.status = next ? 'public' : 'test';
       template.public = next;
       template.publishedAt = next ? template.publishedAt || new Date().toISOString() : null;
     }
+    if (body.snapshot !== undefined) {
+      template.snapshot = sanitizeSnapshot(template.kind, body.snapshot);
+    }
     template.updatedAt = new Date().toISOString();
     persist();
-    res.json({ template: publicTemplate(template, { mine: true, owned: true }) });
+    res.json({ template: publicTemplate(template, { mine: true, owned: true, snapshot: template.snapshot }) });
   }),
 );
 

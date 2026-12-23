@@ -226,12 +226,27 @@ const DOCS_SECTIONS = [
       <div class="docs-callout"><b>Bon réflexe :</b> l’aperçu n’installe rien tant que tu ne cliques pas.
       « Recommencer » efface la proposition.</div>
       <h4>Créer ton propre modèle</h4>
-      <p>Bouton <b>« Créer un modèle »</b> en haut de la page : choisis la base (un bot complet, un flux ou une
-      formation), donne un nom et une description. Le modèle garde une <b>copie figée</b> : si tu modifies le bot
-      ensuite, le modèle ne change pas. Le bouton <b>« Utiliser »</b> d’un de tes modèles en crée une nouvelle copie.</p>
-      <p>Avec le crayon, tu peux <b>publier</b> un modèle et fixer son <b>prix en crédits</b> (0 = gratuit). Un modèle
-      publié apparaît dans « Modèles du site » pour tous les membres : les autres l’achètent avec leurs crédits et le
-      créateur reçoit ces crédits. Décoché, le modèle reste privé et visible seulement par toi.</p>
+      <p>Bouton <b>« Créer un modèle »</b> : l’assistant avance en trois étapes.</p>
+      <ol>
+        <li><b>Le type</b> : Commandes, Flux, Formation ou Bot complet.</li>
+        <li><b>Les infos</b> : nom, description, prix en crédits et statut.</li>
+        <li><b>Le contenu</b> : l’éditeur du type choisi s’ouvre et tu écris directement dedans — les commandes et
+        leurs réponses, le déclencheur et les messages d’un flux, les modules et les leçons d’une formation, ou le nom
+        et les commandes d’un bot complet. Rien n’est ajouté à tes bots : le contenu vit dans le modèle.</li>
+      </ol>
+      <p>Clique ensuite sur <b>« Enregistrer le modèle »</b>. Le bouton <b>« Utiliser »</b> d’un modèle en crée une
+      copie dans le bot que tu choisis. Avec le crayon, tu modifies le nom, la description, le prix et le statut, et
+      « Modifier le contenu » rouvre le même éditeur.</p>
+      <p>Tu as déjà un bot, un flux ou une formation tout prêt ? Le lien <b>« Importer depuis mon studio »</b> en
+      garde une <b>copie figée</b> : si tu modifies le bot ensuite, le modèle ne change pas.</p>
+      <h4>En test, en bêta ou public</h4>
+      <div class="docs-table">
+        <div class="docs-row"><b>En test</b><span>Le modèle reste privé : il n’apparaît que dans « Mes modèles », personne d’autre ne le voit.</span></div>
+        <div class="docs-row"><b>En bêta</b><span>Le modèle est publié dans « Communauté » avec la pastille « Bêta » : les autres peuvent l’installer ou l’acheter, et tu peux encore le retoucher.</span></div>
+        <div class="docs-row"><b>Public</b><span>Le modèle est publié pour tous les membres, avec son prix en crédits (0 = gratuit).</span></div>
+      </div>
+      <div class="docs-callout"><b>Bon réflexe :</b> commence « En test », vérifie le rendu sur un bot, puis passe en
+      bêta avant de publier. Une description de 10 caractères minimum est demandée pour publier.</div>
       <h4>Les quatre sous-catégories</h4>
       <ul>
         <li><b>Mes modèles</b> : ceux que tu as enregistrés (brouillons et modèles publiés).</li>

@@ -2,7 +2,8 @@ import { newId } from './db.js';
 import { defaultDiscordServer } from './discord.js';
 import { ensureBotFlows, sanitizeFlow } from './flows.js';
 
-export const TEMPLATE_KINDS = ['bot', 'flow', 'course'];
+export const TEMPLATE_KINDS = ['commands', 'flow', 'course', 'bot'];
+export const TEMPLATE_STATUSES = ['test', 'beta', 'public'];
 export const TEMPLATE_PRICE_MAX = 5000;
 export const TEMPLATE_NAME_MAX = 60;
 export const TEMPLATE_DESCRIPTION_MAX = 240;
@@ -26,8 +27,13 @@ export function ensureTemplates(ws) {
     changed = true;
   }
   for (const template of ws.templates) {
-    if (typeof template.public !== 'boolean') {
-      template.public = false;
+    if (!TEMPLATE_STATUSES.includes(template.status)) {
+      template.status = template.public ? 'public' : 'test';
+      changed = true;
+    }
+    const published = template.status !== 'test';
+    if (template.public !== published) {
+      template.public = published;
       changed = true;
     }
     if (!Number.isFinite(template.price)) {
@@ -118,8 +124,88 @@ export function snapshotCourse(course) {
   };
 }
 
+/**
+ * Construit l'instantané d'un modèle créé directement dans le studio
+ * (contenu saisi dans l'éditeur du modèle, sans passer par un bot existant).
+ */
+export function sanitizeSnapshot(kind, raw = {}) {
+  const source = raw && typeof raw === 'object' ? raw : {};
+  const commands = (Array.isArray(source.commands) ? source.commands : [])
+    .slice(0, 40)
+    .map(commandSnapshot)
+    .filter((command) => command.name);
+
+  if (kind === 'commands') return { commands };
+
+  if (kind === 'bot') {
+    return {
+      name: str(source.name, 60),
+      description: str(source.description, 240),
+      prefix: str(source.prefix, 4) || '!',
+      color: color(source.color),
+      tags: [],
+      commands,
+      flows: [],
+      automations: [],
+    };
+  }
+
+  if (kind === 'flow') {
+    const blocks = (Array.isArray(source.blocks) ? source.blocks : [])
+      .slice(0, 40)
+      .filter((block) => block && typeof block.type === 'string')
+      .map((block) => clone(block));
+    const trigger = sanitizeFlow({ name: 'modele', trigger: clone(source.trigger), blocks: [] }).trigger;
+    return {
+      name: str(source.name, 60),
+      description: str(source.description, 200),
+      enabled: true,
+      trigger,
+      canvasStyle: 'dots',
+      variables: [],
+      blocks,
+      start: '',
+    };
+  }
+
+  const modules = (Array.isArray(source.modules) ? source.modules : [])
+    .slice(0, 20)
+    .map((module) => ({
+      title: str(module?.title, 100) || 'Module',
+      lessons: (Array.isArray(module?.lessons) ? module.lessons : [])
+        .slice(0, 30)
+        .map((lesson) => ({
+          title: str(lesson?.title, 100) || 'Leçon',
+          type: 'text',
+          duration: Math.min(600, Math.max(1, Number(lesson?.duration) || 5)),
+          content: str(lesson?.content, 2000),
+        })),
+    }));
+  const quiz = (Array.isArray(source.quiz) ? source.quiz : [])
+    .slice(0, 20)
+    .map((question) => ({
+      question: str(question?.question, 300),
+      options: (Array.isArray(question?.options) ? question.options : [])
+        .slice(0, 6)
+        .map((option) => str(option, 120))
+        .filter(Boolean),
+      answer: Math.max(0, Number(question?.answer) || 0),
+      points: Math.min(10, Math.max(1, Number(question?.points) || 1)),
+    }))
+    .filter((question) => question.question && question.options.length > 1);
+  return {
+    title: str(source.title, 100),
+    description: str(source.description, 400),
+    category: str(source.category, 40) || 'Général',
+    level: ['Débutant', 'Intermédiaire', 'Avancé'].includes(source.level) ? source.level : 'Débutant',
+    modules,
+    quiz,
+  };
+}
+
 export function templateSummary(template) {
   const snapshot = template.snapshot || {};
+  if (template.kind === 'commands') return `${snapshot.commands?.length || 0} commande(s)`;
   if (template.kind === 'bot') {
     const flows = snapshot.flows?.length || 0;
     const automations = snapshot.automations?.length || 0;
@@ -142,8 +228,10 @@ export function templateSummary(template) {
 function describeKind(trigger = {}) {
   return (
     {
+      slash: 'déclenché par une commande',
       command: 'déclenché par une commande',
       keyword: 'déclenché par un mot-clé',
+      leave: 'au départ d’un membre',
       join: 'à l’arrivée d’un membre',
       ping: 'sur mention',
       message: 'sur message',
@@ -160,7 +248,9 @@ export function publicTemplate(template, extra = {}) {
     name: template.name,
     description: template.description,
     price: Number(template.price) || 0,
+    status: TEMPLATE_STATUSES.includes(template.status) ? template.status : 'test',
     public: Boolean(template.public),
+    beta: template.status === 'beta',
     uses: Number(template.uses) || 0,
     authorName: template.authorName || 'Studio',
     createdAt: template.createdAt,
@@ -317,10 +407,24 @@ export function installTemplate(ws, user, template, { botId = '' } = {}) {
     const bot = installBot(ws, user, snapshot);
     return { kind: 'bot', hash: `#/bots/${bot.id}`, label: bot.name, id: bot.id };
   }
-  if (template.kind === 'flow') {
+  if (template.kind === 'flow' || template.kind === 'commands') {
     const bot = (ws.bots || []).find((entry) => entry.id === botId) || (ws.bots || [])[0];
     if (!bot) {
-      throw Object.assign(new Error('Crée d’abord un bot pour installer un modèle de flux.'), { status: 400 });
+      throw Object.assign(new Error('Crée d’abord un bot pour installer ce modèle.'), {
+        status: 400,
+      });
+    }
+    const serverId = bot.discord?.servers?.[0]?.id || '';
+    if (template.kind === 'commands') {
+      const commands = installCommands(snapshot, serverId);
+      bot.commands = [...(bot.commands || []), ...commands];
+      return {
+        kind: 'commands',
+        hash: `#/bots/${bot.id}/commands`,
+        label: `${commands.length} commande(s)`,
+        id: bot.id,
+        botId: bot.id,
+      };
     }
     const flow = installFlow(bot, snapshot);
     return { kind: 'flow', hash: `#/bots/${bot.id}/flows/${flow.id}`, label: flow.name, id: flow.id, botId: bot.id };

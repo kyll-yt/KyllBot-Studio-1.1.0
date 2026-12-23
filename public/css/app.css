@@ -1183,6 +1183,68 @@ input[type='color'].input { width: 56px; max-width: 56px; height: 42px; padding:
   margin-bottom: 4px;
 }
 .tpl-empty-icon svg { width: 18px; height: 18px; }
+.tpl-type-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.tpl-type {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 16px;
+  text-align: left;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+.tpl-type:hover { border-color: rgba(124, 92, 255, 0.5); transform: translateY(-2px); }
+.tpl-type-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  color: #c9bfff;
+  background: rgba(124, 92, 255, 0.16);
+  border: 1px solid rgba(124, 92, 255, 0.3);
+}
+.tpl-type-icon svg { width: 18px; height: 18px; }
+.tpl-type b { font-size: 14px; }
+.tpl-type > span:last-child { font-size: 11.5px; color: var(--muted); line-height: 1.5; }
+.tpl-import-hint { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.tpl-status-row { display: grid; gap: 7px; }
+.tpl-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 11.5px;
+}
+.tpl-status.is-active { border-color: rgba(124, 92, 255, 0.5); background: rgba(124, 92, 255, 0.08); }
+.tpl-status input { display: none; }
+.tpl-status-pill { font-size: 10px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); font-weight: 700; }
+.tpl-status-hint { color: var(--muted); font-size: 11px; }
+.tpl-editor-head { display: flex; flex-direction: column; gap: 2px; margin: 18px 0 9px; }
+.tpl-editor-head b { font-size: 13px; }
+.tpl-editor-head .hint { margin: 0; }
+.tpl-rows { display: flex; flex-direction: column; gap: 10px; margin-bottom: 10px; }
+.tpl-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.015);
+}
+.tpl-row .form-row { margin: 0; }
+.tpl-lesson { display: grid; gap: 6px; padding: 9px; border-radius: 10px; background: rgba(255, 255, 255, 0.03); }
+.tpl-row-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.tpl-row-remove { align-self: flex-start; }
 
 /* ---------------- animations ---------------- */
 
