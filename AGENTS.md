@@ -572,3 +572,4 @@ Champ `postNext` du bloc inscription (`sanitizeFlow`, `runFlow`, éditeur, résu
 - Nouveau déclencheur `mention` (« Mention ou réponse au bot ») : `TRIGGERS` (flows.js), `FLOW_TRIGGERS` (views-flows.js), `FLOW_TRIGGER_TYPES` + `localTrigger` (flow-ai.js) et dispatch dans `handleMessage` (discord-runtime.js) sur `message.mentions.users.has(botUserId)` ou `repliedUser.id === botUserId`.
 - `matchKeyword()` (discord-runtime.js) : un mot-clé de 3 caractères ou moins (alphanumérique) doit être un **mot entier** (sinon « ia » déclenchait sur « spécial »).
 - Une seule réponse IA par message : `aiAnsweredAt` (Map id → date, 2 min) dans `executeFlow`, même si plusieurs flux se déclenchent.
+- Brotli : `server/assets.js` négocie `br` avant `gzip` (qualité 6, résultat mis en cache par fichier) ; `compressResponses()` compresse aussi les réponses API (`res.send`/`res.json` ≥ 512 o). Sans ça, `/api/workspace` partait à 44 Ko bruts.
