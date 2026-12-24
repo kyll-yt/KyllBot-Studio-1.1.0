@@ -35,7 +35,7 @@ import {
   verifyLoginCode,
 } from './auth.js';
 import { AI_LOG_LIMIT } from './ai.js';
-import { assetHash, rewriteAssetUrls, sendHtml, sendText, serveAsset } from './assets.js';
+import { assetHash, compressResponses, rewriteAssetUrls, sendHtml, sendText, serveAsset } from './assets.js';
 import { seedWorkspace } from './seed.js';
 import { FEEDBACK_COOLDOWN_MS, feedbackCooldown, nonsenseWord } from './feedback.js';
 import { pushActivity, recordEvent } from './activity.js';
@@ -210,6 +210,7 @@ function sanitizeAppearance(input, previous = {}) {
 
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
+app.use(compressResponses());
 app.use(express.json({ limit: '256kb' }));
 
 const apiHits = new Map();

@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { gzipSync } from 'node:zlib';
+import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'node:zlib';
 
 const PUBLIC_DIR = path.join(process.cwd(), 'public');
 const KINDS = {
@@ -32,27 +32,42 @@ function loadKind(kind) {
 
 for (const kind of Object.keys(KINDS)) loadKind(kind);
 
+const BROTLI_OPTIONS = { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 6 } };
+
 function acceptsGzip(req) {
   return /\bgzip\b/i.test(String(req.headers['accept-encoding'] || ''));
 }
 
-function gzipFor(entry) {
-  if (!entry.gzip) entry.gzip = gzipSync(entry.body, { level: 9 });
-  return entry.gzip;
+function acceptsBrotli(req) {
+  return /\bbr\b/i.test(String(req.headers['accept-encoding'] || ''));
 }
 
-function writeBody(req, res, status, type, body, { cacheControl, etag, gzip } = {}) {
+// Brotli d'abord (plus compact), gzip en repli. Les petits corps restent tels quels.
+function pickEncoding(req, body, cache) {
+  if (body.length < MIN_GZIP_BYTES) return null;
+  if (acceptsBrotli(req)) {
+    cache.brotli = cache.brotli || brotliCompressSync(body, BROTLI_OPTIONS);
+    if (cache.brotli.length < body.length) return { encoding: 'br', payload: cache.brotli };
+  }
+  if (acceptsGzip(req)) {
+    cache.gzip = cache.gzip || gzipSync(body, { level: 9 });
+    if (cache.gzip.length < body.length) return { encoding: 'gzip', payload: cache.gzip };
+  }
+  return null;
+}
+
+function writeBody(req, res, status, type, body, { cacheControl, etag, cache } = {}) {
   res.status(status);
   res.setHeader('Content-Type', type);
   res.setHeader('Vary', 'Accept-Encoding');
   if (cacheControl) res.setHeader('Cache-Control', cacheControl);
   if (etag) res.setHeader('ETag', etag);
   let payload = body;
-  if (acceptsGzip(req) && COMPRESSIBLE_TYPE.test(type) && body.length >= MIN_GZIP_BYTES) {
-    const compressed = gzip || gzipSync(body, { level: 9 });
-    if (compressed.length < body.length) {
-      payload = compressed;
-      res.setHeader('Content-Encoding', 'gzip');
+  if (COMPRESSIBLE_TYPE.test(type)) {
+    const picked = pickEncoding(req, body, cache || {});
+    if (picked) {
+      payload = picked.payload;
+      res.setHeader('Content-Encoding', picked.encoding);
     }
   }
   res.setHeader('Content-Length', payload.length);
@@ -96,7 +111,7 @@ export function serveAsset(req, res, kind, file, { immutable = true } = {}) {
   writeBody(req, res, 200, KINDS[kind].type, entry.body, {
     cacheControl,
     etag: immutable ? entry.etag : undefined,
-    gzip: acceptsGzip(req) ? gzipFor(entry) : null,
+    cache: entry,
   });
   return true;
 }
@@ -108,4 +123,30 @@ export function sendText(req, res, body, type, { cacheControl = 'no-store' } = {
 
 export function sendHtml(req, res, html, { cacheControl = 'no-store' } = {}) {
   sendText(req, res, rewriteAssetUrls(html), 'text/html; charset=utf-8', { cacheControl });
+}
+
+// Compresse les réponses JSON/texte (API) : elles représentent le plus gros
+// volume restant une fois les assets mis en cache par le navigateur.
+export function compressResponses() {
+  return (req, res, next) => {
+    const send = res.send.bind(res);
+    res.send = (body) => {
+      if (body == null || body === '' || res.getHeader('Content-Encoding')) return send(body);
+      if (Buffer.isBuffer(body) === false && typeof body !== 'string') return send(body);
+
+      const buffer = Buffer.isBuffer(body) ? body : Buffer.from(body, 'utf8');
+      const type = String(res.getHeader('Content-Type') || 'application/octet-stream');
+      if (!COMPRESSIBLE_TYPE.test(type) || buffer.length < MIN_GZIP_BYTES) return send(body);
+
+      const picked = pickEncoding(req, buffer, {});
+      if (!picked) return send(body);
+
+      res.setHeader('Content-Encoding', picked.encoding);
+      res.setHeader('Vary', 'Accept-Encoding');
+      res.setHeader('Content-Length', picked.payload.length);
+      res.removeHeader('ETag');
+      return res.end(picked.payload);
+    };
+    next();
+  };
 }
