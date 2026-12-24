@@ -10,6 +10,15 @@
 - Ne jamais incrémenter le numéro sans demande explicite de l'utilisateur. Pour forcer un rafraîchissement du navigateur, changer seulement le suffixe du cache (`-live-AAAAMMJJ-N`) et garder `1.1.8`.
 - `APP_CHANGELOG` : ajouter les nouveautés à l'entrée de la version courante, sans créer de version suivante.
 
+## Optimisation bande passante (1.1.8, cache live-20261223-162)
+- `server/assets.js` : au démarrage, lit `public/js/*.js` et `public/css/*.css`, calcule l'empreinte **SHA-1** de chaque fichier et la garde en mémoire (`body`, `hash`, `etag`, `gzip`). Aucune dépendance supplémentaire.
+- `rewriteAssetUrls(html)` remplace `/js/vNN/fichier.js` et `/css/vNN/fichier.css` par `/js/<sha1>/fichier.js` et `/css/<sha1>/fichier.css`. Une URL déjà hachée est recalculée, donc un fichier modifié change d'URL automatiquement.
+- `sendHtml()` réécrit puis envoie `app.html` (`sendStudio`), `index.html`, `login.html` et `legal.html` (`PUBLIC_PAGES`) avec gzip (`Content-Encoding: gzip`, `Vary: Accept-Encoding`) quand le client l'accepte. `/sw.js` est aussi réécrit pour précacher les CSS hachés.
+- Routes : `GET /js/:hash/:file` et `GET /css/:hash/:file` → `Cache-Control: public, max-age=31536000, immutable` + `ETag` (304 possible). Les anciennes routes `/js/v:version/:file` et `/css/v:version/:file` restent servies en `no-store` pour ne pas casser les liens existants.
+- `public/js/core.js` : `STATS_POLL_MS = 60000` (sondage `/api/stats` toutes les 60 s). `public/js/pwa.js` : `checkForUpdates` toutes les `30 * 60 * 1000` (30 min).
+- `public/sw.js` : suffixe de cache `kyllbot-studio-1.1.8-live-20261223-162`. Pour forcer un rafraîchissement, incrémenter seulement ce suffixe et garder `1.1.8`.
+- Vérifier : `node --check server/assets.js`, puis `curl -sD - -H 'Accept-Encoding: gzip' http://localhost:12000/js/<sha1>/core.js` doit montrer `content-encoding: gzip` et `cache-control: ... immutable`.
+
 ## Fiabilité des modèles, manifeste IA et vraies statistiques (1.1.8, cache live-20261223-161)
 - `server/template-trust.js` : `analyzeTemplate({ kind, snapshot, name, description, price })` et `trustFromSnapshot(template)` → `{ score 0–100, level: safe|caution|danger, label, flags[{ id, label, detail, severity, weight }], canPublish, checkedAt, contentSize }`. Détecte token/mot de passe/2FA, Nitro gratuit, paiement réel, raid, contenu caché, attribution d'admin.
 - Trust stocké sur `template.trust`, recalculé au PATCH et renvoyé par `/api/workspace` (`workspace.templates`), `/api/market/templates` et `POST /api/templates/scan`. Publication et achat bloqués si `canPublish === false` (403).

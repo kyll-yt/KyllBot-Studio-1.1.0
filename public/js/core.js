@@ -12,6 +12,7 @@ const APP_CHANGELOG = [
     date: '2026-12-02',
     title: 'Modèles vérifiés, IA qui connaît le studio et vraies statistiques',
     items: [
+      'Bande passante : les fichiers JavaScript et CSS sont maintenant compressés en gzip et servis avec un cache immuable indexé par leur empreinte SHA-1. Le studio ne retélécharge plus les mêmes fichiers à chaque visite, les statistiques se rafraîchissent toutes les 60 secondes et le service worker vérifie les mises à jour toutes les 30 minutes.',
       'Modèles : chaque modèle reçoit maintenant une note de confiance sur 100 et une pastille « Vérifié », « À vérifier » ou « Arnaque probable ». Le studio cherche les demandes de token, de mot de passe, de code 2FA, les promesses de Nitro gratuit, les paiements réels, les raids et le contenu caché.',
       'Modèles : un modèle jugé dangereux ne peut plus être publié ni acheté, et l’installation affiche un avertissement clair avec la liste des problèmes. Un modèle douteux reste utilisable mais demande une confirmation.',
       'Modèles : nouveau bouton « Vérifier ce modèle » dans l’éditeur — le scan tourne avant même d’enregistrer, et les modèles installés depuis l’IA sont déjà contrôlés.',
@@ -687,7 +688,7 @@ function applyAppearance() {
   syncDemoBanner();
 }
 
-const STATS_POLL_MS = 30000;
+const STATS_POLL_MS = 60000;
 const STATS_ROUTES = new Set(['dashboard', 'stats', 'bots']);
 
 function startStatsPoll() {

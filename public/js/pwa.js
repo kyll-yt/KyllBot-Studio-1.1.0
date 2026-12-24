@@ -136,7 +136,7 @@
 
       if (registration.waiting && navigator.serviceWorker.controller) showUpdate();
       await checkForUpdates();
-      setInterval(checkForUpdates, 5 * 60 * 1000);
+      setInterval(checkForUpdates, 30 * 60 * 1000);
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden) checkForUpdates();
       });

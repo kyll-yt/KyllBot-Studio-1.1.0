@@ -35,6 +35,7 @@ import {
   verifyLoginCode,
 } from './auth.js';
 import { AI_LOG_LIMIT } from './ai.js';
+import { assetHash, rewriteAssetUrls, sendHtml, sendText, serveAsset } from './assets.js';
 import { seedWorkspace } from './seed.js';
 import { FEEDBACK_COOLDOWN_MS, feedbackCooldown, nonsenseWord } from './feedback.js';
 import { pushActivity, recordEvent } from './activity.js';
@@ -4444,8 +4445,10 @@ app.post(
 
 const sendStudio = (req, res) => {
   if (!userFromRequest(req)) return res.redirect('/login');
-  res.set('Cache-Control', 'no-store');
-  res.sendFile(path.join(process.cwd(), 'public/app.html'));
+  fs.readFile(path.join(process.cwd(), 'public/app.html'), 'utf8', (error, html) => {
+    if (error) return res.status(500).send('Studio indisponible.');
+    sendHtml(req, res, html);
+  });
 };
 
 app.get('/app', sendStudio);
@@ -4457,29 +4460,48 @@ app.use((req, res, next) => {
   next();
 });
 
+// Immutable, content-hashed assets: the URL carries the SHA-1 of the file, so the
+// browser can keep it forever and a change produces a brand new URL.
+app.get('/js/:hash/:file', (req, res, next) => {
+  if (assetHash('js', req.params.file) !== req.params.hash) return next();
+  if (!serveAsset(req, res, 'js', req.params.file)) return next();
+});
+
+app.get('/css/:hash/:file', (req, res, next) => {
+  if (assetHash('css', req.params.file) !== req.params.hash) return next();
+  if (!serveAsset(req, res, 'css', req.params.file)) return next();
+});
+
+// Legacy versioned URLs still resolve (no-store) so old links and cached pages keep working.
 app.get('/js/v:version/:file', (req, res, next) => {
-  if (!/^\d+$/.test(req.params.version) || !/^[\w-]+\.js$/.test(req.params.file)) return next();
-  res.set('Cache-Control', 'no-store');
-  res.sendFile(path.join(process.cwd(), 'public/js', req.params.file));
+  if (!/^\d+$/.test(req.params.version) || !/^[\w.-]+\.js$/.test(req.params.file)) return next();
+  if (!serveAsset(req, res, 'js', req.params.file, { immutable: false })) return next();
 });
 
 app.get('/css/v:version/:file', (req, res, next) => {
-  if (!/^\d+$/.test(req.params.version) || !/^[\w-]+\.css$/.test(req.params.file)) return next();
-  res.set('Cache-Control', 'no-store');
-  res.sendFile(path.join(process.cwd(), 'public/css', req.params.file));
+  if (!/^\d+$/.test(req.params.version) || !/^[\w.-]+\.css$/.test(req.params.file)) return next();
+  if (!serveAsset(req, res, 'css', req.params.file, { immutable: false })) return next();
 });
 
 app.get('/sw.js', (req, res) => {
-  res.set('Cache-Control', 'no-store');
+  let sw = '';
+  try {
+    sw = fs.readFileSync(path.join(process.cwd(), 'public/sw.js'), 'utf8');
+  } catch {
+    return res.status(500).send('');
+  }
   res.set('Service-Worker-Allowed', '/');
-  res.type('application/javascript');
-  res.sendFile(path.join(process.cwd(), 'public/sw.js'));
+  sendText(req, res, rewriteAssetUrls(sw), 'application/javascript; charset=utf-8');
 });
 
 app.get('/manifest.webmanifest', (req, res) => {
-  res.set('Cache-Control', 'no-cache');
-  res.type('application/manifest+json');
-  res.sendFile(path.join(process.cwd(), 'public/manifest.webmanifest'));
+  let manifest = '';
+  try {
+    manifest = fs.readFileSync(path.join(process.cwd(), 'public/manifest.webmanifest'), 'utf8');
+  } catch {
+    return res.status(500).send('');
+  }
+  sendText(req, res, manifest, 'application/manifest+json; charset=utf-8', { cacheControl: 'no-cache' });
 });
 
 /* ------------------------------------------------------------------ */
@@ -4509,8 +4531,7 @@ app.use((req, res, next) => {
   if (!file) return next();
   fs.readFile(path.join(process.cwd(), 'public', file), 'utf8', (error, html) => {
     if (error) return next();
-    res.set('Cache-Control', 'no-store');
-    res.type('html').send(html.split(LEGACY_HOST).join(publicBase(req)));
+    sendHtml(req, res, html.split(LEGACY_HOST).join(publicBase(req)));
   });
 });
 
